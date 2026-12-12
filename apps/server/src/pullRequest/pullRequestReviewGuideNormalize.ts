@@ -19,7 +19,7 @@ export interface ReviewGuideChange {
   readonly hunks: ReadonlyMap<string, FileHunks>;
 }
 
-const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+export const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
 const hunkRange = (start: string, count: string | undefined): LineRange | null => {
   const lines = count === undefined ? 1 : Number(count);
@@ -30,7 +30,7 @@ const hunkRange = (start: string, count: string | undefined): LineRange | null =
  * Git quotes a name holding a tab, quote or backslash, and ends an unquoted name holding a space
  * with a tab, so the first literal tab is never part of what the file is called.
  */
-function headerPath(line: string, prefix: string): string | null {
+export function headerPath(line: string, prefix: string): string | null {
   const rest = line.slice(4);
   const tab = rest.indexOf("\t");
   const token = tab === -1 ? rest : rest.slice(0, tab);
@@ -44,7 +44,7 @@ export function parseReviewGuideChange(nameOnly: string, patch: string): ReviewG
   let current: FileHunks | null = null;
   // Inside a file's hunks a `--- ` or `+++ ` line is a removed or added source line, not a header.
   let inHunks = false;
-  for (const line of patch.split("\n")) {
+  for (const line of patch.split(/\r?\n/)) {
     if (line.startsWith("diff --git ")) {
       oldPath = null;
       current = null;
@@ -72,41 +72,45 @@ export function parseReviewGuideChange(nameOnly: string, patch: string): ReviewG
 function clampExcerpt(
   excerpt: PullRequestReviewGuideExcerpt,
   change: ReviewGuideChange,
-): PullRequestReviewGuideExcerpt | null {
+): ReadonlyArray<PullRequestReviewGuideExcerpt> {
   const start = Math.min(excerpt.start, excerpt.end);
   const end = Math.max(excerpt.start, excerpt.end);
-  const overlapping = (change.hunks.get(excerpt.path)?.[excerpt.side] ?? []).filter(
-    (hunk) => hunk.start <= end && start <= hunk.end,
-  );
-  const first = overlapping[0];
-  const last = overlapping.at(-1);
-  if (first === undefined || last === undefined) return null;
-  return { ...excerpt, start: Math.max(start, first.start), end: Math.min(end, last.end) };
+  return (change.hunks.get(excerpt.path)?.[excerpt.side] ?? [])
+    .filter((hunk) => hunk.start <= end && start <= hunk.end)
+    .map((hunk, index) => ({
+      ...excerpt,
+      caption: index === 0 ? excerpt.caption : "",
+      start: Math.max(start, hunk.start),
+      end: Math.min(end, hunk.end),
+    }));
 }
 
 function mergeExcerpts(
   excerpts: ReadonlyArray<PullRequestReviewGuideExcerpt>,
 ): Array<PullRequestReviewGuideExcerpt> {
-  const merged: Array<PullRequestReviewGuideExcerpt> = [];
+  let merged: Array<PullRequestReviewGuideExcerpt> = [];
   for (const excerpt of excerpts) {
-    const index = merged.findIndex(
-      (other) =>
-        other.path === excerpt.path &&
-        other.side === excerpt.side &&
-        other.start <= excerpt.end + 1 &&
-        excerpt.start <= other.end + 1,
-    );
-    const other = merged[index];
-    if (other === undefined) {
+    const touches = (other: PullRequestReviewGuideExcerpt) =>
+      other.path === excerpt.path &&
+      other.side === excerpt.side &&
+      other.start <= excerpt.end + 1 &&
+      excerpt.start <= other.end + 1;
+    // An excerpt can bridge several earlier ones; fold them all into the first.
+    const group = merged.filter(touches);
+    const first = group[0];
+    if (first === undefined) {
       merged.push(excerpt);
       continue;
     }
-    merged[index] = {
-      ...other,
-      start: Math.min(other.start, excerpt.start),
-      end: Math.max(other.end, excerpt.end),
-      caption: other.caption || excerpt.caption,
+    const combined = {
+      ...first,
+      start: Math.min(excerpt.start, ...group.map((other) => other.start)),
+      end: Math.max(excerpt.end, ...group.map((other) => other.end)),
+      caption: group.find((other) => other.caption)?.caption ?? excerpt.caption,
     };
+    merged = merged.flatMap((other) =>
+      other === first ? [combined] : touches(other) ? [] : [other],
+    );
   }
   return merged.map((excerpt) => ({
     ...excerpt,
@@ -127,10 +131,9 @@ export function normalizeReviewGuide(
     .filter((stop) => nonEmpty(stop.title))
     .map((stop) => {
       const excerpts = mergeExcerpts(
-        stop.excerpts.flatMap((excerpt) => {
-          const clamped = inChange(excerpt.path) ? clampExcerpt(excerpt, change) : null;
-          return clamped === null ? [] : [clamped];
-        }),
+        stop.excerpts.flatMap((excerpt) =>
+          inChange(excerpt.path) ? clampExcerpt(excerpt, change) : [],
+        ),
       );
       return {
         ...stop,
