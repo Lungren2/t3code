@@ -22,6 +22,8 @@ jobs:
           run-install: false
       - run: vp install
       - run: vp run dist:desktop:artifact --platform win --target dir --arch x64 --output-dir release
+        env:
+          T3CODE_DESKTOP_UNTRUSTED_BUNDLE: 'true'
       - shell: pwsh
         run: |
           if (!(Test-Path 'release/win-unpacked/Codex Dev Desktop.exe')) { throw 'Missing desktop executable' }
