@@ -1,0 +1,33 @@
+name: Fork Windows desktop
+on:
+  push:
+    branches: [fork/windows-desktop]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - run: vp install
+      - run: vp run dist:desktop:artifact --platform win --target dir --arch x64 --output-dir release
+      - shell: pwsh
+        run: |
+          if (!(Test-Path 'release/win-unpacked/Codex Dev Desktop.exe')) { throw 'Missing desktop executable' }
+          7z a -tzip -mx=1 desktop.zip ./release/win-unpacked/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codex-dev-desktop-windows-x64
+          path: desktop.zip
+          retention-days: 7
