@@ -204,9 +204,9 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
     }),
   ),
   mode: Schema.optional(
-    Schema.Literals(["async", "wait"]).annotate({
+    Schema.Literals(["async", "grouped", "wait"]).annotate({
       description:
-        "Default 'async'. 'wait' only if this turn needs the result. A question or approval ends the wait.",
+        "Default 'async'. 'grouped' wakes once after this turn ends and all its grouped tasks settle. 'wait' blocks until result, question, approval or timeout.",
     }),
   ),
   timeoutMs: Schema.optional(Schema.Finite).annotate({
@@ -222,6 +222,18 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   interactionMode: Schema.optional(OrchestratorMcpInteractionMode),
 });
 export type OrchestratorMcpDelegateTaskInput = typeof OrchestratorMcpDelegateTaskInput.Type;
+
+export function delegatedCompletionWake(mode: OrchestratorMcpDelegateTaskInput["mode"]) {
+  switch (mode) {
+    case "grouped":
+      return "grouped";
+    case "wait":
+      return "settled_only";
+    case "async":
+    case undefined:
+      return "always";
+  }
+}
 
 /** Why `t3_thread_send` refused a thread whose turn waits on these live questions. */
 export const orchestratorMcpQuestionBlocksSend = (

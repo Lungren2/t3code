@@ -36,6 +36,98 @@ describe("Spec: Delegated Completion Delivery", () => {
     },
   );
 
+  for (const parentFirst of [true, false]) {
+    it.effect(
+      `joins grouped results without steering (parent finishes ${parentFirst ? "first" : "last"})`,
+      () => {
+        const parent = Thread.ref("group-parent");
+        const first = Thread.ref("group-first");
+        const second = Thread.ref("group-second");
+        return story(
+          Story.runningTurn(parent, "work alongside two investigations"),
+          Story.when(Thread.delegate(parent, "one", { as: first, completionWake: "grouped" })),
+          Story.turnStarts(first, /one/),
+          Story.when(Thread.delegate(parent, "two", { as: second, completionWake: "grouped" })),
+          Story.turnStarts(second, /two/),
+          ...(parentFirst ? [Story.emit(Provider.turnCompleted(parent))] : []),
+          Story.emit(Provider.assistantMessage(first, "RESULT_ONE")),
+          Story.emit(Provider.turnCompleted(first)),
+          Story.runs(parent, [parentFirst ? "completed" : "running"]),
+          Story.emit(Provider.assistantMessage(second, "RESULT_TWO")),
+          Story.emit(Provider.turnCompleted(second)),
+          ...(parentFirst
+            ? []
+            : [Story.runs(parent, ["running"]), Story.emit(Provider.turnCompleted(parent))]),
+          Story.turnStarts(parent, /RESULT_ONE.*RESULT_TWO|RESULT_TWO.*RESULT_ONE/s),
+          Story.emit(Provider.turnCompleted(parent)),
+          Story.runs(parent, ["completed", "completed"]),
+          Story.projection(parent, (p) => {
+            assert.deepEqual(
+              p.subagents.map((t) => t.completionDelivery?.state),
+              ["delivered", "delivered"],
+            );
+          }),
+        );
+      },
+    );
+  }
+
+  it.effect("a stopped group never resumes the parent for an early or late result", () => {
+    const parent = Thread.ref("stopped-parent");
+    const first = Thread.ref("early");
+    const second = Thread.ref("late");
+    return story(
+      Story.runningTurn(parent, "investigate"),
+      Story.when(Thread.delegate(parent, "one", { as: first, completionWake: "grouped" })),
+      Story.turnStarts(first, /one/),
+      Story.when(Thread.delegate(parent, "two", { as: second, completionWake: "grouped" })),
+      Story.turnStarts(second, /two/),
+      Story.emit(Provider.assistantMessage(first, "EARLY")),
+      Story.emit(Provider.turnCompleted(first)),
+      Story.when(Thread.interrupt(parent)),
+      Story.turnInterrupts(parent),
+      Story.emit(Provider.assistantMessage(second, "LATE")),
+      Story.emit(Provider.turnCompleted(second)),
+      Story.runs(parent, ["interrupted"]),
+      Story.projection(parent, (p) => {
+        assert.deepEqual(
+          p.subagents.map((t) => t.completionDelivery?.state),
+          ["disposed", "disposed"],
+        );
+      }),
+    );
+  });
+
+  it.effect("an ordinary wake does not take a partial group with it", () => {
+    const parent = Thread.ref("mixed-parent");
+    const first = Thread.ref("one");
+    const second = Thread.ref("two");
+    const ordinary = Thread.ref("ordinary");
+    return story(
+      Story.runningTurn(parent, "investigate"),
+      Story.when(Thread.delegate(parent, "one", { as: first, completionWake: "grouped" })),
+      Story.turnStarts(first, /one/),
+      Story.when(Thread.delegate(parent, "two", { as: second, completionWake: "grouped" })),
+      Story.turnStarts(second, /two/),
+      Story.when(Thread.delegate(parent, "urgent", { as: ordinary })),
+      Story.turnStarts(ordinary, /urgent/),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(Provider.assistantMessage(first, "EARLY")),
+      Story.emit(Provider.turnCompleted(first)),
+      Story.emit(Provider.assistantMessage(ordinary, "URGENT")),
+      Story.emit(Provider.turnCompleted(ordinary)),
+      Story.turnStarts(parent, /URGENT/),
+      Story.projection(parent, (p) => {
+        assert.equal(p.subagents[0]?.completionDelivery?.state, "pending");
+      }),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.emit(Provider.turnFailed(second, { message: "unavailable" })),
+      Story.turnStarts(parent, /EARLY.*\[failed\]|\[failed\].*EARLY/s),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.runs(parent, ["completed", "completed", "completed"]),
+    );
+  });
+
   it.effect(
     "batches sibling completions into one queued wake, rewrites on partial ack, and cancels once all are acked",
     () => {

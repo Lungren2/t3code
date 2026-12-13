@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          fetch-depth: 2
           sparse-checkout: |
             /*
             !/.repos/
@@ -21,6 +22,10 @@ jobs:
           cache: false
           run-install: false
       - run: vp install
+      - name: Check changed files on the runner
+        run: vp run check:changed HEAD~1 --compact
+      - name: Verify delegated completion delivery
+        run: vp test run apps/server/src/orchestration-v2/story/specs/delegated-completion.story.ts
       - run: vp run dist:desktop:artifact --platform win --target dir --arch x64 --output-dir release
         env:
           T3CODE_DESKTOP_UNTRUSTED_BUNDLE: 'true'

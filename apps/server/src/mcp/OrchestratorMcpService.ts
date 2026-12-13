@@ -1,5 +1,6 @@
 import {
   CommandId,
+  delegatedCompletionWake,
   ProviderDriverKind,
   type RunId,
   idleCompactionOf,
@@ -699,6 +700,9 @@ function isTerminalTaskStatus(
     status === "interrupted"
   );
 }
+
+const groupedTaskNext =
+  "One wake after this turn ends and all its grouped tasks settle. Continue other work, then end your turn. Do not poll.";
 
 function endsTaskWait(result: OrchestratorMcpDelegateTaskResult): boolean {
   return (
@@ -2304,7 +2308,13 @@ const make = Effect.gen(function* () {
     const response: OrchestratorMcpDelegateTaskResult =
       endsTaskWait(result) || task.completionDelivery?.state === "disposed"
         ? result
-        : { ...result, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT };
+        : {
+            ...result,
+            next:
+              task.completionWake === "grouped"
+                ? groupedTaskNext
+                : ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
+          };
     if (
       acknowledgeTerminal &&
       isTerminalTaskStatus(status) &&
@@ -2470,6 +2480,11 @@ const make = Effect.gen(function* () {
       childRunId: null,
       childNodeId: task.id,
       status,
+      ...(!terminal &&
+      task.completionWake === "grouped" &&
+      task.completionDelivery?.state !== "disposed"
+        ? { next: groupedTaskNext }
+        : {}),
       workState: terminal ? "result_available" : "working",
       hasPendingChildRuns: false,
       providerInstanceId: task.providerInstanceId,
@@ -3355,7 +3370,7 @@ const make = Effect.gen(function* () {
               // Async delegations wake the parent on every child terminal; wait
               // delegations deliver through the blocking tool call until `awaitTask`
               // gives up the wait (timeout, cancelled call) and upgrades the wake.
-              completionWake: input.mode === "wait" ? "settled_only" : "always",
+              completionWake: delegatedCompletionWake(input.mode),
             })
             .pipe(
               Effect.mapError((error) =>

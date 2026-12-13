@@ -159,7 +159,7 @@ export function handoffSettings(tool: string, args: unknown, result: unknown): F
       return defined({
         targetChosen: input.target !== undefined,
         // Rejected calls are recorded too, so input strings must match a literal.
-        mode: oneOf(stringField(input, "mode"), ["async", "wait"]) ?? "async",
+        mode: oneOf(stringField(input, "mode"), ["async", "grouped", "wait"]) ?? "async",
         ...(output.waitTimedOut === true ? { waitTimedOut: true } : {}),
       });
     case "create_threads": {
