@@ -32,17 +32,8 @@ jobs:
           vp test run
           apps/server/src/orchestration-v2/GroupChat.test.ts
           apps/server/src/provider/AgentContextBudget.test.ts
-      - name: Generate web catalogs for review
-        if: always() && steps.deps.outcome == 'success' && contains(github.event.head_commit.message, '[verify]')
-        run: |
-          vp run --filter @t3tools/web i18n:generate
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git diff --output=catalogs.patch -- apps/web/src/i18n/translations
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('catalogs.patch') != ''
-        with:
-          name: catalogs
-          path: catalogs.patch
+      - name: Install Chromium for web component tests
+        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
       - name: Check changed sources
         if: always() && steps.deps.outcome == 'success'
         run: vp run check:changed a13566eb7221f14edeb3acb17ae09e0eada223ee

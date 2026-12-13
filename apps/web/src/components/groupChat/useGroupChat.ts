@@ -9,7 +9,6 @@ import { useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
-import { useSidebar } from "../ui/sidebar";
 
 export function useChatEnabled(environmentId: EnvironmentId) {
   const server = useServerConfigs().get(environmentId);
@@ -47,9 +46,7 @@ export function useChatCommand(environmentId: EnvironmentId) {
 
 export function useOpenConversation() {
   const navigate = useNavigate();
-  const { isMobile, setOpenMobile } = useSidebar();
   return (environmentId: EnvironmentId, room: GroupChatRoom) => {
-    if (isMobile) setOpenMobile(false);
     void navigate({ to: "/group-chat", search: { host: environmentId, room: groupChatKey(room) } });
   };
 }

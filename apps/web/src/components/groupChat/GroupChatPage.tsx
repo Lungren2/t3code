@@ -80,36 +80,46 @@ export function GroupChatPage({
     });
   const failed = (cause: unknown) =>
     thrownErrorMessage(cause, m) ?? gt`Could not update the conversation.`;
-  const version = head?.version ?? 0;
+  const version = head?.version;
 
-  const sync = useEffectEvent(async (signal: AbortSignal) => {
-    try {
-      const result = await run({ room, action: { type: "read" } });
-      if (signal.aborted) return;
+  const load = useEffectEvent(() => run({ room, action: { type: "read" } }));
+  const received = useEffectEvent(
+    (result: Awaited<ReturnType<typeof run>>, requested: number | undefined) => {
+      if (requested !== version) return;
+      setLoading(false);
       setError(null);
       setExtra(result.members ?? []);
       setMessages((prev) => merge(prev, result.messages));
       if (loading) setOlder(result.more);
       const last = result.messages.at(-1)?.seq ?? 0;
       if (last > seen && sticky.current) setSeen(last);
-    } catch (cause) {
-      if (!signal.aborted) setError(failed(cause));
-    } finally {
-      if (!signal.aborted) setLoading(false);
-    }
+    },
+  );
+  const readError = useEffectEvent((cause: unknown) => {
+    setError(failed(cause));
+    setLoading(false);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reconcile the open room with server changes and reconnects
   useEffect(() => {
     if (!enabled) return;
-    const ac = new AbortController();
-    void sync(ac.signal);
-    return () => ac.abort();
+    let active = true;
+    void load().then(
+      (result) => {
+        if (active) received(result, version);
+      },
+      (cause) => {
+        if (active) readError(cause);
+      },
+    );
+    return () => {
+      active = false;
+    };
   }, [enabled, version]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserve scroll position when older messages are prepended
   useLayoutEffect(() => {
     const el = viewport.current;
-    if (!el) return;
+    if (!el || !messages.length) return;
     if (offset.current !== null) {
       el.scrollTop = el.scrollHeight - offset.current;
       offset.current = null;
@@ -153,7 +163,7 @@ export function GroupChatPage({
   return (
     <SidebarInset
       role="main"
-      className="flex h-dvh min-h-0 flex-col overflow-hidden bg-background overscroll-y-none"
+      className="flex h-dvh min-h-0 flex-col overflow-hidden overscroll-y-none"
     >
       <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
         <SidebarTrigger />
@@ -205,7 +215,7 @@ export function GroupChatPage({
         </div>
       </WorkspacePageHeader>
       <div
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both"
         ref={viewport}
         onScroll={(e) => {
           const el = e.currentTarget;

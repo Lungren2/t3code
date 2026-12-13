@@ -8,6 +8,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState } from "react";
+import { useSidebar } from "../ui/sidebar";
 import { useMatch } from "@tanstack/react-router";
 import { useChatHead, useOpenConversation } from "../groupChat/useGroupChat";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
@@ -218,6 +219,7 @@ export function SidebarThreadGroup(props: {
   const selected =
     route?.search.host === environmentId && route.search.room === "group:" + group.id;
   const openChat = useOpenConversation();
+  const { isMobile, setOpenMobile } = useSidebar();
   const [menuOpen, setMenuOpen] = useState(false);
   // Right click opens the menu at the pointer; the ⋯ button opens it under the button.
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
@@ -313,13 +315,18 @@ export function SidebarThreadGroup(props: {
             props.onToggle();
           }
         }}
-        onClick={() =>
-          chat.enabled ? openChat(environmentId, { groupId: group.id }) : props.onToggle()
-        }
+        onClick={() => {
+          if (!chat.enabled) {
+            props.onToggle();
+            return;
+          }
+          if (isMobile) setOpenMobile(false);
+          openChat(environmentId, { groupId: group.id });
+        }}
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
           "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          selected && "bg-sidebar-accent",
+          selected && "bg-sidebar-row-hover",
           active || selected
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",

@@ -14,11 +14,10 @@ import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 
 const tones = [
-  "text-sky-700 dark:text-sky-300",
-  "text-teal-700 dark:text-teal-300",
-  "text-purple-700 dark:text-purple-300",
-  "text-amber-700 dark:text-amber-300",
-  "text-rose-700 dark:text-rose-300",
+  "text-info-foreground",
+  "text-success-foreground",
+  "text-warning-foreground",
+  "text-destructive-foreground",
 ];
 function tone(id: string) {
   return tones[Array.from(id).reduce((v, c) => (31 * v + c.charCodeAt(0)) % tones.length, 0)];
@@ -64,16 +63,14 @@ export function ConversationMessage({
       tabIndex={-1}
       data-chat-message={message.id}
       className={cn(
-        "group/msg relative flex scroll-m-5 items-end gap-1 rounded-xl focus-visible:ring-1 focus-visible:ring-ring",
+        "group/msg relative flex scroll-m-5 items-end gap-1 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
         mine && "flex-row-reverse",
       )}
     >
       <div
         className={cn(
-          "min-w-0 max-w-[88%] rounded-2xl px-3 py-2 text-[14px] leading-[1.45] shadow-xs sm:max-w-[80%]",
-          mine
-            ? "rounded-br-sm bg-emerald-100 text-emerald-950 dark:bg-emerald-900/60 dark:text-emerald-50"
-            : "rounded-bl-sm bg-muted",
+          "min-w-0 max-w-[88%] rounded-2xl px-3 py-2 text-sm leading-5 shadow-xs sm:max-w-[80%]",
+          mine ? "rounded-br-sm bg-success/15 text-foreground" : "rounded-bl-sm bg-muted",
         )}
       >
         {id && (
@@ -83,7 +80,7 @@ export function ConversationMessage({
               tone(id),
             )}
             onClick={() => onOpen(id)}
-            title={message.author.title}
+            aria-label={message.author.title}
           >
             {display(message.author)}
           </button>
@@ -107,7 +104,7 @@ export function ConversationMessage({
         {message.mentions.map((t) => (
           <button
             key={t}
-            className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-teal-800 hover:underline dark:text-teal-200"
+            className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-info-foreground hover:underline"
             onClick={() => onOpen(t)}
           >
             @{names.get(t) ?? t}
@@ -117,8 +114,8 @@ export function ConversationMessage({
           {message.text}
         </span>
         <time
-          className="float-end ms-3 mt-1.5 text-[10px] opacity-65"
-          title={new Date(message.at).toLocaleString()}
+          className="float-end ms-3 mt-1.5 text-3xs opacity-65"
+          dateTime={new Date(message.at).toISOString()}
         >
           {formatTime.format(message.at)}
         </time>
@@ -136,7 +133,7 @@ export function ConversationMessage({
                   key={emoji}
                   type="button"
                   onClick={() => setShow((s) => !s)}
-                  title={people.join(", ")}
+                  aria-label={emoji + " " + people.join(", ")}
                   className={cn(
                     "flex cursor-pointer items-center gap-1 rounded-full border bg-background px-1.5 text-xs leading-5 text-foreground shadow-xs",
                     emoji === yours && "border-info",
@@ -180,7 +177,7 @@ export function ConversationMessage({
           <MenuPopup align={mine ? "end" : "start"} className="w-56">
             <div className="grid grid-cols-5 p-1">
               {quickEmoji.map((e) => (
-                <MenuItem key={e} onClick={() => choose(e)} className="justify-center text-base">
+                <MenuItem key={e} onClick={() => choose(e)} className="justify-center">
                   {e}
                 </MenuItem>
               ))}

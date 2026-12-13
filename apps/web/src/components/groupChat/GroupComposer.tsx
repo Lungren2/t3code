@@ -52,7 +52,7 @@ export function GroupComposer({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState(false);
-  const match = dismissed ? null : text.match(/(?:^|\s)@([^@\n]*)$/u);
+  const match = dismissed || mentions.length >= 8 ? null : text.match(/(?:^|\s)@([^@\n]*)$/u);
   const matches = match
     ? Array.from(names)
         .filter(
@@ -166,7 +166,6 @@ export function GroupComposer({
               {quickEmoji.map((e) => (
                 <MenuItem
                   key={e}
-                  className="text-lg"
                   onClick={() => {
                     edit({ text: text + e });
                     ref.current?.focus();

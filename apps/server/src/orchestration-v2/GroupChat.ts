@@ -21,8 +21,9 @@ type Threads = Pick<ThreadManagementService["Service"], "getThreadShell" | "send
 type Author = GroupChatMessage["author"];
 const owner = { threadId: null, title: "You" } as const;
 const error = (message: string) => new GroupChatError({ message });
+const isChatError = Schema.is(GroupChatError);
 const fail = (cause: unknown) =>
-  Schema.is(GroupChatError)(cause) ? cause : error("Could not access the conversation.");
+  isChatError(cause) ? cause : error("Could not access the conversation.");
 const decode = Schema.decodeUnknownSync(Schema.fromJsonString(GroupChatMessage));
 const encode = Schema.encodeSync(Schema.fromJsonString(GroupChatMessage));
 const readRow = (row: { seq: number; payload: string }) => ({
