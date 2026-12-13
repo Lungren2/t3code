@@ -206,7 +206,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   mode: Schema.optional(
     Schema.Literals(["async", "grouped", "wait"]).annotate({
       description:
-        "Default 'async'. 'grouped' wakes once after this turn ends and all its grouped tasks settle. 'wait' blocks until result, question, approval or timeout.",
+        "async (default); grouped: one wake after turn + group; wait: result, question, approval",
     }),
   ),
   timeoutMs: Schema.optional(Schema.Finite).annotate({
