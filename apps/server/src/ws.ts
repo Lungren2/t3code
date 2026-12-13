@@ -2757,7 +2757,7 @@ export const layerWsRpc = (
         [ORCHESTRATION_V2_WS_METHODS.groupChat]: (input) =>
           serverSettings.getSettings.pipe(
             Effect.mapError(
-              () => new GroupChatError({ message: "Unable to check group settings." }),
+              (cause) => new GroupChatError({ message: "Unable to check group settings.", cause }),
             ),
             Effect.flatMap((settings) =>
               settings.threadGroupsEnabled

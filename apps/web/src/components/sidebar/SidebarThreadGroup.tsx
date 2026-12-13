@@ -8,6 +8,8 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState } from "react";
+import { useMatch } from "@tanstack/react-router";
+import { useChatHead, useOpenConversation } from "../groupChat/useGroupChat";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import {
   pickSnoozePreset,
@@ -211,6 +213,11 @@ export function SidebarThreadGroup(props: {
   const [presets, setPresets] = useState<readonly SnoozePreset[]>([]);
   const [destinations, setDestinations] = useState<readonly ThreadGroupDestination[]>([]);
   const { environmentId } = members[0]!;
+  const chat = useChatHead(environmentId, { groupId: group.id });
+  const route = useMatch({ from: "/_chat/group-chat", shouldThrow: false });
+  const selected =
+    route?.search.host === environmentId && route.search.room === "group:" + group.id;
+  const openChat = useOpenConversation();
   const [menuOpen, setMenuOpen] = useState(false);
   // Right click opens the menu at the pointer; the ⋯ button opens it under the button.
   const [menuPoint, setMenuPoint] = useState<{ x: number; y: number } | null>(null);
@@ -277,28 +284,61 @@ export function SidebarThreadGroup(props: {
         setMenuOpen(true);
       }}
     >
+      {chat.enabled && (
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          aria-label={gt`Toggle threads in ${{ name: group.name }}`}
+          onClick={props.onToggle}
+          className="grid h-full w-6 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-sidebar-row-hover"
+        >
+          <ChevronDownIcon className={cn("size-3 text-icon-muted", collapsed && "-rotate-90")} />
+        </button>
+      )}
       <button
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
           section === "active" || section === "pinned" ? undefined : `shelf:${section}`
         }
-        aria-expanded={!collapsed}
-        onClick={props.onToggle}
+        aria-expanded={chat.enabled ? undefined : !collapsed}
+        aria-current={selected ? "page" : undefined}
+        onKeyDown={(event) => {
+          if (
+            chat.enabled &&
+            ((collapsed && event.key === "ArrowRight") || (!collapsed && event.key === "ArrowLeft"))
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            props.onToggle();
+          }
+        }}
+        onClick={() =>
+          chat.enabled ? openChat(environmentId, { groupId: group.id }) : props.onToggle()
+        }
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
           "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          active
+          selected && "bg-sidebar-accent",
+          active || selected
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
         )}
       >
-        <ChevronDownIcon
-          className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
-        />
+        {!chat.enabled && (
+          <ChevronDownIcon
+            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+          />
+        )}
         <span className="min-w-0 flex-1 truncate" dir={textDirection(group.name)}>
           {group.name}
         </span>
+        {chat.unread && (
+          <span
+            className="size-2 shrink-0 rounded-full bg-info"
+            aria-label={gt`Unread group messages`}
+          />
+        )}
         {dot ? (
           <span
             className={cn(

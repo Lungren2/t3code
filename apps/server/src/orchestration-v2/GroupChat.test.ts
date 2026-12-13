@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ThreadId, type GroupChatInput } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Layer from "effect/Layer";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import migration from "../persistence/Migrations/136_GroupChat.ts";
@@ -94,7 +95,8 @@ it.effect(
       );
       expect(wakes).toEqual([a, b]);
     }).pipe(
-      Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" })),
-      Effect.provide(NodeServices.layer),
+      Effect.provide(
+        NodeSqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(NodeServices.layer)),
+      ),
     ),
 );

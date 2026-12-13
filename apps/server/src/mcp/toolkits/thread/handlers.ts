@@ -10,7 +10,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
-import { groupChat, roomMembers } from "../../../orchestration-v2/GroupChat.ts";
+import { groupChat } from "../../../orchestration-v2/GroupChat.ts";
 import { fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -196,6 +196,7 @@ const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
   ),
 );
 
+const chatJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 export const layer = McpToolAccess.toLayer(ThreadToolkit, {
   t3_group_chat: McpToolAccess.writesThreads(
     (input) => [...(input.mentions ?? []), input.toThreadId],
@@ -228,12 +229,9 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               ...(input.before === undefined ? {} : { before: input.before }),
             },
           });
-          const members =
-            "groupId" in room
-              ? yield* roomMembers(sql, room.groupId).pipe(Effect.mapError(unavailable))
-              : [];
+          const members = result.members ?? [];
           return {
-            message: JSON.stringify({
+            message: chatJson({
               members: members.slice(0, 30).map((t) => ({ id: t.id, title: t.title.slice(0, 80) })),
               messages: result.messages.map((m) => ({
                 id: m.id,
@@ -288,7 +286,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             ...(input.replyTo ? { reply: { room, id: input.replyTo } } : {}),
           },
         });
-        return { message: JSON.stringify({ id, notWoken: posted.messages[0]?.undelivered }) };
+        return { message: chatJson({ id, notWoken: posted.messages[0]?.undelivered }) };
       }),
   ),
   run_scheduled_task_now: McpToolAccess.writesEnvironment((input) =>

@@ -58,6 +58,7 @@ export const GroupChatInput = Schema.Struct({
 });
 export type GroupChatInput = typeof GroupChatInput.Type;
 export const GroupChatResult = Schema.Struct({
+  members: Schema.optional(Schema.Array(Schema.Struct({ id: ThreadId, title: Schema.String }))),
   messages: Schema.Array(GroupChatMessage),
   more: Schema.Boolean,
 });
@@ -67,4 +68,5 @@ export const GroupChatHeads = Schema.Array(
 );
 export class GroupChatError extends Schema.TaggedError<GroupChatError>()("GroupChatError", {
   message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
 }) {}

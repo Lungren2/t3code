@@ -32,6 +32,17 @@ jobs:
           vp test run
           apps/server/src/orchestration-v2/GroupChat.test.ts
           apps/server/src/provider/AgentContextBudget.test.ts
+      - name: Generate web catalogs for review
+        if: always() && steps.deps.outcome == 'success' && contains(github.event.head_commit.message, '[verify]')
+        run: |
+          vp run --filter @t3tools/web i18n:generate
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --output=catalogs.patch -- apps/web/src/i18n/translations
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('catalogs.patch') != ''
+        with:
+          name: catalogs
+          path: catalogs.patch
       - name: Check changed sources
         if: always() && steps.deps.outcome == 'success'
         run: vp run check:changed a13566eb7221f14edeb3acb17ae09e0eada223ee
@@ -40,7 +51,7 @@ jobs:
         run: |
           $paths = git diff --name-only a13566eb7221f14edeb3acb17ae09e0eada223ee HEAD -- '*.ts' '*.tsx' '*.json' '*.md' '*.yml'
           vp fmt --write $paths
-          git diff --no-color
+          git diff --no-color -- . ':!apps/web/src/i18n/translations'
       - name: Build isolated Codex Dev Desktop
         if: success() && !contains(github.event.head_commit.message, '[verify]')
         run: vp run dist:desktop:artifact --platform win --target dir --arch x64 --output-dir release

@@ -8,6 +8,7 @@ import {
   type GroupChatRoom,
   groupChatKey,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -21,7 +22,7 @@ type Author = GroupChatMessage["author"];
 const owner = { threadId: null, title: "You" } as const;
 const error = (message: string) => new GroupChatError({ message });
 const fail = (cause: unknown) =>
-  cause instanceof GroupChatError ? cause : error("Could not access the conversation.");
+  Schema.is(GroupChatError)(cause) ? cause : error("Could not access the conversation.");
 const decode = Schema.decodeUnknownSync(Schema.fromJsonString(GroupChatMessage));
 const encode = Schema.encodeSync(Schema.fromJsonString(GroupChatMessage));
 const readRow = (row: { seq: number; payload: string }) => ({
@@ -83,7 +84,7 @@ const findMessage = Effect.fn("GroupChat.findMessage")(function* (
   return readRow(row);
 });
 
-export const roomMembers = (sql: Sql, groupId: string) => sql<{ id: ThreadId; title: string }>`
+const roomMembers = (sql: Sql, groupId: string) => sql<{ id: ThreadId; title: string }>`
  SELECT thread_id AS id, json_extract(payload_json,'$.title') AS title
  FROM orchestration_v2_projection_threads WHERE archived_at IS NULL AND deleted_at IS NULL
  AND json_extract(payload_json,'$.group.id')=${groupId} ORDER BY updated_at DESC`;
@@ -156,9 +157,11 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
     )
       return yield* error("Not a participant in this conversation.");
   }
-  if ("threadId" in room) yield* liveThread(threads, room.threadId);
-  else if (!(yield* roomMembers(sql, room.groupId)).length)
-    return yield* error("This group has no active members.");
+  const members =
+    "groupId" in room
+      ? yield* roomMembers(sql, room.groupId)
+      : [yield* liveThread(threads, room.threadId)];
+  if (!members.length) return yield* error("This group has no active members.");
 
   if (action.type === "read") {
     const limit = actor ? 10 : 40;
@@ -167,7 +170,11 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       payload: string;
     }>`SELECT seq,payload FROM group_chat_messages
      WHERE room=${key} AND seq<${action.before ?? Number.MAX_SAFE_INTEGER} ORDER BY seq DESC LIMIT ${limit + 1}`;
-    return { messages: rows.slice(0, limit).reverse().map(readRow), more: rows.length > limit };
+    return {
+      messages: rows.slice(0, limit).reverse().map(readRow),
+      more: rows.length > limit,
+      members: members.map(({ id, title }) => ({ id, title })),
+    };
   }
   const result = yield* sql.withTransaction(
     Effect.gen(function* () {
@@ -212,7 +219,7 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
         id: action.id,
         seq: 0,
         author,
-        at: Date.now(),
+        at: yield* Clock.currentTimeMillis,
         mentions,
         text: action.type === "forward" ? (source?.text ?? "") : action.text,
         ...(source && action.type === "post"
