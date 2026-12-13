@@ -59,6 +59,7 @@ import { firstLineTitle } from "../../firstLineTitle.ts";
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as SpawnGroup from "../../spawnGroup.ts";
 import {
+  assertLiveCaller,
   loadCaller,
   newCommandId,
   readCaller,
@@ -827,9 +828,14 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   ),
   t3_blast_radius: McpToolAccess.readsAsCaller(({ target }) =>
     Effect.gen(function* () {
-      const { caller } = yield* readCaller();
+      const context = yield* readCaller();
+      yield* assertLiveCaller(context);
+      const { caller } = context;
       if (caller === undefined) return yield* unavailable();
-      if (!/^[\w.$@/\\-]{2,180}$/.test(target) || !/[\w$]{2}/.test(target.split(/[\\/]/).at(-1) ?? "")) {
+      if (
+        !/^[\w.$@/\\-]{2,180}$/.test(target) ||
+        !/[\w$]{2}/.test(target.split(/[\\/]/).at(-1) ?? "")
+      ) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
           message: "Pass a symbol or a relative file path.",
@@ -838,7 +844,9 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
       let cwd = caller.worktreePath;
       if (cwd === null) {
         const projects = yield* Project.ProjectService;
-        const project = yield* projects.getById(caller.projectId).pipe(Effect.mapError(unavailable));
+        const project = yield* projects
+          .getById(caller.projectId)
+          .pipe(Effect.mapError(unavailable));
         if (Option.isNone(project)) return yield* unavailable();
         cwd = project.value.workspaceRoot;
       }
