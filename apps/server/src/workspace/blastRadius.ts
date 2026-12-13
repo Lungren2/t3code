@@ -98,7 +98,7 @@ export const discoverBlastRadius = Effect.fn("WorkspaceEntries.discoverBlastRadi
     const consumers = yield* search("inputSchema", true);
     truncated ||= consumers.truncated;
     for (const match of consumers.matches) {
-      if (/\binputSchema:\s*\w+\.inputSchema\b/.test(match.lineContent)) {
+      if (/^\s*inputSchema:\s*\w+\.inputSchema\b/.test(match.lineContent)) {
         offer(match, isTest.test(match.path) ? 1 : 5, "possible schema-wide consumer");
       }
     }

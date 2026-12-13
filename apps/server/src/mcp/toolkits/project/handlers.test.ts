@@ -667,6 +667,10 @@ it.effect("blast radius follows a tool into consumers in the calling worktree on
     yield* fs.writeFileString(path.join(worktree, "tools.ts"), 'Tool.make("open_report", {});');
     yield* fs.writeFileString(path.join(worktree, "remote.ts"), "input: OpenReportInput;");
     yield* fs.writeFileString(
+      path.join(worktree, "fixture.ts"),
+      'const source = "inputSchema: tool.inputSchema,";',
+    );
+    yield* fs.writeFileString(
       path.join(worktree, "budget.test.ts"),
       "inputSchema: tool.inputSchema,",
     );

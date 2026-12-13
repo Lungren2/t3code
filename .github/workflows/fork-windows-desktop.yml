@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           sparse-checkout: |
             /*
             !/.repos/
@@ -30,11 +30,11 @@ jobs:
         run: |
           vp run mcp-tool-use --model gpt-6.3-astra --case codex-grouped-independent-investigations,codex-same-model-subagents-stay-native --samples 1 --dry-run > $null
       - name: Check changed files on the runner
-        run: vp run check:changed HEAD~2 --compact
+        run: vp run check:changed HEAD~3 --compact
       - name: Show formatting differences if needed
         if: failure()
         run: |
-          $paths = git diff --name-only HEAD~2 HEAD -- '*.ts' '*.json' '*.md' '*.yml'
+          $paths = git diff --name-only HEAD~3 HEAD -- '*.ts' '*.json' '*.md' '*.yml'
           vp fmt --write $paths
           git diff --no-color
       - name: Verify impact search, advertised tool budget and delivery
