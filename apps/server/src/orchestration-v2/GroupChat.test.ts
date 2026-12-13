@@ -94,6 +94,24 @@ it.effect(
         true,
       );
       expect(wakes).toEqual([a, b]);
+      const ping = { type: "post", id: "ping", text: "", mentions: [a, b, a] } as const;
+      expect(yield* Effect.isFailure(act({ ...ping, mentions: [] }))).toBe(true);
+      yield* act(ping);
+      yield* act(ping);
+      const reloaded = yield* act({ type: "read" });
+      expect(reloaded.messages.at(-1)).toMatchObject({
+        mentionOnly: true,
+        mentions: [a, b],
+        text: "@a @b",
+        undelivered: [],
+      });
+      const forwarded = yield* groupChat(sql, threads, {
+        room: inbox,
+        action: { type: "forward", source: { room, id: ping.id }, id: "forward-ping" },
+      });
+      expect(forwarded.messages[0]).toMatchObject({ text: "@a @b", mentions: [] });
+      expect(forwarded.messages[0]?.mentionOnly).toBeUndefined();
+      expect(wakes).toEqual([a, b, a, b]);
     }).pipe(
       Effect.provide(
         NodeSqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(NodeServices.layer)),

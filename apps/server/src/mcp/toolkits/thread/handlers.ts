@@ -275,13 +275,14 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           });
           return { message: "Forwarded " + id };
         }
-        if (!input.text) return yield* invalid("Provide text.");
+        if (!input.text && !input.mentions?.length)
+          return yield* invalid("Provide text or mentions.");
         const posted = yield* apply({
           room,
           action: {
             type: "post",
             id,
-            text: input.text,
+            text: input.text ?? "",
             mentions: input.mentions ?? [],
             ...(input.replyTo ? { reply: { room, id: input.replyTo } } : {}),
           },

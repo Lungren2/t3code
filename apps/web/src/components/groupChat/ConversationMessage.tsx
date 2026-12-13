@@ -110,9 +110,11 @@ export function ConversationMessage({
             @{names.get(t) ?? t}
           </button>
         ))}
-        <span dir="auto" className="whitespace-pre-wrap wrap-anywhere select-text">
-          {message.text}
-        </span>
+        {!message.mentionOnly && (
+          <span dir="auto" className="whitespace-pre-wrap wrap-anywhere select-text">
+            {message.text}
+          </span>
+        )}
         <time
           className="float-end ms-3 mt-1.5 text-3xs opacity-65"
           dateTime={new Date(message.at).toISOString()}

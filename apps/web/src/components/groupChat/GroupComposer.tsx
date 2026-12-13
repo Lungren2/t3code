@@ -52,6 +52,7 @@ export function GroupComposer({
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState(0);
   const [dismissed, setDismissed] = useState(false);
+  const canSend = !busy && mentions.length <= 8 && (mentions.length > 0 || text.trim() !== "");
   const match = dismissed || mentions.length >= 8 ? null : text.match(/(?:^|\s)@([^@\n]*)$/u);
   const matches = match
     ? Array.from(names)
@@ -73,7 +74,7 @@ export function GroupComposer({
     ref.current?.focus();
   };
   const submit = async () => {
-    if (busy || !text.trim() || mentions.length > 8) return;
+    if (!canSend) return;
     if (matches.length > 0 && matches[selected]) {
       mention(matches[selected][0]);
       return;
@@ -226,7 +227,7 @@ export function GroupComposer({
           <Button
             size="icon"
             aria-label={gt`Send message`}
-            disabled={busy || !text.trim() || mentions.length > 8}
+            disabled={!canSend}
             onClick={() => void submit()}
           >
             <ArrowUpIcon />

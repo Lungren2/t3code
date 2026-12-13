@@ -100,7 +100,7 @@ const ThreadGroupTool = Tool.make("t3_thread_group", {
 const GroupChatTool = Tool.make("t3_group_chat", {
   ...commandTool,
   description:
-    "Read this thread's group or private inbox. Post text with optional replyTo and mentions (thread IDs wake agents). React by messageId and emoji. Forward messageId from inbox to group or group to a member's toThreadId. No reply required.",
+    "Read this thread's group or private inbox. Post text or mentions (thread IDs wake agents), optionally replyTo. React by messageId and emoji. Forward messageId from inbox to group or group to a member's toThreadId. No reply required.",
   parameters: Schema.Struct({
     action: Schema.Literals(["read", "post", "react", "forward"]),
     room: Schema.optional(Schema.Literals(["group", "inbox"])),
