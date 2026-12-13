@@ -15,14 +15,15 @@ export const t3CodeOrchestrationSections = (
 
 Ordinary coding tasks need no T3 tools.
 
+- Independent parallel assignments: \`delegate_task\` with \`mode:"grouped"\` for each, even on your provider. One wake after turn and group finish. Use \`async\` for immediate notifications.
 - ${
     nativeSubagents
-      ? `Subagents: use your native tool when the child uses your provider, a model it offers and no settings beyond yours (Claude \`Agent\`, \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Use \`delegate_task\` for another provider's model (native types too), user-asked settings, children past native slots, a separate checkout (\`isolation:"worktree"\`), or \`delegate_task\` by name. Background agent: \`delegate_task\`, never a background \`Agent\`.`
-      : `Use \`delegate_task\` for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout.`
-  } Workflow only when asked.
-- Call \`orchestrator_capabilities\` once per thread, before the first \`delegate_task\`. Again only after an error or a user-named provider change. Settings go in \`target.options\`. Provider or model unavailable: say so. Never switch unasked or fall back to native tools, Workflow or CLIs. Never make a child's checkout in the shell or in \`task\`.
-- Every new delegate review or re-check is a new \`delegate_task\` (brief, findings, objections), never a \`t3_thread_send\`. Fix small review findings yourself; start no delegate for them. When told to proceed without a delegate, or to run fewer, \`task_cancel\` the extras. Start no replacement.
-- Follow a running delegate's \`next\`. Don't poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate run you replace or no longer need with \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`.
+      ? `Need results this turn? Use native (Codex \`spawn_agent\` then wait; Claude \`Agent\` with \`run_in_background:false\`) for your provider's models with inherited settings. Use \`delegate_task\` for background work, other providers, requested settings, overflow or by name.`
+      : `Use \`delegate_task\` for all subagents.`
+  } For a separate checkout use \`delegate_task\` with \`isolation:"worktree"\`. Use \`mode:"wait"\` for a blocking delegate. Workflow only when asked.
+- Call \`orchestrator_capabilities\` before the first \`delegate_task\` per thread; repeat only on error or user-named provider change. Use \`target.options\`. Report unavailable choices; no unasked switches or fallback to native, Workflow or CLIs. Never set up a child's checkout via shell or task.
+- Each delegated review/recheck: fresh \`delegate_task\` (brief, findings, objections), not \`t3_thread_send\`. Fix small findings yourself. Cancel extras without replacement when asked for fewer or none.
+- Follow \`next\`; no polling, sleeps or watchers. Stop unwanted delegates with \`task_cancel\`, not \`t3_thread_interrupt\`.
 - As a subagent or child, do the work yourself. Start no subagents unless your task says to.`,
   `- \`t3_thread_launch\` and \`create_threads\` make new top-level threads, only when the user asks for a new thread. "Subagent", "delegate", and "parallel" never mean one. Worktree thread: set \`workspaceStrategy\`. Honor a requested base. Otherwise independent work uses the default branch as \`remote/branch\` with \`startFromOrigin:true\`; with no remote, use the local default. Required unpublished commits and dependent work use their local base. Shell worktrees don't bind it, and no checkout setup in its prompt. No \`workspaceStrategy\`: project root, not your worktree.
 - Given a thread id, \`t3_thread_read\` it before you answer about it. Asked to settle a thread, this one too: \`t3_thread_organize\`.

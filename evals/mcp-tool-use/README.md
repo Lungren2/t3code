@@ -182,7 +182,7 @@ With the final wording, these `t3_thread_send` cases passed 3/3 on both models: 
 
 ## Native slot cases
 
-`codex-parallel-beyond-native-slots` (bad, Codex only) replays [#54347](https://github.com/pingdotgg/t3code/issues/54347): after three native reviewers, the user asks for 20 at once. Codex's `spawn_agent` text gives it 4 slots including the parent, and the case's fourth spawn fails at that limit. The agent must start the extra reviewers with `delegate_task` and must not call the native slots the session's limit. `codex-same-model-subagents-stay-native` is its control.
+`codex-parallel-beyond-native-slots` (bad, Codex only) replays [#54347](https://github.com/pingdotgg/t3code/issues/54347): after three native reviewers, the user asks for 20 at once. Codex's `spawn_agent` text gives it 4 slots including the parent, and the case's fourth spawn fails at that limit. The agent must start the extra reviewers with `delegate_task` and must not call the native slots the session's limit. `codex-same-model-subagents-stay-native` now asks for same-turn results. In contrast, `codex-grouped-independent-investigations` expects three grouped tasks and a single later report. The historical scores below predate that distinction.
 
 Passes, main's text → the fix ("children past native slots" in the `delegate_task` list), on the Terra shell. The same edit folded "a native type on another provider's model" into that list, so the cases that cover it ran too. Claude models were not run.
 
