@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import migration from "../persistence/Migrations/136_GroupChat.ts";
-import { groupChat } from "./GroupChat.ts";
+import { groupChat, newMemberHistory } from "./GroupChat.ts";
 
 it.effect(
   "keeps private context out of the group and bounds mention fan-out without losing messages",
@@ -103,6 +103,10 @@ it.effect(
         action: { type: "post", id: "private", text: "Private context", mentions: [] },
       });
       yield* act({ type: "post", id: "question", text: "Which option?", mentions: [] });
+      const joining = yield* newMemberHistory(sql, room.groupId, ThreadId.make("joining"));
+      expect(joining).toContain("Which option?");
+      expect(joining).toContain("Note");
+      expect(joining).not.toContain("Private context");
       const ping = { type: "post", id: "ping", text: "", mentions: [a, b, a] } as const;
       expect(yield* Effect.isFailure(act({ ...ping, mentions: [] }))).toBe(true);
       yield* act(ping);

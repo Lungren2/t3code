@@ -24974,8 +24974,8 @@
   "34be92b082d5e46f": "First message",
   "d7b467c07c8f3463": "What should this thread work on?",
   "e584e00eb4b3a6cf": "New member from prompt",
-  "1fce3fe3624b8328": "Start a regular thread in this group. Only your prompt is sent. The thread gets its title as usual.",
-  "6aa5a5989d51a752": "Use a member’s project, model and permissions. Starts in the project folder, without copying history.",
+  "e00bdecbff5feedf": "Новая ветка получит последние сообщения группы вместе с вашим первым запросом. Как обычно, заголовок создаётся на основе запроса.",
+  "9a05887bd467b615": "Используйте проект, модель и права участника. Личная история веток остаётся раздельной.",
   "ff6c392262a3629b": "Start thread",
   "9dc6e81d6e948048": ["Toggle threads in ", ["name"]],
   "477a250f4dc9200b": "Unread group messages"

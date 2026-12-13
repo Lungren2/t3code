@@ -330,6 +330,8 @@ export type GuestMessageAttribution = typeof GuestMessageAttribution.Type;
 /** Structured context riding on a user message. Undecodable records are dropped, not fatal. */
 export const OrchestrationMessageContext = Schema.Struct({
   version: Schema.Literal(1),
+  /** Only New member requests a first-turn catch-up; never copy room text into the transcript. */
+  groupCatchUp: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(64))),
   guest: Schema.optional(GuestMessageAttribution),
   records: Schema.Array(Schema.Unknown)
     .check(

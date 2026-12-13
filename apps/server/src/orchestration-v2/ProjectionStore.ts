@@ -11,6 +11,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as Stream from "effect/Stream";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { makeThreadFind } from "./ThreadFind.ts";
+import { newMemberHistory } from "./GroupChat.ts";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { truncatedCommandNotificationPrefix } from "@t3tools/shared/toolActivity";
 import type {
@@ -902,6 +903,7 @@ export interface ProjectionStoreV2Shape {
       | "turnItems"
     > & {
       readonly hasConversation: boolean;
+      readonly groupHistory?: string;
       readonly routableSubagents: ReadonlyArray<ProjectionRoutableSubagent>;
     },
     ProjectionStoreV2Error
@@ -6743,7 +6745,15 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                       OR json_array_length(payload_json, '$.attachments') > 0)
               ) AS present
             `;
+            const first =
+              run?.ordinal === 1 ? messages.find((m) => m.id === run.userMessageId) : undefined;
+            const groupId = first?.context?.groupCatchUp;
+            const groupHistory =
+              groupId && first?.createdBy === "user" && groupId === thread.group?.id
+                ? yield* newMemberHistory(sql, groupId, threadId)
+                : "";
             return {
+              ...(groupHistory ? { groupHistory } : {}),
               hasConversation:
                 conversation[0]?.present === 1 ||
                 inheritsForkConversation({ thread, contextTransfers, contextHandoffs }),

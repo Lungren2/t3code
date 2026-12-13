@@ -49,6 +49,12 @@ On web and desktop, drag a thread in **Active** to change its position. When a t
 
 Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so web, desktop, and mobile all follow it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
 
+On web and desktop, click the group name to open its conversation. The arrow expands or collapses its threads. Group messages stay on the machine where you post them.
+
+- **Mention a thread**: Type `@`, choose a thread, then press Enter or click Send. No extra text is needed. A mention notifies the thread and can start a turn. Plain messages stay quiet until the thread catches up.
+- **New member**: Start a regular thread with your first prompt. Like a mentioned thread, it receives recent group messages automatically. Its title comes from your prompt, not the conversation. Private thread histories stay separate.
+- **Reply, react or forward**: Use the smile menu beside a message. Forwarding a ping shares its text without notifying the tagged threads again. Find private replies and forwards in **Thread inbox**.
+
 - **Add threads** (web/desktop): Open a thread's sidebar menu and choose **Add to group…**. When the menu has more organize actions, it is under **Organize**. In the dialog, pick a group, or type a name and click **Create group**. **Remove from group** takes a thread out.
 - **Add several threads** (web/desktop): Select the threads and right-click one of them. Choose **Add to group**, then pick a group or **New group…**. When there is no group to join, **Add to group…** opens the same dialog. In both menus, **Add** becomes **Move** when the thread, or any selected thread, is already in a group.
 - **Start a thread in a group** (web/desktop): Choose **New thread in group** in the group's **⋯** menu. It opens a draft that joins the group when you send it. When the group's threads are in more than one project or on more than one machine, pick where the thread starts. The draft is separate from the project's normal new-thread draft.

@@ -1739,7 +1739,7 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
-      const messageText = withMessageSenderNote(
+      const promptText = withMessageSenderNote(
         providerMessage,
         projectComposerContextForProvider({
           text: providerMessage.text,
@@ -1747,6 +1747,10 @@ export const layer: Layer.Layer<
         }),
       );
       const slashCommand = isSlashCommandMessage(providerMessage);
+      const messageText =
+        projection.groupHistory && !slashCommand
+          ? `${projection.groupHistory}\nCurrent message: ${promptText}`
+          : promptText;
       const goalDriver =
         session.driver === "codex" ||
         session.driver === "claudeAgent" ||

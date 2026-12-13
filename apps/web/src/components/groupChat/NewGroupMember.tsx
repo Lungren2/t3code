@@ -53,7 +53,13 @@ export function NewGroupMember({
       environmentId,
       input: {
         threadId,
-        message: { messageId, role: "user", text, attachments: [] },
+        message: {
+          messageId,
+          role: "user",
+          text,
+          attachments: [],
+          context: { version: 1, records: [], groupCatchUp: group.id },
+        },
         titleSeed: title,
         modelSelection,
         runtimeMode,
@@ -108,8 +114,8 @@ export function NewGroupMember({
             </DialogTitle>
             <DialogDescription>
               <T>
-                Start a regular thread in this group. Only your prompt is sent. The thread gets its
-                title as usual.
+                The new thread sees recent group messages with your first prompt. Its title comes
+                from your prompt as usual.
               </T>
             </DialogDescription>
           </DialogHeader>
@@ -127,8 +133,8 @@ export function NewGroupMember({
             />
             <p className="my-2 text-xs text-muted-foreground">
               <T>
-                Use a member’s project, model and permissions. Starts in the project folder, without
-                copying history.
+                Use a member’s project, model and permissions. Private thread history stays
+                separate.
               </T>
             </p>
             <div className="max-h-48 overflow-y-auto">

@@ -21896,8 +21896,8 @@
   "34be92b082d5e46f": "First message",
   "d7b467c07c8f3463": "What should this thread work on?",
   "e584e00eb4b3a6cf": "New member from prompt",
-  "1fce3fe3624b8328": "Start a regular thread in this group. Only your prompt is sent. The thread gets its title as usual.",
-  "6aa5a5989d51a752": "Use a member’s project, model and permissions. Starts in the project folder, without copying history.",
+  "e00bdecbff5feedf": "新对话会在收到首条提示时一并获得群组最近的消息。标题仍根据你的提示生成。",
+  "9a05887bd467b615": "使用群组成员的项目、模型和权限。各对话的私密记录保持独立。",
   "ff6c392262a3629b": "Start thread",
   "9dc6e81d6e948048": ["Toggle threads in ", ["name"]],
   "477a250f4dc9200b": "Unread group messages"
