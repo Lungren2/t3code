@@ -1,5 +1,9 @@
-// oxlint-disable-next-line t3code/no-global-process-runtime -- Select the packaged Windows profile before the Effect runtime starts.
-if (process.platform === "win32" && process.versions.electron && require("electron").app.isPackaged) {
+if (
+  // oxlint-disable-next-line t3code/no-global-process-runtime -- Runs before the Effect runtime.
+  process.platform === "win32" &&
+  process.versions.electron &&
+  require("electron").app.isPackaged
+) {
   const path = require("node:path");
   const profile = process.env.T3CODE_HOME ?? "D:/dev/codex-dev/t3-profile";
   process.env.T3CODE_HOME = profile;
