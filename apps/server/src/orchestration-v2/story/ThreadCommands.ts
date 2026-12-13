@@ -449,7 +449,7 @@ export const Thread = {
     task: string,
     options: {
       readonly as?: ThreadId;
-      readonly completionWake?: "always" | "settled_only";
+      readonly completionWake?: "always" | "grouped" | "settled_only";
     } = {},
   ): CommandBuilder => {
     const alias = options.as;

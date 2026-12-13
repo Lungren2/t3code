@@ -1122,6 +1122,23 @@ function isTerminalDelegatedTaskStatus(status: OrchestrationV2Subagent["status"]
   );
 }
 
+// One group per spawning run. A live parent can still add members, even when all
+// current children have already finished. An explicit Stop never opens the gate.
+function groupedResultsReady(
+  parent: OrchestrationV2Run,
+  tasks: ReadonlyArray<OrchestrationV2Subagent>,
+): boolean {
+  return (
+    (parent.status === "completed" || parent.status === "failed") &&
+    !tasks.some(
+      (task) =>
+        task.runId === parent.id &&
+        task.completionWake === "grouped" &&
+        !isTerminalDelegatedTaskStatus(task.status),
+    )
+  );
+}
+
 function delegatedTaskTerminalStatus(
   status: OrchestrationV2Run["status"],
 ): OrchestrationV2Subagent["status"] | null {
@@ -2450,6 +2467,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const threadId = projection.thread.id;
     const parentIsLive = hasLiveRun({ runs: [parentRun] });
+    const groupReady = groupedResultsReady(parentRun, projection.subagents);
     const pendingTaskIds =
       projection.thread.archivedAt === null && projection.thread.deletedAt === null
         ? projection.subagents
@@ -2459,7 +2477,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 task.runId === parentRun.id &&
                 task.completionDelivery?.state === "pending" &&
                 isTerminalDelegatedTaskStatus(task.status) &&
-                (!parentIsLive || task.completionWake === "always"),
+                (task.completionWake === "grouped"
+                  ? groupReady
+                  : !parentIsLive || task.completionWake === "always"),
             )
             .map((task) => task.id)
         : [];
@@ -16719,6 +16739,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         offer: false,
       };
     }
+    // Store results immediately, but never append a partial group to an unrelated
+    // wake. The last child or the end of the parent run releases the whole group.
+    if (input.task.completionWake === "grouped") {
+      return {
+        task: {
+          ...input.updatedTask,
+          completionDelivery: { state: "pending" as const, observedByRunId: null },
+        },
+        parentRun: undefined,
+        message: undefined,
+        offer: false,
+      };
+    }
     // settled_only relies on a blocking wait that ends with the spawning turn; later results need another delivery path.
     if (
       (input.task.completionWake ?? "settled_only") === "settled_only" &&
@@ -17437,12 +17470,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const { projection, parentRun, cohort, now } = input;
       const threadId = projection.thread.id;
       const nextTaskStates = new Map(input.nextTaskStates);
+      const groupReady = groupedResultsReady(parentRun, projection.subagents);
       const pendingTaskIds = projection.subagents
         .filter(
           (task) =>
             task.origin === "app_owned" &&
             task.runId === parentRun.id &&
             isTerminalDelegatedTaskStatus(task.status) &&
+            (task.completionWake !== "grouped" || groupReady) &&
             (task.completionDelivery?.state === "pending" ||
               nextTaskStates.get(task.id)?.state === "pending"),
         )
@@ -17524,6 +17559,46 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     },
   );
+
+  // Under the parent lock. Either terminal event may arrive first; only pending
+  // results can be claimed. Explicitly read or cancelled results stay out.
+  const releaseGroupedResults = Effect.fn("Orchestrator.releaseGroupedResults")(function* (
+    threadId: ThreadId,
+    runId: RunId,
+  ) {
+    const projection = yield* projectionStore.getThreadRecords(threadId, ["subagents"], {
+      subagentRunIds: [runId],
+      omitSettledSubagents: true,
+    });
+    const grouped = projection.subagents.filter((task) => task.completionWake === "grouped");
+    if (
+      !grouped.some(
+        (task) =>
+          task.completionDelivery?.state === "pending" &&
+          isTerminalDelegatedTaskStatus(task.status),
+      ) ||
+      projection.thread.archivedAt !== null ||
+      projection.thread.deletedAt !== null
+    )
+      return;
+    const parentRun = yield* projectionStore.getRun(threadId, runId);
+    const cohort = parentRun?.delegatedCompletion;
+    if (
+      parentRun == null ||
+      !groupedResultsReady(parentRun, grouped) ||
+      cohort?.delivery != null ||
+      (cohort !== undefined && cohort.disposition !== "open") ||
+      (yield* awaitsCheckpointCapture(parentRun))
+    )
+      return;
+    yield* settleDelegatedCompletionTasks({
+      projection: { thread: projection.thread, subagents: grouped },
+      parentRun,
+      cohort: cohort ?? { disposition: "open", nextGeneration: 1, delivery: null },
+      nextTaskStates: new Map(),
+      now: yield* DateTime.now,
+    });
+  });
 
   const finalizeDelegatedCompletionDelivery = Effect.fn(
     "Orchestrator.finalizeDelegatedCompletionDelivery",
@@ -19043,6 +19118,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             threadId,
             finalizeDelegatedCompletionDelivery(threadId, run.id).pipe(
               Effect.andThen(reopenUnreadDelegatedSteers(threadId, run.id)),
+              Effect.andThen(
+                run.status === "completed" || run.status === "failed"
+                  ? releaseGroupedResults(threadId, run.id)
+                  : Effect.void,
+              ),
             ),
           )
           .pipe(
@@ -19257,7 +19337,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   ).pipe(
     Stream.filter(settlesChildWork),
     Stream.runForEach((stored) =>
-      threadReactions.run(stored.event.threadId, updateDelegatedParentTask(stored.event.threadId)),
+      threadReactions.run(
+        stored.event.threadId,
+        Effect.gen(function* () {
+          const { event } = stored;
+          if (
+            event.type === "subagent.updated" &&
+            event.payload.completionWake === "grouped" &&
+            event.payload.runId !== null &&
+            (event.payload.completionDelivery?.state === "pending" ||
+              event.payload.completionDelivery?.state === "disposed" ||
+              event.payload.completionDelivery?.state === "acknowledged")
+          ) {
+            yield* threadDispatch
+              .withLock(event.threadId, releaseGroupedResults(event.threadId, event.payload.runId))
+              .pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("Failed to release grouped results", { cause }),
+                ),
+              );
+          }
+          yield* updateDelegatedParentTask(event.threadId);
+        }),
+      ),
     ),
     withoutParentSpan,
     Effect.forkScoped,
@@ -19307,6 +19409,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 threadId,
                 Effect.gen(function* () {
                   const projection = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
+                  const pending = yield* projectionStore.getThreadRecords(threadId, ["subagents"], {
+                    omitSettledSubagents: true,
+                  });
+                  for (const id of new Set(
+                    pending.subagents.flatMap((task) =>
+                      task.completionWake === "grouped" &&
+                      task.runId !== null &&
+                      task.completionDelivery?.state === "pending"
+                        ? [task.runId]
+                        : [],
+                    ),
+                  )) {
+                    yield* releaseGroupedResults(threadId, id);
+                  }
                   // Only the current delivery's run can settle its cohort; revisiting historical delivery runs repeatedly reloads the thread.
                   const openDeliveryMessageIds = new Set(
                     projection.runs.flatMap((run) =>

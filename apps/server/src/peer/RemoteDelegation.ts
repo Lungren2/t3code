@@ -1,5 +1,6 @@
 import {
   CommandId,
+  delegatedCompletionWake,
   type EnvironmentId,
   NodeId,
   OrchestratorMcpCapabilitiesInput,
@@ -415,7 +416,7 @@ const make = Effect.gen(function* () {
           driver: ProviderDriverKind.make("remote"),
           modelSelection: launched.modelSelection,
           remoteChild,
-          completionWake: input.mode === "wait" ? "settled_only" : "always",
+          completionWake: delegatedCompletionWake(input.mode),
         })
         .pipe(
           // The cause goes to the log; the caller learns only that recording failed.
