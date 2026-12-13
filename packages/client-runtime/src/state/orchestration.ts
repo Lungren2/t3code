@@ -200,6 +200,15 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),
+    groupChat: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:group-chat",
+      tag: ORCHESTRATION_V2_WS_METHODS.groupChat,
+    }),
+    groupChatHeads: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:orchestration:group-chat-heads",
+      tag: ORCHESTRATION_V2_WS_METHODS.subscribeGroupChat,
+      idleTtlMs: 0,
+    }),
     stopWorkflow: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:orchestration:stop-workflow",
       tag: ORCHESTRATION_V2_WS_METHODS.stopWorkflow,

@@ -17,6 +17,7 @@ import {
   OrchestratorMcpModelSelection,
   OrchestrationV2DispatchCommandResult,
   ThreadGroup,
+  GroupChatMentions,
   ThreadId,
   RunId,
   NonNegativeInt,
@@ -24,6 +25,7 @@ import {
   clampedPositiveInt,
 } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
@@ -92,6 +94,27 @@ const ThreadGroupTool = Tool.make("t3_thread_group", {
 })
   .annotate(Tool.Title, "Group a thread")
   .annotate(Tool.Strict, true)
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileThreadGroupsOff);
+
+const GroupChatTool = Tool.make("t3_group_chat", {
+  ...commandTool,
+  description:
+    "Read this thread's group or private inbox. Post text with optional replyTo and mentions (thread IDs wake agents). React by messageId and emoji. Forward messageId from inbox to group or group to a member's toThreadId. No reply required.",
+  parameters: Schema.Struct({
+    action: Schema.Literals(["read", "post", "react", "forward"]),
+    room: Schema.optional(Schema.Literals(["group", "inbox"])),
+    text: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(4000))),
+    replyTo: Schema.optional(TrimmedNonEmptyString),
+    mentions: Schema.optional(GroupChatMentions),
+    messageId: Schema.optional(TrimmedNonEmptyString),
+    emoji: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(32))),
+    toThreadId: Schema.optional(ThreadId),
+    before: Schema.optional(NonNegativeInt),
+  }),
+  success: Schema.Struct({ message: Schema.String }),
+  dependencies: [...commandTool.dependencies, SqlClient.SqlClient],
+})
   .annotate(Tool.Destructive, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileThreadGroupsOff);
 
@@ -282,6 +305,7 @@ export const ThreadToolkit = Toolkit.make(
   ThreadTransferTool,
   ThreadOrganizeTool,
   ThreadGroupTool,
+  GroupChatTool,
   PendingRequestTool,
   QueueTool,
   SubmitOutputTool,

@@ -1,0 +1,70 @@
+import * as Schema from "effect/Schema";
+import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+const Id = TrimmedNonEmptyString.check(Schema.isMaxLength(160));
+const Text = TrimmedNonEmptyString.check(Schema.isMaxLength(8000));
+export const GroupChatRoom = Schema.Union([
+  Schema.Struct({ groupId: Id }),
+  Schema.Struct({ threadId: ThreadId }),
+]);
+export type GroupChatRoom = typeof GroupChatRoom.Type;
+export function groupChatKey(room: GroupChatRoom) {
+  return "groupId" in room ? "group:" + room.groupId : "thread:" + room.threadId;
+}
+const Author = Schema.Struct({ threadId: Schema.NullOr(ThreadId), title: Schema.String });
+const Excerpt = Schema.Struct({ id: Id, author: Author, text: Schema.String });
+export const GroupChatReaction = Schema.Struct({ author: Author, emoji: Schema.String });
+const Reference = Schema.Struct({ room: GroupChatRoom, id: Id });
+export const GroupChatMentions = Schema.Array(ThreadId).check(Schema.isMaxLength(8));
+export const GroupChatMessage = Schema.Struct({
+  id: Id,
+  seq: Schema.Number,
+  author: Author,
+  text: Text,
+  at: Schema.Number,
+  mentions: GroupChatMentions,
+  reply: Schema.optional(Excerpt),
+  forwarded: Schema.optional(Schema.Struct({ id: Id, author: Author })),
+  reactions: Schema.Array(GroupChatReaction),
+  undelivered: Schema.Array(ThreadId),
+});
+export type GroupChatMessage = typeof GroupChatMessage.Type;
+export const GroupChatInput = Schema.Struct({
+  room: GroupChatRoom,
+  action: Schema.Union([
+    Schema.Struct({ type: Schema.Literal("read"), before: Schema.optional(Schema.Number) }),
+    Schema.Struct({
+      type: Schema.Literal("post"),
+      id: Id,
+      text: Text,
+      reply: Schema.optional(Reference),
+      mentions: GroupChatMentions,
+    }),
+    Schema.Struct({ type: Schema.Literal("forward"), id: Id, source: Reference }),
+    Schema.Struct({
+      type: Schema.Literal("share"),
+      id: Id,
+      text: Text,
+      threadId: ThreadId,
+      messageId: Id,
+      user: Schema.Boolean,
+    }),
+    Schema.Struct({
+      type: Schema.Literal("react"),
+      id: Id,
+      emoji: Schema.NullOr(TrimmedNonEmptyString.check(Schema.isMaxLength(32))),
+    }),
+  ]),
+});
+export type GroupChatInput = typeof GroupChatInput.Type;
+export const GroupChatResult = Schema.Struct({
+  messages: Schema.Array(GroupChatMessage),
+  more: Schema.Boolean,
+});
+export type GroupChatResult = typeof GroupChatResult.Type;
+export const GroupChatHeads = Schema.Array(
+  Schema.Struct({ room: Schema.String, last: Schema.Number, version: Schema.Number }),
+);
+export class GroupChatError extends Schema.TaggedError<GroupChatError>()("GroupChatError", {
+  message: Schema.String,
+}) {}

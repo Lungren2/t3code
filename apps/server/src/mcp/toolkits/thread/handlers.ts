@@ -9,6 +9,9 @@ import {
   type OrchestrationV2Command,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
+import { groupChat, roomMembers } from "../../../orchestration-v2/GroupChat.ts";
+import { fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { modelSelectionCommandType } from "@t3tools/shared/model";
@@ -194,6 +197,100 @@ const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
 );
 
 export const layer = McpToolAccess.toLayer(ThreadToolkit, {
+  t3_group_chat: McpToolAccess.writesThreads(
+    (input) => [...(input.mentions ?? []), input.toThreadId],
+    (input) =>
+      Effect.gen(function* () {
+        yield* threadGroupsOn;
+        const { threads, caller, scope } = yield* readCaller();
+        const invalid = (message: string) =>
+          new OrchestratorMcpFailure({ code: "invalid_request", message });
+        if (
+          !caller ||
+          scope.client ||
+          caller.archivedAt !== null ||
+          fencingLinkOrigin({ scope, caller })
+        )
+          return yield* invalid("An active local thread is required.");
+        const sql = yield* SqlClient.SqlClient;
+        const group = caller.group ? { groupId: caller.group.id } : null;
+        const room = input.room === "inbox" ? { threadId: caller.id } : group;
+        if (!room) return yield* invalid("This thread is not in a group.");
+        const apply = (request: Parameters<typeof groupChat>[2]) =>
+          groupChat(sql, threads, request, caller.id).pipe(
+            Effect.mapError((e) => invalid(e.message)),
+          );
+        if (input.action === "read") {
+          const result = yield* apply({
+            room,
+            action: {
+              type: "read",
+              ...(input.before === undefined ? {} : { before: input.before }),
+            },
+          });
+          const members =
+            "groupId" in room
+              ? yield* roomMembers(sql, room.groupId).pipe(Effect.mapError(unavailable))
+              : [];
+          return {
+            message: JSON.stringify({
+              members: members.slice(0, 30).map((t) => ({ id: t.id, title: t.title.slice(0, 80) })),
+              messages: result.messages.map((m) => ({
+                id: m.id,
+                author: m.author.title.slice(0, 80),
+                text: m.text.slice(0, 480),
+                replyTo: m.reply?.id,
+                forwarded: m.forwarded?.author.title,
+                mentions: m.mentions,
+                reactions: m.reactions.map((r) => r.emoji).slice(0, 12),
+              })),
+              before: result.more ? result.messages[0]?.seq : undefined,
+            }),
+          };
+        }
+        if (input.action === "react") {
+          if (!input.messageId)
+            return yield* invalid("Provide messageId. Omit emoji to remove your reaction.");
+          yield* apply({
+            room,
+            action: { type: "react", id: input.messageId, emoji: input.emoji ?? null },
+          });
+          return { message: "Reaction updated." };
+        }
+        const id = yield* newCommandId();
+        if (input.action === "forward") {
+          if (!group || !input.messageId)
+            return yield* invalid("Provide a message from your group or inbox.");
+          const dest = input.toThreadId ? { threadId: input.toThreadId } : group;
+          if ("groupId" in room === "groupId" in dest)
+            return yield* invalid("Choose a different destination.");
+          if ("threadId" in dest) {
+            const target = yield* threads
+              .getThreadShell(dest.threadId)
+              .pipe(Effect.mapError(unavailable));
+            if (target?.group?.id !== group.groupId)
+              return yield* invalid("Choose a member of this group.");
+          }
+          yield* apply({
+            room: dest,
+            action: { type: "forward", id, source: { room, id: input.messageId } },
+          });
+          return { message: "Forwarded " + id };
+        }
+        if (!input.text) return yield* invalid("Provide text.");
+        const posted = yield* apply({
+          room,
+          action: {
+            type: "post",
+            id,
+            text: input.text,
+            mentions: input.mentions ?? [],
+            ...(input.replyTo ? { reply: { room, id: input.replyTo } } : {}),
+          },
+        });
+        return { message: JSON.stringify({ id, notWoken: posted.messages[0]?.undelivered }) };
+      }),
+  ),
   run_scheduled_task_now: McpToolAccess.writesEnvironment((input) =>
     Effect.gen(function* () {
       const scheduler = yield* ScheduledTasks.ScheduledTaskService;

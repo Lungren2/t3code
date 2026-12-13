@@ -149,6 +149,8 @@ import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
+import { groupChat, groupChatHeads } from "./orchestration-v2/GroupChat.ts";
+import { GroupChatError } from "@t3tools/contracts";
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
@@ -2752,6 +2754,20 @@ export const layerWsRpc = (
           readWorkflowScript({ scriptPath: input.scriptPath }),
         [ORCHESTRATION_V2_WS_METHODS.getNativeChildWork]: (input) =>
           nativeChildWork.getNativeChildWork(input),
+        [ORCHESTRATION_V2_WS_METHODS.groupChat]: (input) =>
+          serverSettings.getSettings.pipe(
+            Effect.mapError(
+              () => new GroupChatError({ message: "Unable to check group settings." }),
+            ),
+            Effect.flatMap((settings) =>
+              settings.threadGroupsEnabled
+                ? groupChat(sql, threadManagement, input)
+                : Effect.fail(
+                    new GroupChatError({ message: "Enable Thread groups in Settings → Labs." }),
+                  ),
+            ),
+          ),
+        [ORCHESTRATION_V2_WS_METHODS.subscribeGroupChat]: () => groupChatHeads(sql),
         [ORCHESTRATION_V2_WS_METHODS.getTurnItem]: (input) =>
           threadManagement.getTurnItem(input).pipe(
             Effect.mapError(

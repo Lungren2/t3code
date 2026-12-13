@@ -6,6 +6,7 @@ import {
   OrchestrationV2SearchThreadsResult,
 } from "./orchestrationV2.ts";
 import { OrchestrationDispatchCommandError } from "./orchestrationDispatch.ts";
+import { GroupChatError } from "./groupChat.ts";
 import {
   AgentMcpServers,
   AgentToolsList,
@@ -2427,6 +2428,18 @@ const WsOrchestrationV2GetWorkflowScriptRpc = Rpc.make(
   },
 );
 
+const WsGroupChatRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.groupChat, {
+  payload: OrchestrationV2RpcSchemas.groupChat.input,
+  success: OrchestrationV2RpcSchemas.groupChat.output,
+  error: Schema.Union([GroupChatError, EnvironmentAuthorizationError]),
+});
+const WsGroupChatStreamRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.subscribeGroupChat, {
+  payload: OrchestrationV2RpcSchemas.subscribeGroupChat.input,
+  success: OrchestrationV2RpcSchemas.subscribeGroupChat.output,
+  error: Schema.Union([GroupChatError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 const WsOrchestrationV2GetNativeChildWorkRpc = Rpc.make(
   ORCHESTRATION_V2_WS_METHODS.getNativeChildWork,
   {
@@ -2950,6 +2963,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,
+  WsGroupChatRpc,
+  WsGroupChatStreamRpc,
   WsOrchestrationV2StopWorkflowRpc,
   WsOrchestrationV2ForceStopThreadRpc,
   WsOrchestrationV2GetTurnItemRpc,
