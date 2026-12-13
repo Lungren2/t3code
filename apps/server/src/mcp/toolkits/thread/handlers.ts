@@ -226,6 +226,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             room,
             action: {
               type: "read",
+              ...(input.messageId ? { messageId: input.messageId } : {}),
               ...(input.before === undefined ? {} : { before: input.before }),
             },
           });
@@ -236,7 +237,8 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               messages: result.messages.map((m) => ({
                 id: m.id,
                 author: m.author.title.slice(0, 80),
-                text: m.text.slice(0, 480),
+                text: input.messageId ? m.text : m.text.slice(0, 480),
+                ...(m.text.length > 480 && !input.messageId ? { truncated: true } : {}),
                 replyTo: m.reply?.id,
                 forwarded: m.forwarded?.author.title,
                 mentions: m.mentions,

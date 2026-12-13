@@ -19,6 +19,7 @@ it.effect(
         b = ThreadId.make("b"),
         outside = ThreadId.make("other");
       const wakes: ThreadId[] = [];
+      const notices: string[] = [];
       const threads = {
         getThreadShell: (id: ThreadId) =>
           Effect.succeed({
@@ -29,9 +30,10 @@ it.effect(
             archivedAt: null,
             deletedAt: null,
           }),
-        sendToThread: ({ threadId }: { threadId: ThreadId }) =>
+        sendToThread: ({ threadId, text }: { threadId: ThreadId; text: string }) =>
           Effect.sync(() => {
             wakes.push(threadId);
+            notices.push(text);
           }),
       } as unknown as Parameters<typeof groupChat>[1];
       for (const id of [a, b, outside]) {
@@ -64,6 +66,8 @@ it.effect(
       expect(history.messages.map((m) => m.id)).toEqual(["passive", "ask", "reply", "response"]);
       expect(history.messages[2]?.reactions.map((r) => r.emoji)).toEqual(["👀"]);
       expect(history.messages[3]?.undelivered).toEqual([a]);
+      expect(notices[0]).toContain("Note");
+      expect(notices[1]).toContain("Check this");
       const inbox = { threadId: b };
       yield* groupChat(
         sql,
@@ -94,6 +98,11 @@ it.effect(
         true,
       );
       expect(wakes).toEqual([a, b]);
+      yield* groupChat(sql, threads, {
+        room: inbox,
+        action: { type: "post", id: "private", text: "Private context", mentions: [] },
+      });
+      yield* act({ type: "post", id: "question", text: "Which option?", mentions: [] });
       const ping = { type: "post", id: "ping", text: "", mentions: [a, b, a] } as const;
       expect(yield* Effect.isFailure(act({ ...ping, mentions: [] }))).toBe(true);
       yield* act(ping);
@@ -112,6 +121,20 @@ it.effect(
       expect(forwarded.messages[0]).toMatchObject({ text: "@a @b", mentions: [] });
       expect(forwarded.messages[0]?.mentionOnly).toBeUndefined();
       expect(wakes).toEqual([a, b, a, b]);
+      expect(notices[2]).toContain("pinged you without text");
+      expect(notices[2]).toContain("Which option?");
+      expect(notices[2]).toContain("Another view?");
+      expect(notices[2]).not.toContain("Note");
+      expect(notices[3]).not.toContain("Check this");
+      expect(notices[3]).not.toContain("Private context");
+      const long = "🧭".repeat(3000);
+      yield* act({ type: "post", id: "details", text: long, mentions: [] });
+      yield* act({ ...ping, id: "again", mentions: [b] });
+      expect(notices[4]).toContain("details");
+      expect(Buffer.byteLength(notices[4]!)).toBeLessThan(3600);
+      const original = yield* act({ type: "read", messageId: "details" }, b);
+      expect(original.messages[0]?.text).toBe(long);
+      expect(yield* Effect.isFailure(act({ type: "read", messageId: "private" }, b))).toBe(true);
     }).pipe(
       Effect.provide(
         NodeSqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(NodeServices.layer)),

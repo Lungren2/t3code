@@ -33,7 +33,11 @@ export type GroupChatMessage = typeof GroupChatMessage.Type;
 export const GroupChatInput = Schema.Struct({
   room: GroupChatRoom,
   action: Schema.Union([
-    Schema.Struct({ type: Schema.Literal("read"), before: Schema.optional(Schema.Number) }),
+    Schema.Struct({
+      type: Schema.Literal("read"),
+      before: Schema.optional(Schema.Number),
+      messageId: Schema.optional(Id),
+    }),
     Schema.Struct({
       type: Schema.Literal("post"),
       id: Id,
