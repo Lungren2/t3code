@@ -38,6 +38,7 @@ import * as Repositories from "../../../sourceControl/SourceControlRepositorySer
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
+import { discoverBlastRadius } from "../../../workspace/blastRadius.ts";
 import * as DateTime from "effect/DateTime";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import {
@@ -823,6 +824,26 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
       }),
     // A moved thread carries the link that moved it, like a launch.
     "stamped",
+  ),
+  t3_blast_radius: McpToolAccess.readsAsCaller(({ target }) =>
+    Effect.gen(function* () {
+      const { caller } = yield* readCaller();
+      if (caller === undefined) return yield* unavailable();
+      if (!/^[\w.$@/\\-]{2,180}$/.test(target) || !/[\w$]{2}/.test(target.split(/[\\/]/).at(-1) ?? "")) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Pass a symbol or a relative file path.",
+        });
+      }
+      let cwd = caller.worktreePath;
+      if (cwd === null) {
+        const projects = yield* Project.ProjectService;
+        const project = yield* projects.getById(caller.projectId).pipe(Effect.mapError(unavailable));
+        if (Option.isNone(project)) return yield* unavailable();
+        cwd = project.value.workspaceRoot;
+      }
+      return yield* discoverBlastRadius(cwd, target).pipe(Effect.mapError(unavailable));
+    }),
   ),
   t3_project_list: McpToolAccess.reads((input) =>
     Effect.gen(function* () {

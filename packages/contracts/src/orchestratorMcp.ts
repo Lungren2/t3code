@@ -268,6 +268,9 @@ export const orchestratorMcpThreadReadOnly = (
   isProviderNativeSubagentThread(thread) ? { readOnly: true } : {};
 
 // Set only on results for still-running tasks whose completion will wake the parent.
+export const ORCHESTRATOR_MCP_GROUPED_TASK_NEXT =
+  "One wake after this turn ends and all its grouped tasks settle. Continue other work, then end your turn. Do not poll.";
+
 export const ORCHESTRATOR_MCP_RUNNING_TASK_NEXT =
   "Completion wakes this thread. Do not wait on it or poll it. Continue other work, and end your turn when none is left.";
 // A string, not a literal: linked environments on other versions send their own wording.

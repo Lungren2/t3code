@@ -13,6 +13,8 @@ import {
   RuntimeMode,
   ProviderInteractionMode,
   Project,
+  ProjectBlastRadiusInput,
+  ProjectBlastRadiusResult,
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectId,
@@ -43,6 +45,7 @@ import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.t
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
+import { WorkspaceEntries } from "../../../workspace/WorkspaceEntries.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const shared = {
@@ -57,6 +60,17 @@ const shared = {
     SecureRandom.SecureRandom,
   ],
 };
+const BlastRadiusTool = Tool.make("t3_blast_radius", {
+  ...shared,
+  description: "Find likely consumers and checks for a symbol or file in this checkout. Text search, not a dependency graph.",
+  parameters: ProjectBlastRadiusInput,
+  success: ProjectBlastRadiusResult,
+  dependencies: [...shared.dependencies, WorkspaceEntries],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
 const ProjectListTool = Tool.make("t3_project_list", {
   ...shared,
   description: "List projects. Pages can shift.",
@@ -229,6 +243,7 @@ const ThreadImportTool = Tool.make("t3_thread_import", {
 export const ProjectToolkit = Toolkit.make(
   ThreadLaunchTool,
   ThreadImportTool,
+  BlastRadiusTool,
   ProjectListTool,
   ProjectReadTool,
   ProjectCreateTool,

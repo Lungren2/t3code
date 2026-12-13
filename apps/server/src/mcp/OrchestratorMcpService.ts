@@ -8,6 +8,7 @@ import {
   MessageId,
   type ModelSelection,
   NodeId,
+  ORCHESTRATOR_MCP_GROUPED_TASK_NEXT,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   TurnItemId,
   type OrchestrationV2ForceStopThreadResult,
@@ -700,9 +701,6 @@ function isTerminalTaskStatus(
     status === "interrupted"
   );
 }
-
-const groupedTaskNext =
-  "One wake after this turn ends and all its grouped tasks settle. Continue other work, then end your turn. Do not poll.";
 
 function endsTaskWait(result: OrchestratorMcpDelegateTaskResult): boolean {
   return (
@@ -2312,7 +2310,7 @@ const make = Effect.gen(function* () {
             ...result,
             next:
               task.completionWake === "grouped"
-                ? groupedTaskNext
+                ? ORCHESTRATOR_MCP_GROUPED_TASK_NEXT
                 : ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
           };
     if (
@@ -2483,7 +2481,7 @@ const make = Effect.gen(function* () {
       ...(!terminal &&
       task.completionWake === "grouped" &&
       task.completionDelivery?.state !== "disposed"
-        ? { next: groupedTaskNext }
+        ? { next: ORCHESTRATOR_MCP_GROUPED_TASK_NEXT }
         : {}),
       workState: terminal ? "result_available" : "working",
       hasPendingChildRuns: false,
