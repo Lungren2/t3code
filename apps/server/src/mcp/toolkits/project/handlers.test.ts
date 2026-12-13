@@ -663,15 +663,22 @@ it.effect("blast radius follows a tool into consumers in the calling worktree on
     const worktree = path.join(root, "feature");
     yield* fs.makeDirectory(worktree);
     yield* fs.writeFileString(path.join(root, "outside.ts"), 'case "open_report":');
+    yield* fs.writeFileString(path.join(worktree, "api.ts"), 'import { open } from "./tools";');
     yield* fs.writeFileString(path.join(worktree, "tools.ts"), 'Tool.make("open_report", {});');
     yield* fs.writeFileString(path.join(worktree, "remote.ts"), "input: OpenReportInput;");
-    yield* fs.writeFileString(path.join(worktree, "budget.test.ts"), "inputSchema: tool.inputSchema,");
+    yield* fs.writeFileString(
+      path.join(worktree, "budget.test.ts"),
+      "inputSchema: tool.inputSchema,",
+    );
     const { dependencies } = clientLaunchHarness({
       runtimeModeCeiling: "full-access",
       workspaceRoot: root,
       launched: [],
       callerThread: {
         id: ThreadId.make("thread:impact"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        activeRunId: "run:impact",
+        archivedAt: null,
         projectId: ProjectId.make("project:client-target"),
         modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
         worktreePath: worktree,
@@ -698,6 +705,13 @@ it.effect("blast radius follows a tool into consumers in the calling worktree on
         { path: "budget.test.ts", line: 1, reason: "possible schema-wide consumer" },
         { path: "remote.ts", line: 1, reason: "input consumer" },
       ],
+      truncated: false,
+    });
+    const file = yield* toolkit
+      .handle("t3_blast_radius", { target: "tools.ts" })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(services));
+    expect(file.at(-1)?.result).toEqual({
+      references: [{ path: "api.ts", line: 1, reason: "import" }],
       truncated: false,
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

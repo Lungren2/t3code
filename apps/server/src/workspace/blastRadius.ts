@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 import { WorkspaceEntries } from "./WorkspaceEntries.ts";
 
 const isTest = /(?:^|\/)(?:tests?|__tests__|specs?)\/|(?:[._](?:test|spec|story)|_tests)\./i;
-const noise = /(?:^|\/)(?:_?generated|__snapshots__|vendor|third_party)\/|\.(?:snap|lock|min\.js|ndjson)$/i;
+const noise =
+  /(?:^|\/)(?:_?generated|__snapshots__|vendor|third_party)\/|\.(?:snap|lock|min\.js|ndjson)$/i;
 
 interface Candidate {
   readonly path: string;
@@ -31,7 +32,9 @@ export const discoverBlastRadius = Effect.fn("WorkspaceEntries.discoverBlastRadi
     });
   const source = target.replaceAll("\\", "/").replace(/^\.\//, "");
   const name = source.split("/").at(-1) ?? source;
-  const stem = name.replace(/\.(?:[cm]?[jt]sx?|rs|py|go|cs|java|swift|kt|vue|svelte)$/, "");
+  const moduleName = name.replace(/\.(?:[cm]?[jt]sx?|rs|py|go|cs|java|swift|kt|vue|svelte)$/, "");
+  // A qualified field like open_report.mode points to the owning contract.
+  const stem = moduleName === name && /^\w+\.\w+$/.test(name) ? name.split(".")[0] : moduleName;
   if (!stem || stem.length < 2) return { references: [], truncated: false };
   const alias = stem.replace(/[-_]([a-z])/g, (_, next: string) => next.toUpperCase());
   const best = new Map<string, Candidate>();
@@ -65,9 +68,18 @@ export const discoverBlastRadius = Effect.fn("WorkspaceEntries.discoverBlastRadi
       } else if (/\bTool\.make\(|^parameters:\s*\w+/.test(text)) {
         toolSchema = true;
         offer(match, 0, "tool registration or parameters");
-      } else if (text.startsWith("case ") || text.includes("McpToolAccess.") || text.includes(": Effect.fn(")) {
+      } else if (
+        text.startsWith("case ") ||
+        text.includes("McpToolAccess.") ||
+        text.includes(": Effect.fn(")
+      ) {
         offer(match, 2, "dispatch");
-      } else if (/^(?:export\s+)?(?:interface|class|struct|enum|trait)\s|^(?:export )?type \w+ ?=/.test(text) || /(?:^|\/)contracts\//.test(match.path)) {
+      } else if (
+        /^(?:export\s+)?(?:interface|class|struct|enum|trait)\s|^(?:export )?type \w+ ?=/.test(
+          text,
+        ) ||
+        /(?:^|\/)contracts\//.test(match.path)
+      ) {
         offer(match, 3, "type or contract");
       } else if (/^\w+:\s*\w+Input\b/.test(text)) {
         offer(match, 3, "input consumer");
@@ -91,9 +103,10 @@ export const discoverBlastRadius = Effect.fn("WorkspaceEntries.discoverBlastRadi
       }
     }
   }
-  const ranked = [...best.values()].sort(
-    (a, b) => a.rank - b.rank || a.path.localeCompare(b.path),
-  );
+  const ranked = [...best.values()].sort((a, b) => a.rank - b.rank || a.path.localeCompare(b.path));
   const references = ranked.slice(0, 10).map(({ path, line, reason }) => ({ path, line, reason }));
-  return { references, truncated: truncated || ranked.length > references.length } satisfies ProjectBlastRadiusResult;
+  return {
+    references,
+    truncated: truncated || ranked.length > references.length,
+  } satisfies ProjectBlastRadiusResult;
 });

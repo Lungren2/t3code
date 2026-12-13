@@ -62,7 +62,8 @@ const shared = {
 };
 const BlastRadiusTool = Tool.make("t3_blast_radius", {
   ...shared,
-  description: "Find likely consumers and checks for a symbol or file in this checkout. Text search, not a dependency graph.",
+  description:
+    "Find likely consumers and checks for a symbol or file in this checkout. Text search, not a dependency graph.",
   parameters: ProjectBlastRadiusInput,
   success: ProjectBlastRadiusResult,
   dependencies: [...shared.dependencies, WorkspaceEntries],
