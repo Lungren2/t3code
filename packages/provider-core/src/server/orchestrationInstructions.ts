@@ -13,7 +13,7 @@ export const t3CodeOrchestrationSections = (
 ): ReadonlyArray<string> => [
   `## T3 Code orchestration
 
-Ordinary coding tasks need no T3 tools.
+Shared code? \`t3_blast_radius\` finds consumers and checks by symbol or file.
 
 - Independent parallel assignments: \`delegate_task\` with \`mode:"grouped"\` for each, even on your provider. One wake after turn and group finish. Use \`async\` for immediate notifications.
 - ${
