@@ -114,6 +114,8 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         } as unknown as ElectronDialog.ElectronDialog["Service"]),
         Effect.provideService(DesktopEnvironment.DesktopEnvironment, {
           platform: "linux",
+          path: yield* Path.Path,
+          baseDir: "/isolated",
           isDevelopment: false,
           isPackaged: true,
           stateDir: "/isolated/userdata",
@@ -342,7 +344,7 @@ it.effect.each([false])(
       assert.equal(Exit.isFailure(result), stopDefect);
       assert.isTrue(yield* shutdown.isComplete);
       assert.isTrue(yield* Deferred.isDone(registrationStopped));
-    }).pipe(Effect.provide(DesktopShutdown.layer)),
+    }).pipe(Effect.provide(Layer.merge(DesktopShutdown.layer, Path.layer))),
 );
 
 it.effect(
