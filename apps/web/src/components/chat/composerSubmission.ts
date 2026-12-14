@@ -22,15 +22,24 @@ export function getComposerPromptLengthValidationMessage(
     normalizedPrompt.length,
     expandAssistantCitationsForProvider(normalizedPrompt).length,
   );
-  const excessCharacters = inputLength - PROVIDER_SEND_TURN_MAX_INPUT_CHARS;
+  return getComposerLengthWarning(inputLength, PROVIDER_SEND_TURN_MAX_INPUT_CHARS, resolve, locale);
+}
+
+export function getComposerLengthWarning(
+  inputLength: number,
+  limit: number,
+  resolve: MessageResolver = m,
+  locale: string = getActiveLocale(),
+): string | null {
+  const excessCharacters = inputLength - limit;
   if (excessCharacters <= 0) return null;
 
   return resolve(
     msg`${plural(
       { count: excessCharacters },
       {
-        one: part`Prompt is ${{ excess: excessCharacters.toLocaleString(locale) }} character over the ${{ limit: PROVIDER_SEND_TURN_MAX_INPUT_CHARS.toLocaleString(locale) }}-character limit. Shorten or split it before sending.`,
-        other: part`Prompt is ${{ excess: excessCharacters.toLocaleString(locale) }} characters over the ${{ limit: PROVIDER_SEND_TURN_MAX_INPUT_CHARS.toLocaleString(locale) }}-character limit. Shorten or split it before sending.`,
+        one: part`Prompt is ${{ excess: excessCharacters.toLocaleString(locale) }} character over the ${{ limit: limit.toLocaleString(locale) }}-character limit. Shorten or split it before sending.`,
+        other: part`Prompt is ${{ excess: excessCharacters.toLocaleString(locale) }} characters over the ${{ limit: limit.toLocaleString(locale) }}-character limit. Shorten or split it before sending.`,
       },
     )}`,
   );

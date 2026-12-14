@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -49,7 +49,7 @@ function Host({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export function composerMainSurfaceClassName(className?: string) {
+function composerMainSurfaceClassName(className?: string) {
   return cn(
     "group relative z-10 rounded-2xl p-px",
     outlineClasses,
@@ -59,6 +59,98 @@ export function composerMainSurfaceClassName(className?: string) {
     "not-supports-[((backdrop-filter:blur(1px))_or_(-webkit-backdrop-filter:blur(1px)))]:group-has-data-[composer-banner-surface=attached]/composer-surface:bg-(--chat-composer-glass-surface)",
     "group-has-data-[composer-banner-surface=attached]/composer-surface:**:data-[chat-composer-mobile-collapsed=true]:min-h-[calc(1rem+1px)]",
     className,
+  );
+}
+
+// Threads and rooms share the same message bar. Each owns its draft and dispatch
+// semantics, and supplies only the controls that are meaningful for that destination.
+function Form({ className, ...props }: ComponentProps<"form">) {
+  return (
+    <form
+      data-chat-composer-form="true"
+      className={cn("mx-auto w-full min-w-0 max-w-(--chat-content-max-width)", className)}
+      {...props}
+    />
+  );
+}
+
+function Frame({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      data-chat-composer-main-surface="true"
+      className={composerMainSurfaceClassName(className)}
+      {...props}
+    />
+  );
+}
+
+function Panel({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      data-chat-composer-surface="true"
+      className={cn("rounded-2xl transition-[background-color] duration-200", className)}
+      {...props}
+    />
+  );
+}
+
+function Body({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      data-chat-composer-body="true"
+      className={cn("relative px-4 pb-2 pt-3.5 sm:pt-4", className)}
+      {...props}
+    />
+  );
+}
+
+function Footer({
+  leading,
+  controls,
+  controlsRef,
+  compact = false,
+  children,
+  className,
+}: {
+  leading?: ReactNode;
+  controls?: ReactNode;
+  controlsRef?: Ref<HTMLDivElement>;
+  compact?: boolean;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      data-chat-composer-footer="true"
+      className={cn("flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2", className)}
+    >
+      {leading ? <div className="me-2">{leading}</div> : null}
+      <div
+        data-chat-composer-actions="right"
+        data-chat-composer-transition-actions="true"
+        data-chat-composer-primary-actions-compact={compact ? "true" : "false"}
+        className="relative flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
+      >
+        <div
+          ref={controlsRef}
+          data-chat-composer-controls="footer"
+          data-chat-composer-footer-controls="true"
+          className="relative flex min-w-0 flex-1 items-center justify-end gap-0.5"
+        >
+          {controls}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function BottomInset() {
+  return (
+    <div
+      aria-hidden
+      className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+    />
   );
 }
 
@@ -76,4 +168,14 @@ function ContextStrip({ className, ...props }: ComponentProps<"div">) {
   );
 }
 
-export const ComposerSurface = { Shell, Host, ContextStrip };
+export const ComposerSurface = {
+  Shell,
+  Host,
+  Form,
+  Frame,
+  Panel,
+  Body,
+  Footer,
+  BottomInset,
+  ContextStrip,
+};

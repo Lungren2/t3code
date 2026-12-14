@@ -2,7 +2,8 @@ import * as Schema from "effect/Schema";
 import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 const Id = TrimmedNonEmptyString.check(Schema.isMaxLength(160));
-const Text = TrimmedNonEmptyString.check(Schema.isMaxLength(8000));
+export const GROUP_CHAT_MESSAGE_MAX_CHARS = 8000;
+const Text = TrimmedNonEmptyString.check(Schema.isMaxLength(GROUP_CHAT_MESSAGE_MAX_CHARS));
 export const GroupChatRoom = Schema.Union([
   Schema.Struct({ groupId: Id }),
   Schema.Struct({ threadId: ThreadId }),

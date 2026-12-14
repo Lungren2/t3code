@@ -4,8 +4,21 @@ import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import type { MarkdownExtensions } from "~/markdown/wordsHast";
 
 export const MESSAGE_HEADING_LEVEL = 3;
+export const USER_MESSAGE_MARKDOWN: MarkdownExtensions = {
+  userMessage: true,
+  leadingWhitespace: true,
+};
+export const ASSISTANT_MESSAGE_CLASS = "relative min-w-0 px-1 py-0.5";
+export function userMessageBubbleClass({ filled = true, padded = true } = {}) {
+  return cn(
+    "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
+    filled && "bg-message",
+    padded && "p-3",
+  );
+}
 
 export function MessageAuthorHeading({ children }: { children: string }) {
   return <h3 className="sr-only select-none">{children}</h3>;
