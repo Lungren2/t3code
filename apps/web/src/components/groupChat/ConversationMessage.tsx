@@ -1,10 +1,16 @@
 import type { GroupChatMessage, ThreadId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { projectMonogram } from "@t3tools/shared/projectMonogram";
+import { isElectron } from "../../env";
+import { projectColor } from "../../projectIdentity";
+import { projectIconColorClassName } from "../../projectIconColors";
+import { ProjectMonogram } from "../ProjectMonogram";
 import { GroupSender } from "./GroupSender";
 import ChatMarkdown from "../ChatMarkdown";
 import {
-  ASSISTANT_MESSAGE_CLASS,
+  MESSAGE_BUBBLE_CLASS,
   MESSAGE_HEADING_LEVEL,
+  MessageAuthorHeading,
   USER_MESSAGE_MARKDOWN,
   userMessageBubbleClass,
   TimelineRowTimestamp,
@@ -18,21 +24,34 @@ import {
   CornerUpRightIcon,
   LockKeyholeIcon,
   ArrowUpRightIcon,
+  UserRoundIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 
-const tones = [
-  "text-info-foreground",
-  "text-success-foreground",
-  "text-warning-foreground",
-  "text-destructive-foreground",
-];
-function tone(id: string) {
-  return tones[Array.from(id).reduce((v, c) => (31 * v + c.charCodeAt(0)) % tones.length, 0)];
+function UserAvatar() {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span
+      aria-hidden
+      className="inline-flex size-7 shrink-0 items-center justify-center self-start overflow-hidden rounded-full bg-muted text-muted-foreground"
+    >
+      {isElectron && !failed ? (
+        <img
+          src="/group-avatar.jpg"
+          alt=""
+          className="size-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <UserRoundIcon className="size-4" />
+      )}
+    </span>
+  );
 }
+
 export const quickEmoji = ["👍", "❤️", "😂", "😮", "🙏", "👀", "🎉", "✅", "🤔", "👎"];
 
 export function ConversationMessage({
@@ -63,6 +82,8 @@ export function ConversationMessage({
   const [show, setShow] = useState(false);
   const mine = !message.author.threadId;
   const id = message.author.threadId;
+  const color = id ? projectColor(id) : null;
+  const tone = color ? projectIconColorClassName(color) : undefined;
   const display = (author: GroupChatMessage["author"]) =>
     author.threadId ? (names.get(author.threadId) ?? author.title) : gt`You`;
   const yours = message.reactions.find((r) => !r.author.threadId)?.emoji;
@@ -76,19 +97,38 @@ export function ConversationMessage({
       tabIndex={-1}
       data-chat-message={message.id}
       className={cn(
-        "group/msg group/timeline-row relative flex scroll-m-5 items-end gap-1 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+        "group/msg group/timeline-row @container/message relative flex scroll-m-5 items-end gap-2 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
         mine && "flex-row-reverse",
       )}
     >
-      <div className={mine ? userMessageBubbleClass() : ASSISTANT_MESSAGE_CLASS}>
+      {color ? (
+        <ProjectMonogram
+          text={projectMonogram(display(message.author))}
+          color={color}
+          className="size-7 self-start"
+        />
+      ) : (
+        <UserAvatar />
+      )}
+      <div
+        className={
+          mine
+            ? cn(userMessageBubbleClass(), "rounded-se-md")
+            : cn(
+                MESSAGE_BUBBLE_CLASS,
+                "rounded-ss-md bg-card p-3 text-foreground ring-1 ring-inset ring-border/70",
+              )
+        }
+      >
+        {mine && <MessageAuthorHeading>{gt`You`}</MessageAuthorHeading>}
         {sender ? (
-          <GroupSender thread={sender} className={tone(sender.id)} onOpen={onOpen} />
+          <GroupSender thread={sender} className={tone} onOpen={onOpen} />
         ) : (
           id && (
             <button
               className={cn(
-                "mb-0.5 block max-w-full cursor-pointer truncate text-start text-xs font-semibold hover:underline",
-                tone(id),
+                "mb-1 block max-w-full cursor-pointer truncate text-start text-xs font-semibold hover:underline",
+                tone,
               )}
               onClick={() => onOpen(id)}
               aria-label={message.author.title}
@@ -112,6 +152,9 @@ export function ConversationMessage({
             <strong className="block truncate">{display(message.reply.author)}</strong>
             <span className="line-clamp-2 opacity-75 wrap-anywhere">{message.reply.text}</span>
           </button>
+        )}
+        {message.mentionAll && (
+          <span className="me-1 font-semibold text-info-foreground">@all</span>
         )}
         {message.mentions.map((t) => (
           <button
@@ -172,7 +215,7 @@ export function ConversationMessage({
       </div>
       <div
         className={cn(
-          "flex shrink-0 items-center pb-1 transition-opacity sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 sm:pointer-coarse:opacity-100",
+          "flex shrink-0 items-center pb-1 transition-opacity @max-[28rem]/message:flex-col-reverse sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 sm:pointer-coarse:opacity-100",
           mine && "flex-row-reverse",
         )}
       >

@@ -60,6 +60,9 @@ describe("ElectronProtocol", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const directory = yield* fileSystem.makeTempDirectoryScoped();
+      const avatars = yield* fileSystem.makeTempDirectoryScoped();
+      yield* fileSystem.writeFileString(`${avatars}/group-avatar.jpg`, "photo");
+      yield* fileSystem.writeFileString(`${avatars}/other.jpg`, "private");
       yield* fileSystem.writeFileString(`${directory}/index.html`, "<html>app</html>");
       yield* fileSystem.writeFileString(`${directory}/app.js`, "export default 1;");
       let handler: ((request: Request) => Promise<Response>) | undefined;
@@ -71,6 +74,7 @@ describe("ElectronProtocol", () => {
         scheme: "t3code",
         custom: () => undefined,
         assetDirectory: directory,
+        avatarDirectory: avatars,
         clerkFrontendApiHostname: undefined,
       });
       const request = (pathname: string, init?: RequestInit) =>
@@ -88,6 +92,10 @@ describe("ElectronProtocol", () => {
       assert.equal(yield* Effect.promise(() => script.text()), "export default 1;");
       assert.include(script.headers.get("content-type") ?? "", "javascript");
 
+      const avatar = yield* request("/group-avatar.jpg");
+      assert.equal(yield* Effect.promise(() => avatar.text()), "photo");
+      assert.equal(avatar.headers.get("cross-origin-resource-policy"), "same-origin");
+      assert.equal((yield* request("/other.jpg")).status, 404);
       assert.equal((yield* request("/missing.js")).status, 404);
       assert.equal((yield* request("/%2e%2e%2fsecret.txt")).status, 404);
       assert.equal((yield* request("/%invalid")).status, 400);

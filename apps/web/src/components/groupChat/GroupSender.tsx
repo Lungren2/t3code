@@ -70,7 +70,7 @@ export function GroupSender({
           type="button"
           aria-label={thread.title}
           onClick={() => onOpen(thread.id)}
-          className="group/sender mb-0.5 flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-start text-xs focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+          className="group/sender mb-1 flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-start text-xs focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         />
       }
     >
@@ -80,7 +80,7 @@ export function GroupSender({
       >
         {thread.title}
       </span>
-      <span className="max-w-36 shrink-0 truncate text-3xs text-muted-foreground">
+      <span className="max-w-[min(40%,9rem)] shrink-0 truncate text-3xs text-muted-foreground">
         {model.modelLabel}
       </span>
       <ArrowUpRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />

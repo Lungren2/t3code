@@ -12,9 +12,11 @@ export const USER_MESSAGE_MARKDOWN: MarkdownExtensions = {
   leadingWhitespace: true,
 };
 export const ASSISTANT_MESSAGE_CLASS = "relative min-w-0 px-1 py-0.5";
+export const MESSAGE_BUBBLE_CLASS = "relative min-w-0 max-w-[80%] rounded-2xl";
 export function userMessageBubbleClass({ filled = true, padded = true } = {}) {
   return cn(
-    "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
+    MESSAGE_BUBBLE_CLASS,
+    "text-message-foreground",
     filled && "bg-message",
     padded && "p-3",
   );

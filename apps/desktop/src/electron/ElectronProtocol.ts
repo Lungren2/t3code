@@ -57,6 +57,7 @@ export class ElectronProtocolUnregistrationError extends Schema.TaggedError<Elec
 
 export type DesktopProtocolRegistrationInput = {
   readonly scheme: string;
+  readonly avatarDirectory?: string;
   readonly clerkFrontendApiHostname: string | undefined;
   readonly custom: () => CustomFrontendSource | undefined;
 } & ({ readonly assetDirectory: string } | { readonly targetOrigin: URL });
@@ -216,6 +217,19 @@ export const make = Effect.gen(function* () {
         Effect.try({
           try: () => {
             Electron.protocol.handle(input.scheme, async (request) => {
+              // The profile photo belongs to this desktop, never to its server or a Vite proxy.
+              if (
+                input.avatarDirectory &&
+                request.url === `${input.scheme}://${DESKTOP_HOST}/group-avatar.jpg` &&
+                !isDocumentRequest(request)
+              ) {
+                const avatar = await runPromise(
+                  serveDesktopAsset(request, input.avatarDirectory, true),
+                );
+                avatar.headers.set("Cross-Origin-Resource-Policy", "same-origin");
+                avatar.headers.set("X-Content-Type-Options", "nosniff");
+                return avatar;
+              }
               const custom = input.custom();
               const source = custom ?? input;
               const response = await runPromise(
