@@ -241,7 +241,7 @@ export function GroupChatPage({
               </h2>
               <p className="text-sm text-muted-foreground">
                 {groupId
-                  ? gt`Mention a thread with @ to get its attention. Other messages stay here until members read them.`
+                  ? gt`Use @ to notify a thread, @all for everyone or /member to start a thread.`
                   : gt`Forwarded messages and private replies stay here. Mention the thread to notify it.`}
               </p>
             </div>
@@ -291,6 +291,7 @@ export function GroupChatPage({
       )}
       {enabled && canPost && (
         <GroupComposer
+          key={JSON.stringify([environmentId, room])}
           environmentId={environmentId}
           room={room}
           names={names}

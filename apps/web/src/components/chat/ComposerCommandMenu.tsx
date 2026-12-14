@@ -40,6 +40,7 @@ import { ComposerBanner } from "./ComposerBanner";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
 export type ComposerCommandItem =
+  | { id: string; type: "action"; label: string; description: string }
   | {
       id: string;
       type: "path";
