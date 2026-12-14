@@ -278,6 +278,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   cliLogLevel: Option.Option<LogLevel.LogLevel>,
   options?: {
     readonly startupPresentation?: ServerConfig.StartupPresentation;
+    readonly disableTelemetry?: boolean;
     readonly forceAutoBootstrapProjectFromCwd?: boolean;
     readonly rejectRunningServer?: boolean;
     readonly prepareDirectories?: boolean;
@@ -478,7 +479,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   );
   const logLevel = Option.getOrElse(cliLogLevel, () => env.logLevel);
 
-  const otel = yield* OtelEnvironment.load;
+  const otel = options?.disableTelemetry ? OtelEnvironment.localOnly : yield* OtelEnvironment.load;
 
   const signalExport: SignalExport = {
     protocol: env.otlpProtocol,
@@ -588,7 +589,7 @@ export const resolveCliAuthConfig = (
       lan: Option.none(),
     },
     cliLogLevel,
-    options,
+    { ...options, disableTelemetry: true },
   );
   // Logs go to stdout, where --json and --token-only print, and resolving can
   // log, for example when it sweeps abandoned attachment uploads.

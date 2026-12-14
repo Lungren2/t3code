@@ -101,8 +101,8 @@ export function AddUsageLimitSourceDialog({
               </T>
             ) : (
               <T>
-                Show the quota of every Codex, Claude, and Grok account the hub pools, next to the
-                providers on <Var>{environmentLabel}</Var>. The key stays on that server.
+                Show pooled account quotas next to the providers on <Var>{environmentLabel}</Var>.
+                The key stays on that server.
               </T>
             )}
           </DialogDescription>
@@ -122,7 +122,7 @@ export function AddUsageLimitSourceDialog({
               </Label>
               <Input
                 id="usage-source-url"
-                placeholder="https://hub.example.ts.net:8318"
+                placeholder="https://hub.example.com:8318"
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}
                 autoFocus

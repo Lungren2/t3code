@@ -1,3 +1,9 @@
+import {
+  connectionRouteKind,
+  connectionRouteLabelText,
+  type ConnectionRoute,
+  routeHttpBaseUrl,
+} from "@t3tools/client-runtime/connection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import * as DateTime from "effect/DateTime";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -538,4 +544,15 @@ export function describeConnectDeviceClient(
     (value): value is string => typeof value === "string" && value.length > 0,
   );
   return bits.length > 0 ? [...new Set(bits)].join(" · ") : resolve(msg("Unknown device"));
+}
+
+export function displayedRouteLabel(route: ConnectionRoute, resolve: MessageResolver): string {
+  switch (connectionRouteKind(route)) {
+    case "relay":
+      return resolve(msg("Remote link"));
+    case "tailnet":
+      return routeHttpBaseUrl(route)?.startsWith("https:") ? "VPN (HTTPS)" : "VPN";
+    default:
+      return connectionRouteLabelText(route, resolve);
+  }
 }

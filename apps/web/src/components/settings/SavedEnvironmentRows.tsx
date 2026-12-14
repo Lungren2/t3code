@@ -141,11 +141,10 @@ function useCopyMcpUrl() {
       unavailableMessage: msg("Clipboard API is unavailable while copying MCP URL."),
       failureMessage: msg("Failed to copy MCP URL to the clipboard."),
     },
-    onCopy: ({ url }) => {
+    onCopy: () => {
       toastManager.add({
         type: "success",
         title: gt`MCP URL copied`,
-        description: gt`Add it to an agent, e.g. claude mcp add --transport http t3 ${{ url }}`,
       });
     },
     onError: (error) => {
@@ -546,11 +545,13 @@ export function LocalEnvironmentMcpUrlRow({ entry }: { readonly entry: Connectio
   const setting = useSearchableSetting();
   const gt = useGT();
   const { copyToClipboard: copyMcpUrl } = useCopyMcpUrl();
-  const tunnelMcpUrl = t3ConnectMcpUrl({
-    thisMachine: true,
-    tunnelHostname: cloudLink.data?.tunnelHostname,
-    relayEndpoint: undefined,
-  });
+  const tunnelMcpUrl = hasCloudPublicConfig()
+    ? t3ConnectMcpUrl({
+        thisMachine: true,
+        tunnelHostname: cloudLink.data?.tunnelHostname,
+        relayEndpoint: undefined,
+      })
+    : null;
   const mcpUrl = tunnelMcpUrl ?? localEnvironmentMcpUrl({ entry });
   if (mcpUrl === null) return null;
   const tunnelAvailable = tunnelMcpUrl !== null;

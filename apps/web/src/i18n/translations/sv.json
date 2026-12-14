@@ -9873,15 +9873,6 @@
   "a5d211c810f56b07": "Avböj",
   "481373fbd4042755": "Bara en session som hanterar åtkomst här kan svara på det här.",
   "474774458cbb272c": "Adress",
-  "89a68ae66d9266dc": "Den här appen har ingen adress som en annan dator kan nå. Ange dess https- eller Tailscale-adress.",
-  "890d9af4a3637219": [
-    "Den här appen har ingen adress till ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " som en annan dator kan nå. Ange dess https- eller Tailscale-adress."
-  ],
   "7ebb23e6bf9b19e8": "Parkopplingskod",
   "e8235ebb43ad7228": "Skapa en länk på en dator: Inställningar → Delning och åtkomst → Auktoriserade klienter → Skapa länk, och klistra sedan in koden här.",
   "328711cef53afae8": [
@@ -9908,7 +9899,6 @@
   "1c2c38af6c109fe0": "Den här enheten är parkopplad med den och kan använda dess trådar.",
   "e92cc2a7387f69a1": ["Ansluter till ", ["label"], "…"],
   "46825d7858411a48": [["label"], " kan inte nås från den här enheten"],
-  "b21c1d0c74f1cffd": "Anslut till ett nätverk som den finns på, till exempel dess Tailscale-nätverk, och försök igen. Du kan fortsätta läsa här.",
   "8166890d0907697b": [["label"], " behöver en parkopplingskod"],
   "cef6c171c6d117e9": "Skapa en där och lägg till den på den här enheten som en miljö.",
   "d5604fd43cb6d42a": [
@@ -15594,7 +15584,6 @@
   "c1870c996d00a8f9": ["Lägg till en rutt till ", ["environment"]],
   "5cfe84c84ebab779": ["Anslut till ", ["environment"]],
   "92d06a062c5b5236": "Lägg till miljö",
-  "57523972fdd8efe5": "Parkoppla den här datorn igen via en annan adress, till exempel dess Tailscale-namn. Den ansluter till de befintliga rutterna i stället för att lägga till en andra dator.",
   "063bcb497a48e505": [
     "Skapa en parkopplingskod på ",
     ["environment"],
@@ -15683,15 +15672,6 @@
       "v": "v"
     },
     "."
-  ],
-  "f371e2fcc7fad6bc": [
-    "Visa kvoten för alla Codex-, Claude- och Grok-konton som hubben samlar, bredvid leverantörerna på",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Nyckeln stannar på den servern."
   ],
   "2324770ba91371ac": "Slutpunktens URL",
   "556a695b117565ac": "Hubb-URL",
@@ -15878,7 +15858,16 @@
   "e05df18a60c4310e": "Delad policy",
   "1a242d5421628927": "Styr om bakgrundsarbete får köras efter att ett prenumererat intervall har utlösts.",
   "77fdf9a4e5c0285d": "Uppdatera status för fjärrgrenar i bakgrunden.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "sekund", "other": "sekunder" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "sekund",
+        "other": "sekunder"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervall för leverantörshälsa",
   "bae66b38e31db722": "Uppdatera leverantörernas tillgänglighet, versioner och autentiseringsstatus. Uppdateringar av modellkatalogen följer leverantörens uppdateringskontroller.",
   "4105164e21ea3baf": "Strömövervakning av värd",
@@ -16451,7 +16440,6 @@
   "320abbac2c297ca3": "Aktivera nätverksåtkomst?",
   "e3f8e8aa11137a18": "Inaktivera nätverksåtkomst?",
   "3b8f7de77090e308": "Låt dina andra enheter ansluta till T3 Code via nätverket. Parkoppla enheter för att ge dem åtkomst. T3 Code startas om.",
-  "c54e82dfb776c756": "Enheter som är anslutna via ditt lokala nätverk kopplas från. Befintliga tunnlar, som T3 Connect eller Tailscale HTTPS, fortsätter att fungera. T3 Code startas om.",
   "cbe80eca0e698d0a": "Starta om och aktivera",
   "2628614d596fcd69": "Starta om och inaktivera",
   "a2d5eb6f5a1d67ea": "Stänga av WSL och byta tillbaka till Windows?",
@@ -17404,7 +17392,6 @@
   "a8db80235fa5f820": "Återställ antal sparade överhoppade körningar till standard",
   "b02798098387a77e": "Sparade överhoppade körningar",
   "bb45f1f3e73b1a88": "Blandat",
-  "1fdf38562bbcf86e": "Visa ett förutsagt nästa meddelande i det tomma inmatningsfältet efter en omgång med Claude eller Codex. Tab använder det. Varje förslag är en extra cachad begäran i ditt abonnemang. Kräver Codex 0.165+. Claude-trådar uppdateras vid omstart.",
   "ab8c13ed56c1c28b": "Föreslå nästa prompt",
   "bfe8496c33b2169d": "Komprimering i bakgrunden",
   "4674823505f89562": "Agenter når HTTP MCP-servrar via T3 Code, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
@@ -18443,10 +18430,6 @@
   "217b8df0fc8e3f8c": "Urklipps-API:t är inte tillgängligt vid kopiering av MCP-URL:en.",
   "1cd9f4b9279781b9": "Kunde inte kopiera MCP-URL:en till urklipp.",
   "874677ba5dd6e121": "MCP-URL kopierad",
-  "1c2db511899e1153": [
-    "Lägg till den i en agent, t.ex. claude mcp add --transport http t3 ",
-    ["url"]
-  ],
   "2fb402f2177b704f": "Kunde inte kopiera MCP-URL",
   "98bf1d8f67015315": "Kunde inte kopiera spårnings-id",
   "5e7f506d8ccf54bb": "Startar om",
@@ -19108,10 +19091,7 @@
     ["organization"],
     ". Vissa inställningar och funktioner följer dess policy."
   ],
-  "f21837892a7c1322": "Se dina agenter, importera projekt och konfigurera din telefon.",
   "4caaafb5bd6e5556": "Juridiskt",
-  "3f03f3e80b3c8c28": "Hur vi hanterar dina data, inklusive de pseudonyma produktanvändningsdata som T3 Code samlar in.",
-  "839480a750be0623": ["Hur vi hanterar dina data. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "Meddelanden för beroenden, resurser och valfria verktyg som T3 Code använder.",
   "e39a57514be028e9": "Granska",
   "7c0512387c3a42ea": "Stable",
@@ -19924,7 +19904,6 @@
   "d368f8bcfca38fdd": "Anpassade instruktioner för commits och pull requests",
   "dbfe853f1c951250": "Lägg till fliken Guide i pull requests. En agent förklarar ändringarna och pekar ut beslut som behöver granskas.",
   "1376d0133ea47960": "Granskningsguider",
-  "d5369c73812d6bce": "Måste vara en kodagent: den läser pull requesten i många steg. Av använder skrivmodellen, eller Codex eller Claude om den modellen är en textgenerator.",
   "dec43e2a35a7a286": "Modell för granskningsguider",
   "6250776b73dd2d26": "Modellen för granskningsguider sparades inte",
   "74892f6cb1b355a4": "Använd en separat modell för granskningsguider",
@@ -20587,7 +20566,6 @@
   "7d15dc75ec276b91": "Läser dina agenters konfigurationer …",
   "14f96c8b70800339": "Det gick inte att läsa dina agenters konfigurationer",
   "afa0931235ed3081": "Inga MCP-servrar hittades",
-  "4002187b09b9de57": "Varken Claude, Codex, Grok Build, Kiro, Antigravity eller fx anger någon i sin konfiguration.",
   "3a47c1420ef44a91": "Alla agenter",
   "e9f4c03a60bb16e0": "Från",
   "1c5d25b5c3efcf91": "SSE-transport",
@@ -21039,10 +21017,7 @@
   "88a0f175a2ee5030": "beta dela gäst bjud in länk kollega titta t3 connect tunnel",
   "250a9fc4b7e8bbda": "beta arbetsflöde workflow beständiga körningar automatisering steg schema webhook mapp",
   "ad9c3407cab83d7a": "arbetsflöde historik lagring ta bort gamla överhoppade körningar webhook workflow history retention skipped runs",
-  "ab8f35e31aabf233": "beta komprimera komprimering kontext kontextfönster sammanfatta paus codex claude pi opencode",
-  "d2f2aa0fd4e21fc9": "tab complete autokomplettering komplettering förutsäg nästa prompt meddelande claude codex spöktext",
   "c6fcc247fc1ddb08": "Återställ förslag på nästa prompt till standard",
-  "68cb5aca87d53d1d": "beta mcp server gateway logga in oauth token claude codex anslutning proxy",
   "6c09c8eca7fa5da8": "Simlock-enhetsvärdar (alfa)",
   "f64cfb78d6194173": "beta alpha simlock callstack simulator emulator ios android pool lån gateway",
   "53893f6abff70b43": "beta snabb worktree utcheckning klon apfs copy-on-write cache macos hastighet",
@@ -21082,7 +21057,6 @@
   "6aa85bf2d9d5f5e1": "enter retur command ctrl flera rader prompt ny rad inmatningsfält",
   "f4746c09bca05263": "kö styr om pågående omgång skicka standardbeteende inmatningsfält",
   "638e14382e89a758": "subagent sidochatt länkad tråd klick högerpanel sidopanel huvudvy kommando ctrl mittenklick",
-  "dc537c6650e2c7b3": "installerade cli versioner nyare tillgänglig codex claude cursor grok fx kiro opencode",
   "e53f6cbec5550e10": "återuppta pågående aktiv avbrutet arbete omstart starta om dator krasch skrivbord uppdatering automatiskt",
   "613eaeb9848690c9": "caffeinate viloläge förhindra håll vaken ström laptop lock förhindra",
   "97da9f198299a802": "balanserad prestanda batterisparläge avancerat git fetch leverantör hälsa uppdatera värd ström övervakning inaktiv policy",
@@ -21109,7 +21083,6 @@
   "85f5f7c3376675f8": "Välkomstsida",
   "52cc0414cbdbfbcf": "introduktion konfiguration första start kom igång agenter importera projekt",
   "c3bdc69d53bbc007": "Integritetspolicy",
-  "0c46d104588a93ed": "telemetri analys användningsdata spårning juridiskt avböj",
   "4a235d1b7925d25e": "OTel OTLP telemetri export slutpunkter loggar spår mätvärden Grafana",
   "ed563ada609c0b4a": "loggar spår processer resurshistorik fel spans cpu minne",
   "6d39b0ef101b8992": "rapport bugg problem t3 team skicka återkoppling agenter verktyg automatiskt när jag ber om det",
@@ -21121,7 +21094,6 @@
   "712489f7d888b1d7": "Fångstljud",
   "6cd876a197a18762": "Fångstblink",
   "5984818f07f6decd": "Fångstanimeringar",
-  "7d8c4fc69eb08bd8": "agenter cli codex claude cursor grok fx kiro opencode antigravity google logga in logga ut installera prenumeration instanser autentisering api-nyckel modeller konfiguration binär sökväg konfigurationskatalog codex_home skugghem slutpunkt argument miljövariabler visningsnamn accentfärg anpassad favorit dold automatisk komprimering inbyggda sessioner importera återuppta",
   "c7d523a8080278d1": "Användningsleverantörer",
   "5adabd515ad931c3": "användningskällor CLIProxyAPI CLI-proxy hubb kvot prenumeration gränser hanteringsnyckel lägg till ta bort",
   "9064800223f7e641": "Textgeneratorer",
@@ -21129,7 +21101,6 @@
   "ba742ef27be1950e": "Intervall för hälsokontroll",
   "17705d2a5c2f4986": "uppdatera tillgänglighet versioner autentiseringsstatus modeller bakgrundskontroller sekunder av",
   "d0a704131bf21945": "verktyg tools mcp server lägg till redigera ta bort logga in logga ut oauth gateway koppling token återkalla",
-  "152ac21fae301582": "importera mcp servrar claude codex grok cursor kiro antigravity konfiguration",
   "9218dce2812c9f0d": "tillåt inaktivera aktivera öppna styr förhandsvisning verktyg sessioner projekt åsidosätt",
   "81aca3de1b2118ca": "enhetsvärdar ssh fjärr mac mini identitet nyckel anslutning eas expo moln simlock pool gateway lokala simulatorer",
   "13af20be1cca2a7e": "Agenter kan använda enheter",
@@ -21173,7 +21144,6 @@
   "da569a02e37e8e7a": "windows subsystem linux distro andra server projekt stoppa windows backend starta om bara wsl",
   "8e35418e7d8df684": "hanterad tunnel moln andra enheter fjärr tunnlar gräns t3 chat",
   "cbd886a9eb4918dc": "MCP-URL",
-  "7d0153532b939385": "externa agenter chatgpt claude codex molnbaserad bot oauth server adress kopiera",
   "837fdf5088c8882a": "t3 connect enheter godkänn neka lita på återkalla parkopplingskod säkerhet konto",
   "8ff171e5aaff7018": "Håll kvar webhooks i offlineläge",
   "60669bf712200346": "webhook automatiseringar offline kö brevlåda t3 connect",
@@ -21182,7 +21152,6 @@
   "f3ad6fb1c4a347e5": "localhost loopback portvidarebefordran öppna på den här enheten webbläsarflikar strömma säkerhet port forwarding",
   "c9830652a255727f": "anslutningar server backend lokal fjärråtkomst administrativa behörigheter omfång parkopplingslänkar qr-kod auktoriserade klienter sessioner återkalla slutpunkt",
   "7a08bf5ecf7df3eb": "länka peer annan dator vps agenter arbetar där överlämning parkopplingskod",
-  "e20f0878193be8ee": "lägg till parkoppla backend värd kod ssh-konfiguration agent tunnel sparad t3 connect",
   "4bfcc5874edbfbc4": "Lastbalansering",
   "71d313d6073a3f20": "automatisk dator miljö resurser cpu minne kapacitet preferens vikt delade projekt",
   "27c0cd860622936f": "Delning av pull requests",
@@ -23325,5 +23294,37 @@
   "34be92b082d5e46f": "First message",
   "d7b467c07c8f3463": "What should this thread work on?",
   "9dc6e81d6e948048": ["Toggle threads in ", ["name"]],
-  "477a250f4dc9200b": "Unread group messages"
+  "477a250f4dc9200b": "Unread group messages",
+  "84048c4392dbceed": "Anslut till ett av datorns nätverk och försök igen. Du kan fortsätta läsa här.",
+  "893a076572181859": "Appen har ingen adress som kan nås från en annan dator. Ange datorns HTTPS-adress.",
+  "65cba8dacfe13af2": [
+    "Appen har ingen adress till ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " som kan nås från en annan dator. Ange dess HTTPS-adress."
+  ],
+  "ef29a9e2917b16ff": "Parkoppla datorn igen via en annan adress. Den läggs till bland befintliga vägar utan att skapa en andra dator.",
+  "0f231eed15118402": [
+    "Visa kvoter för grupperade konton bredvid leverantörerna på ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Nyckeln stannar på den servern."
+  ],
+  "505cf9159da33c9f": "Enheter på det lokala nätverket kopplas från. Befintliga tunnlar fortsätter fungera. T3 Code startas om.",
+  "7f0e9cdaa3da0311": "Bara den här datorn kan anropa adressen.",
+  "75f115a8cea710a1": "Föreslå ett meddelande efter ett svar från Codex. Tryck på Tab för att godkänna. Varje förslag använder en extra cachad begäran. Kräver Codex 0.165 eller senare.",
+  "797e1de9bb2deae5": "Se dina agenter och importera projekt.",
+  "bc73cacc5e3e4d4c": "beta komprimera komprimering kontext kontextfönster sammanfatta paus codex",
+  "241d802362885618": "beta mcp server gateway logga in oauth token codex anslutning proxy",
+  "5c17dccf62169be8": "installerade cli versioner nyare tillgänglig codex fx kiro",
+  "99b990119c5618da": "tab complete autokomplettering komplettering förutsäg nästa prompt meddelande codex spöktext",
+  "95e39d2bd9cd02a4": "agenter cli codex fx kiro logga in logga ut installera prenumeration instanser autentisering api-nyckel modeller konfiguration binär sökväg konfigurationskatalog codex_home skugghem slutpunkt argument miljövariabler visningsnamn accentfärg anpassad favorit dold automatisk komprimering inbyggda sessioner importera återuppta",
+  "f6b4a75607294dc0": "importera mcp servrar codex kiro konfiguration",
+  "dd4c0908dbe6f4e9": "externa agenter chatgpt codex molnbaserad bot oauth server adress kopiera",
+  "8ae97008ce8f8a49": "lägg till parkoppla backend värd kod ssh-konfiguration agent sparad",
+  "4c6b362ed65e2519": "Välj en kodagent för granskning av pull requests. När detta är avstängt använder T3 Code skrivmodellen eller en tillgänglig kodagent."
 }

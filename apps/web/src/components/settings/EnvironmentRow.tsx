@@ -1,7 +1,7 @@
+import { displayedRouteLabel } from "./ConnectionsSettings.logic";
 import {
   type ConnectionTarget,
   connectionRouteId,
-  connectionRouteLabelText,
   connectionRoutes,
 } from "@t3tools/client-runtime/connection";
 import type { DesktopSshEnvironmentTarget, EnvironmentMachineKind } from "@t3tools/contracts";
@@ -15,8 +15,6 @@ import { usePreparedConnection } from "~/state/session";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { m, type MessageResolver } from "../../i18n/messages";
-
-const T3_CONNECT_NAME = "T3 Connect";
 
 export function formatDesktopSshTarget(target: DesktopSshEnvironmentTarget): string {
   const host =
@@ -41,10 +39,10 @@ export function environmentTransportLabel(
             (route) => connectionRouteId(route.target) === connectionRouteId(activeTarget),
           );
     return active === undefined
-      ? connectionRouteLabelText(routes[0]!, resolve)
-      : resolve(msg`via ${{ route: connectionRouteLabelText(active, resolve) }}`);
+      ? displayedRouteLabel(routes[0]!, resolve)
+      : resolve(msg`via ${{ route: displayedRouteLabel(active, resolve) }}`);
   }
-  if (environment.relayManaged) return T3_CONNECT_NAME;
+  if (environment.relayManaged) return resolve(msg("Remote link"));
   if (isDesktopLocalConnectionTarget(entry.target)) return "WSL";
   if (
     entry.target._tag === "SshConnectionTarget" &&

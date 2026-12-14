@@ -1,3 +1,5 @@
+import { displayedRouteLabel } from "./ConnectionsSettings.logic";
+import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import {
   DndContext,
   type DragEndEvent,
@@ -22,7 +24,6 @@ import {
   type ConnectionRoute,
   connectionRouteAddress,
   connectionRouteId,
-  connectionRouteLabelText,
   connectionRoutes,
   isLearned,
   isPairedOverConnect,
@@ -109,8 +110,8 @@ export function EnvironmentRoutesList({
     const address = connectionRouteAddress(route);
     const confirmed = await requestConfirmDialog(
       address === null
-        ? gt`Remove ${{ route: connectionRouteLabelText(route, messages) }} route?`
-        : gt`Remove ${{ route: connectionRouteLabelText(route, messages) }} route?
+        ? gt`Remove ${{ route: displayedRouteLabel(route, messages) }} route?`
+        : gt`Remove ${{ route: displayedRouteLabel(route, messages) }} route?
 ${{ address }}`,
       { variant: "destructive" },
     );
@@ -155,7 +156,7 @@ ${{ address }}`,
                 onRemove={() => void confirmRemove(route)}
                 pairingRouteId={pairingRouteId}
                 onPairDirectly={
-                  canMintDirectPairing && isRelayLearnedRoute(route)
+                  hasCloudPublicConfig() && canMintDirectPairing && isRelayLearnedRoute(route)
                     ? () => void pairRouteAndReport(connectionRouteId(route.target))
                     : null
                 }
@@ -196,7 +197,7 @@ function SortableRouteRow({
   const gt = useGT();
   const messages = useMessages();
   const id = connectionRouteId(route.target);
-  const label = connectionRouteLabelText(route, messages);
+  const label = displayedRouteLabel(route, messages);
   const address = connectionRouteAddress(route);
   const {
     attributes,
@@ -235,7 +236,7 @@ function SortableRouteRow({
           <p className="truncate text-2xs text-muted-foreground">
             {address}
             {isLearned(route) ? ` · ${gt`found automatically`}` : ""}
-            {isPairedOverConnect(route) ? (
+            {hasCloudPublicConfig() && isPairedOverConnect(route) ? (
               <>
                 {" · "}
                 <SharedTooltipTrigger

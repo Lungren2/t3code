@@ -1,9 +1,9 @@
+import { displayedRouteLabel } from "./ConnectionsSettings.logic";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   type ConnectionRouteKind,
   connectionRouteId,
   connectionRouteKind,
-  connectionRouteLabelText,
   connectionRoutes,
   routeHttpBaseUrl,
 } from "@t3tools/client-runtime/connection";
@@ -205,13 +205,12 @@ const ROUTE_STYLES: Record<
 function routeKindLabel(kind: ConnectionRouteKind, gt: GT): string {
   switch (kind) {
     case "relay":
-      return "T3 Connect";
+      return gt`Remote link`;
     case "loopback":
       return gt`This device`;
     case "lan":
       return "LAN";
     case "tailnet":
-      return "Tailscale";
     case "vpn":
       return "VPN";
     case "ssh":
@@ -318,7 +317,7 @@ function useFleetGraph() {
         kind: connectionRouteKind(route),
         ...(connectionRouteKind(route) === "tailnet" &&
         routeHttpBaseUrl(route)?.startsWith("https:") === true
-          ? { label: connectionRouteLabelText(route, m) }
+          ? { label: displayedRouteLabel(route, m) }
           : {}),
       })),
       activeRouteId: active === null ? null : connectionRouteId(active.target),

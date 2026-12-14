@@ -1,3 +1,4 @@
+import { interfaceProfile } from "~/interfaceProfile";
 import {
   clerkFrontendApiHostnameFromPublishableKey,
   relayClerkTokenOptions,
@@ -81,6 +82,7 @@ export function setServerRelayTelemetry(allowed: boolean | null): void {
 }
 
 export function relayTelemetryEnabled(): boolean | null {
+  if (!interfaceProfile.telemetry) return false;
   if (typeof window === "undefined") return true;
   if (window.desktopBridge) {
     desktopRelayTelemetry ??= window.desktopBridge.getRelayTelemetryEnabled();
@@ -105,6 +107,10 @@ export function resolveRelayTracingConfig() {
 }
 
 export function hasCloudPublicConfig(config = resolveCloudPublicConfig()): boolean {
+  return interfaceProfile.connect && supportsCloudPublicConfig(config);
+}
+
+export function supportsCloudPublicConfig(config = resolveCloudPublicConfig()): boolean {
   if (!config.clerkPublishableKey || !config.clerkJwtTemplate || !config.relayUrl) {
     return false;
   }

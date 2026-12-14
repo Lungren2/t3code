@@ -10898,15 +10898,6 @@
   "a5d211c810f56b07": "Odrzuć",
   "481373fbd4042755": "Odpowiedzieć może tylko sesja zarządzająca dostępem tutaj.",
   "474774458cbb272c": "Adres",
-  "89a68ae66d9266dc": "Ta aplikacja nie ma adresu, pod którym inny komputer może się z nią połączyć. Podaj jej adres https lub Tailscale.",
-  "890d9af4a3637219": [
-    "Ta aplikacja nie ma adresu dla ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " osiągalnego z innego komputera. Podaj jej adres https lub Tailscale."
-  ],
   "7ebb23e6bf9b19e8": "Kod parowania",
   "e8235ebb43ad7228": "Utwórz link parowania na komputerze: Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz link parowania, a potem wklej tutaj jego kod.",
   "328711cef53afae8": [
@@ -10933,7 +10924,6 @@
   "1c2c38af6c109fe0": "To urządzenie jest z nim sparowane i może korzystać z jego wątków.",
   "e92cc2a7387f69a1": ["Łączenie z ", ["label"], "…"],
   "46825d7858411a48": [["label"], " jest nieosiągalne z tego urządzenia"],
-  "b21c1d0c74f1cffd": "Dołącz do sieci, w której się znajduje, np. jej sieci Tailscale, i spróbuj ponownie. Tutaj możesz dalej czytać.",
   "8166890d0907697b": [["label"], " wymaga kodu parowania"],
   "cef6c171c6d117e9": "Utwórz kod na nim, a następnie dodaj go do tego urządzenia jako środowisko.",
   "d5604fd43cb6d42a": ["Otwórz ten wątek na ", ["label"], ", aby zobaczyć ten element wizualny."],
@@ -17019,7 +17009,6 @@
   "c1870c996d00a8f9": ["Dodaj trasę do ", ["environment"]],
   "5cfe84c84ebab779": ["Połącz z ", ["environment"]],
   "92d06a062c5b5236": "Dodaj środowisko",
-  "57523972fdd8efe5": "Sparuj ten komputer ponownie przez inny adres, na przykład jego nazwę Tailscale. Dołączy do istniejących tras zamiast dodawać drugi komputer.",
   "063bcb497a48e505": [
     "Utwórz kod parowania na ",
     ["environment"],
@@ -17108,14 +17097,6 @@
       "v": "v"
     },
     "."
-  ],
-  "f371e2fcc7fad6bc": [
-    "Pokazuj limit każdego konta Codex, Claude i Grok z puli huba obok dostawców na ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Klucz pozostaje na tym serwerze."
   ],
   "2324770ba91371ac": "Adres URL punktu końcowego",
   "556a695b117565ac": "Adres URL huba",
@@ -17308,7 +17289,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -17927,7 +17913,6 @@
   "320abbac2c297ca3": "Włączyć dostęp do sieci?",
   "e3f8e8aa11137a18": "Wyłączyć dostęp do sieci?",
   "3b8f7de77090e308": "Pozwól swoim innym urządzeniom łączyć się z T3 Code przez sieć. Sparuj urządzenia, aby nadać im dostęp. T3 Code uruchomi się ponownie.",
-  "c54e82dfb776c756": "Urządzenia połączone przez sieć lokalną zostaną rozłączone. Istniejące tunele, takie jak T3 Connect czy Tailscale HTTPS, będą nadal działać. T3 Code uruchomi się ponownie.",
   "cbe80eca0e698d0a": "Uruchom ponownie i włącz",
   "2628614d596fcd69": "Uruchom ponownie i wyłącz",
   "a2d5eb6f5a1d67ea": "Wyłączyć WSL i przełączyć z powrotem na Windows?",
@@ -18923,7 +18908,6 @@
   "a8db80235fa5f820": "Przywróć domyślną liczbę przechowywanych pominiętych uruchomień",
   "b02798098387a77e": "Przechowywane pominięte uruchomienia",
   "bb45f1f3e73b1a88": "Mieszane",
-  "1fdf38562bbcf86e": "Pokazuj przewidywaną następną wiadomość w pustym composerze po turze Claude lub Codex. Tab ją wpisuje. Każda to dodatkowe zapisane żądanie w ramach Twojego planu. Wymaga Codex 0.165+. Wątki Claude aktualizują się po restarcie.",
   "ab8c13ed56c1c28b": "Proponuj następny prompt",
   "bfe8496c33b2169d": "Kompaktowanie w tle",
   "4674823505f89562": "Agenci łączą się z serwerami HTTP MCP przez T3 Code, który się na nich loguje i trzyma logowanie poza konfiguracją agenta. Serwery zalogowane gdzie indziej logują się tu ponownie. Otwarte wątki przełączają się po ponownym uruchomieniu agenta.",
@@ -19992,7 +19976,6 @@
   "217b8df0fc8e3f8c": "Schowek jest niedostępny podczas kopiowania adresu URL MCP.",
   "1cd9f4b9279781b9": "Nie udało się skopiować adresu URL MCP do schowka.",
   "874677ba5dd6e121": "Skopiowano adres URL MCP",
-  "1c2db511899e1153": ["Dodaj go do agenta, np. claude mcp add --transport http t3 ", ["url"]],
   "2fb402f2177b704f": "Nie udało się skopiować adresu URL MCP",
   "98bf1d8f67015315": "Nie udało się skopiować Trace ID",
   "5e7f506d8ccf54bb": "Ponowne uruchamianie",
@@ -20668,10 +20651,7 @@
     ["organization"],
     ". Niektóre ustawienia i funkcje podlegają jej zasadom."
   ],
-  "f21837892a7c1322": "Zobacz swoje agenty, zaimportuj projekty i skonfiguruj telefon.",
   "4caaafb5bd6e5556": "Informacje prawne",
-  "3f03f3e80b3c8c28": "Jak postępujemy z Twoimi danymi, w tym z pseudonimowymi danymi o użytkowaniu produktu, które zbiera T3 Code.",
-  "839480a750be0623": ["Jak przetwarzamy Twoje dane. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "Uwagi o zależnościach, zasobach i opcjonalnych narzędziach używanych przez T3 Code.",
   "e39a57514be028e9": "Przegląd",
   "7c0512387c3a42ea": "Stable",
@@ -21491,7 +21471,6 @@
   "d368f8bcfca38fdd": "Niestandardowe instrukcje commitów i pull requestów",
   "dbfe853f1c951250": "Dodaje zakładkę Przewodnik do pull requestów. Agent wyjaśnia zmiany i wskazuje decyzje wymagające przeglądu.",
   "1376d0133ea47960": "Przewodniki przeglądu",
-  "d5369c73812d6bce": "Musi to być agent kodujący: czyta pull request wieloma krokami. Opcja Wył. używa modelu zapisu albo Codex lub Claude, jeśli ten model jest generatorem tekstu.",
   "dec43e2a35a7a286": "Model przewodnika przeglądu",
   "6250776b73dd2d26": "Nie zapisano modelu przewodnika przeglądu",
   "74892f6cb1b355a4": "Użyj osobnego modelu przewodnika przeglądu",
@@ -22193,7 +22172,6 @@
   "7d15dc75ec276b91": "Odczytywanie konfiguracji agentów…",
   "14f96c8b70800339": "Nie udało się odczytać konfiguracji agentów",
   "afa0931235ed3081": "Nie znaleziono serwerów MCP",
-  "4002187b09b9de57": "Żaden z Claude, Codex, Grok Build, Kiro, Antigravity ani fx nie wymienia serwera w swojej konfiguracji.",
   "3a47c1420ef44a91": "Wszyscy agenci",
   "e9f4c03a60bb16e0": "Źródło",
   "1c5d25b5c3efcf91": "Transport SSE",
@@ -22660,10 +22638,7 @@
   "88a0f175a2ee5030": "beta udostępnianie gość zaproszenie link współpracownik oglądaj t3 connect tunel",
   "250a9fc4b7e8bbda": "beta przepływ pracy trwałe uruchomienia automatyzacja kroki harmonogram webhook folder",
   "ad9c3407cab83d7a": "workflow przepływ pracy historia retencja usuwanie stare pominięte uruchomienia webhook",
-  "ab8f35e31aabf233": "beta kompaktuj kompaktowanie kontekst okno kontekstu podsumowanie przerwa codex claude pi opencode",
-  "d2f2aa0fd4e21fc9": "tab complete autouzupełnianie uzupełnianie przewiduj następny prompt wiadomość claude codex tekst widmo",
   "c6fcc247fc1ddb08": "Przywróć domyślne ustawienie sugerowania następnego promptu",
-  "68cb5aca87d53d1d": "beta mcp serwer brama gateway logowanie oauth token claude codex konektor proxy",
   "6c09c8eca7fa5da8": "Host urządzeń Simlock (alfa)",
   "f64cfb78d6194173": "beta alfa simlock callstack symulator emulator ios android pula dzierżawa brama",
   "53893f6abff70b43": "beta szybki worktree checkout klon apfs copy-on-write pamięć podręczna macos szybkość",
@@ -22703,7 +22678,6 @@
   "6aa85bf2d9d5f5e1": "enter return komenda ctrl wielolinijkowy prompt nowa linia composer",
   "f4746c09bca05263": "kolejka steruj uruchomione tura wyślij domyślne zachowanie composer",
   "638e14382e89a758": "podagent czat boczny powiązany wątek kliknięcie prawy panel panel boczny widok główny komenda ctrl środkowe kliknięcie",
-  "dc537c6650e2c7b3": "zainstalowane wersje cli nowsza dostępna codex claude cursor grok fx kiro opencode",
   "e53f6cbec5550e10": "wznów uruchomione aktywne przerwane praca restart ponowne uruchomienie maszyna awaria pulpit aktualizacja automatycznie",
   "613eaeb9848690c9": "caffeinate uśpienie zapobiegaj nie usypiaj zasilanie laptop pokrywa blokuj",
   "97da9f198299a802": "zrównoważony wydajność oszczędzanie baterii zaawansowane git fetch dostawca zdrowie odśwież host zasilanie monitor bezczynność zasady",
@@ -22730,7 +22704,6 @@
   "85f5f7c3376675f8": "Strona powitalna",
   "52cc0414cbdbfbcf": "onboarding konfiguracja pierwsze uruchomienie zaczynamy agenci import projekty",
   "c3bdc69d53bbc007": "Polityka prywatności",
-  "0c46d104588a93ed": "telemetria analityka dane użycia śledzenie kwestie prawne rezygnacja",
   "4a235d1b7925d25e": "OTel OTLP telemetria eksport punkty końcowe logi trace'y metryki Grafana",
   "ed563ada609c0b4a": "logi trace'y procesy historia zasobów awarie spany cpu pamięć",
   "6d39b0ef101b8992": "zgłoś błąd problem zespół t3 wyślij opinię agenci narzędzia automatycznie kiedy poproszę",
@@ -22742,7 +22715,6 @@
   "712489f7d888b1d7": "Dźwięk przechwytywania",
   "6cd876a197a18762": "Błysk przy przechwytywaniu",
   "5984818f07f6decd": "Animacje przechwytywania",
-  "7d8c4fc69eb08bd8": "agenci cli codex claude cursor grok fx kiro opencode antigravity google zaloguj się wyloguj się instalacja subskrypcja instancje uwierzytelnianie klucz api modele konfiguracja ścieżka binarna katalog konfiguracji codex_home shadow home punkt końcowy argumenty zmienne środowiskowe nazwa wyświetlana kolor akcentu własne ulubione ukryte auto compact natywne sesje import wznów",
   "c7d523a8080278d1": "Dostawcy użycia",
   "5adabd515ad931c3": "użycie źródła CLIProxyAPI CLI proxy hub limit subskrypcja limity zarządzanie klucz dodaj usuń",
   "9064800223f7e641": "Generatory tekstu",
@@ -22750,7 +22722,6 @@
   "ba742ef27be1950e": "Interwał sprawdzania stanu",
   "17705d2a5c2f4986": "odśwież dostępność wersje stan uwierzytelniania modele sondy w tle sekundy wyłączone",
   "d0a704131bf21945": "narzędzia tools mcp serwer dodaj edytuj usuń zaloguj wyloguj oauth brama konektor token unieważnij",
-  "152ac21fae301582": "importuj mcp serwery claude codex grok cursor kiro antigravity konfiguracja",
   "9218dce2812c9f0d": "zezwól wyłącz włącz otwórz steruj podgląd narzędzia sesje nadpisanie projektu",
   "81aca3de1b2118ca": "hosty urządzeń ssh zdalny mac mini tożsamość klucz połączenie eas expo cloud simlock pula brama lokalne symulatory",
   "13af20be1cca2a7e": "Agenci mogą używać urządzeń",
@@ -22794,7 +22765,6 @@
   "da569a02e37e8e7a": "windows subsystem linux dystrybucja drugi serwer projekty stop windows backend restart tylko wsl",
   "8e35418e7d8df684": "zarządzany tunel chmura inne urządzenia zdalne tunele limit t3 chat",
   "cbd886a9eb4918dc": "URL MCP",
-  "7d0153532b939385": "zewnętrzni agenci chatgpt claude codex hostowany bot oauth serwer adres kopiuj",
   "837fdf5088c8882a": "t3 connect urządzenia zatwierdź odrzuć zaufanie cofnij kod parowania bezpieczeństwo konto",
   "8ff171e5aaff7018": "Przechowuj webhooki w trybie offline",
   "60669bf712200346": "webhook automatyzacje offline kolejka skrzynka t3 connect",
@@ -22803,7 +22773,6 @@
   "f3ad6fb1c4a347e5": "localhost loopback przekazywanie portów otwórz na tym urządzeniu karty przeglądarki strumień bezpieczeństwo",
   "c9830652a255727f": "połączenia serwer backend lokalny zdalny dostęp administracyjne uprawnienia zakres parowanie linki kod qr autoryzowani klienci sesje cofnij punkt końcowy",
   "7a08bf5ecf7df3eb": "link peer inna maszyna vps agenci praca tam przekazanie kod parowania",
-  "e20f0878193be8ee": "dodaj sparuj backend host kod ssh konfiguracja agent tunel zapisany t3 connect",
   "4bfcc5874edbfbc4": "Równoważenie obciążenia",
   "71d313d6073a3f20": "automatyczne maszyna środowisko zasoby cpu pamięć pojemność preferencja waga współdzielone projekty",
   "27c0cd860622936f": "Udostępnianie pull requestów",
@@ -25132,5 +25101,37 @@
   "34be92b082d5e46f": "First message",
   "d7b467c07c8f3463": "What should this thread work on?",
   "9dc6e81d6e948048": ["Toggle threads in ", ["name"]],
-  "477a250f4dc9200b": "Unread group messages"
+  "477a250f4dc9200b": "Unread group messages",
+  "84048c4392dbceed": "Połącz się z jedną z sieci tego komputera i spróbuj ponownie. Tutaj możesz czytać dalej.",
+  "893a076572181859": "Aplikacja nie zna adresu dostępnego z innego komputera. Podaj adres HTTPS tego komputera.",
+  "65cba8dacfe13af2": [
+    "Aplikacja nie zna adresu komputera ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " dostępnego z innego komputera. Podaj jego adres HTTPS."
+  ],
+  "ef29a9e2917b16ff": "Sparuj ten komputer ponownie pod innym adresem. Adres dołączy do istniejących tras bez dodawania kolejnego komputera.",
+  "0f231eed15118402": [
+    "Pokaż limity połączonych kont obok dostawców na komputerze ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". Klucz pozostanie na tym serwerze."
+  ],
+  "505cf9159da33c9f": "Urządzenia w sieci lokalnej zostaną rozłączone. Istniejące tunele nadal będą działać. T3 Code uruchomi się ponownie.",
+  "7f0e9cdaa3da0311": "Tylko ten komputer może wywołać ten adres.",
+  "75f115a8cea710a1": "Sugeruj wiadomość po turze Codex. Naciśnij Tab, aby ją przyjąć. Każda sugestia wymaga dodatkowego żądania z pamięci podręcznej. Wymaga Codex 0.165 lub nowszego.",
+  "797e1de9bb2deae5": "Zobacz swoich agentów i zaimportuj projekty.",
+  "bc73cacc5e3e4d4c": "beta kompaktuj kompaktowanie kontekst okno kontekstu podsumowanie przerwa codex",
+  "241d802362885618": "beta mcp serwer brama gateway logowanie oauth token codex konektor proxy",
+  "5c17dccf62169be8": "zainstalowane wersje cli nowsza dostępna codex fx kiro",
+  "99b990119c5618da": "tab complete autouzupełnianie uzupełnianie przewiduj następny prompt wiadomość codex tekst widmo",
+  "95e39d2bd9cd02a4": "agenci cli codex fx kiro zaloguj się wyloguj się instalacja subskrypcja instancje uwierzytelnianie klucz api modele konfiguracja ścieżka binarna katalog konfiguracji codex_home shadow home punkt końcowy argumenty zmienne środowiskowe nazwa wyświetlana kolor akcentu własne ulubione ukryte auto compact natywne sesje import wznów",
+  "f6b4a75607294dc0": "importuj mcp serwery codex kiro konfiguracja",
+  "dd4c0908dbe6f4e9": "zewnętrzni agenci chatgpt codex hostowany bot oauth serwer adres kopiuj",
+  "8ae97008ce8f8a49": "dodaj sparuj backend host kod ssh konfiguracja agent tunel zapisany",
+  "4c6b362ed65e2519": "Wybierz agenta programistycznego do przeglądania pull requestów. Po wyłączeniu tej opcji T3 Code użyje modelu do pisania lub dostępnego agenta programistycznego."
 }

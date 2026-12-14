@@ -1,3 +1,5 @@
+import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
@@ -1322,7 +1324,16 @@ function WebhookEndpointField({
       </p>
     );
   }
-  const { address: url, copyable, note } = webhookAddress(endpoint, httpBaseUrl, messages);
+  const {
+    address: url,
+    copyable,
+    note: routeNote,
+  } = webhookAddress(endpoint, httpBaseUrl, messages);
+  const note = hasCloudPublicConfig()
+    ? routeNote
+    : httpBaseUrl && !endpoint.url && isLocalLoopbackHost(new URL(httpBaseUrl).hostname)
+      ? gt`Only this computer can call this address.`
+      : null;
   const rotateUrl = async () => {
     const confirmed =
       (await requestConfirmDialog(

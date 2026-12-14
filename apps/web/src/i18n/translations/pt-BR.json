@@ -9957,15 +9957,6 @@
   "a5d211c810f56b07": "Recusar",
   "481373fbd4042755": "Só uma sessão que gerencia o acesso aqui pode responder a isto.",
   "474774458cbb272c": "Endereço",
-  "89a68ae66d9266dc": "Este app não tem um endereço desta máquina que outra máquina consiga acessar. Digite o endereço https ou do Tailscale dela.",
-  "890d9af4a3637219": [
-    "Este app não tem um endereço de ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " que outra máquina consiga acessar. Informe o endereço https ou do Tailscale."
-  ],
   "7ebb23e6bf9b19e8": "Código de pareamento",
   "e8235ebb43ad7228": "Crie um link em uma máquina: Configurações → Compartilhamento e acesso → Clientes autorizados → Criar link e cole o código aqui.",
   "328711cef53afae8": [
@@ -9992,7 +9983,6 @@
   "1c2c38af6c109fe0": "Este dispositivo está pareado com ele e pode usar suas threads.",
   "e92cc2a7387f69a1": ["Conectando a ", ["label"], "…"],
   "46825d7858411a48": [["label"], " não está acessível a partir deste dispositivo"],
-  "b21c1d0c74f1cffd": "Entre em uma rede em que ele esteja, como a rede Tailscale dele, e tente novamente. Você pode continuar lendo aqui.",
   "8166890d0907697b": [["label"], " precisa de um código de pareamento"],
   "cef6c171c6d117e9": "Crie um nele e adicione-o a este dispositivo como ambiente.",
   "d5604fd43cb6d42a": ["Abra este thread em ", ["label"], " para ver este visual."],
@@ -15708,7 +15698,6 @@
   "c1870c996d00a8f9": ["Adicionar uma rota para ", ["environment"]],
   "5cfe84c84ebab779": ["Conectar a ", ["environment"]],
   "92d06a062c5b5236": "Adicionar ambiente",
-  "57523972fdd8efe5": "Pareie esta máquina novamente por outro endereço, como o nome dela no Tailscale. Ele se junta às rotas existentes em vez de adicionar uma segunda máquina.",
   "063bcb497a48e505": [
     "Crie um código de pareamento em ",
     ["environment"],
@@ -15797,15 +15786,6 @@
       "v": "v"
     },
     "."
-  ],
-  "f371e2fcc7fad6bc": [
-    "Mostra a cota de cada conta do Codex, Claude e Grok agrupada pelo hub, ao lado dos provedores em",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". A chave fica nesse servidor."
   ],
   "2324770ba91371ac": "URL do endpoint",
   "556a695b117565ac": "URL do hub",
@@ -15992,7 +15972,16 @@
   "e05df18a60c4310e": "Política compartilhada",
   "1a242d5421628927": "Controla se o trabalho em segundo plano pode rodar depois que um intervalo inscrito dispara.",
   "77fdf9a4e5c0285d": "Atualiza o status dos branches remotos em segundo plano.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "segundo", "other": "segundos" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "segundo",
+        "other": "segundos"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Intervalo de saúde dos provedores",
   "bae66b38e31db722": "Atualiza a disponibilidade, as versões e o estado de autenticação dos provedores. As atualizações do catálogo de modelos seguem as verificações de atualização dos provedores.",
   "4105164e21ea3baf": "Monitor de energia do host",
@@ -16569,7 +16558,6 @@
   "320abbac2c297ca3": "Ativar o acesso à rede?",
   "e3f8e8aa11137a18": "Desativar o acesso à rede?",
   "3b8f7de77090e308": "Permita que seus outros dispositivos se conectem ao T3 Code pela rede. Pareie os dispositivos para dar acesso a eles. O T3 Code será reiniciado.",
-  "c54e82dfb776c756": "Os dispositivos conectados pela sua rede local serão desconectados. Os túneis existentes, como T3 Connect ou Tailscale HTTPS, continuam funcionando. O T3 Code será reiniciado.",
   "cbe80eca0e698d0a": "Reiniciar e ativar",
   "2628614d596fcd69": "Reiniciar e desativar",
   "a2d5eb6f5a1d67ea": "Desativar o WSL e voltar para o Windows?",
@@ -17531,7 +17519,6 @@
   "a8db80235fa5f820": "Redefinir execuções ignoradas mantidas para o padrão",
   "b02798098387a77e": "Execuções ignoradas mantidas",
   "bb45f1f3e73b1a88": "Misto",
-  "1fdf38562bbcf86e": "Mostra uma próxima mensagem prevista no editor vazio após um turno do Claude ou do Codex. Tab a usa. Cada uma é uma requisição extra em cache no seu plano. Requer Codex 0.165+. As threads do Claude são atualizadas ao reiniciar.",
   "ab8c13ed56c1c28b": "Sugerir próximo prompt",
   "bfe8496c33b2169d": "Compactação em segundo plano",
   "4674823505f89562": "Os agentes acessam servidores MCP HTTP pelo T3 Code, que faz o login neles e mantém o login fora da configuração do agente. Servidores conectados em outro lugar fazem login de novo aqui. Threads abertas mudam quando o agente reinicia.",
@@ -18581,7 +18568,6 @@
   "217b8df0fc8e3f8c": "A API da área de transferência não está disponível ao copiar a URL do MCP.",
   "1cd9f4b9279781b9": "Falha ao copiar a URL do MCP para a área de transferência.",
   "874677ba5dd6e121": "URL do MCP copiada",
-  "1c2db511899e1153": ["Adicione-a a um agente, ex.: claude mcp add --transport http t3 ", ["url"]],
   "2fb402f2177b704f": "Não foi possível copiar a URL do MCP",
   "98bf1d8f67015315": "Não foi possível copiar o ID do trace",
   "5e7f506d8ccf54bb": "Reiniciando",
@@ -19243,10 +19229,7 @@
     ["organization"],
     ". Algumas configurações e recursos seguem a política dela."
   ],
-  "f21837892a7c1322": "Veja seus agentes, importe projetos e configure seu celular.",
   "4caaafb5bd6e5556": "Jurídico",
-  "3f03f3e80b3c8c28": "Como tratamos seus dados, incluindo os dados de uso do produto pseudonimizados que o T3 Code coleta.",
-  "839480a750be0623": ["Como tratamos seus dados. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "Avisos de dependências, recursos e ferramentas opcionais usados pelo T3 Code.",
   "e39a57514be028e9": "Revisar",
   "7c0512387c3a42ea": "Estável",
@@ -20059,7 +20042,6 @@
   "d368f8bcfca38fdd": "Instruções personalizadas de commits e pull requests",
   "dbfe853f1c951250": "Adiciona uma aba Guia aos pull requests. Um agente explica as alterações e aponta as decisões que precisam de revisão.",
   "1376d0133ea47960": "Guias de revisão",
-  "d5369c73812d6bce": "Precisa ser um agente de código: ele lê o pull request em várias etapas. Desativado usa o modelo de escrita, ou o Codex ou o Claude se esse modelo for um gerador de texto.",
   "dec43e2a35a7a286": "Modelo do guia de revisão",
   "6250776b73dd2d26": "Modelo do guia de revisão não salvo",
   "74892f6cb1b355a4": "Usar um modelo separado para o guia de revisão",
@@ -20711,7 +20693,6 @@
   "7d15dc75ec276b91": "Lendo as configurações dos seus agentes…",
   "14f96c8b70800339": "Não foi possível ler as configurações dos seus agentes",
   "afa0931235ed3081": "Nenhum servidor MCP encontrado",
-  "4002187b09b9de57": "Nem Claude, Codex, Grok Build, Kiro, Antigravity nem fx citam algum na configuração.",
   "3a47c1420ef44a91": "Todos os agentes",
   "e9f4c03a60bb16e0": "Origem",
   "1c5d25b5c3efcf91": "Transporte SSE",
@@ -21172,10 +21153,7 @@
   "88a0f175a2ee5030": "beta compartilhar convidado convite link colega acompanhar t3 connect túnel",
   "250a9fc4b7e8bbda": "beta workflow execuções duráveis automação etapas agendamento webhook pasta",
   "ad9c3407cab83d7a": "workflow histórico retenção excluir antigas execuções ignoradas webhook history retention skipped runs",
-  "ab8f35e31aabf233": "beta compactar compactação contexto janela de contexto resumir pausa codex claude pi opencode",
-  "d2f2aa0fd4e21fc9": "tab complete autocompletar completar prever próximo prompt mensagem claude codex texto fantasma",
   "c6fcc247fc1ddb08": "Redefinir a sugestão do próximo prompt para o padrão",
-  "68cb5aca87d53d1d": "beta mcp servidor gateway login entrar oauth token claude codex conector proxy",
   "6c09c8eca7fa5da8": "Hosts de dispositivos Simlock (alfa)",
   "f64cfb78d6194173": "beta alpha simlock callstack simulador emulador ios android pool lease gateway",
   "53893f6abff70b43": "beta rápido worktree checkout clonar apfs copy-on-write cache macos velocidade",
@@ -21215,7 +21193,6 @@
   "6aa85bf2d9d5f5e1": "enter return command ctrl várias linhas prompt nova linha editor de mensagens",
   "f4746c09bca05263": "fila enfileirar direcionar turno em execução enviar comportamento padrão editor de mensagens",
   "638e14382e89a758": "subagente chat paralelo thread vinculada clique painel direito painel lateral visualização principal comando ctrl clique do meio",
-  "dc537c6650e2c7b3": "cli instaladas versões mais novas disponíveis codex claude cursor grok fx kiro opencode",
   "e53f6cbec5550e10": "retomar em execução ativo interrompido trabalho reiniciar reboot máquina falha atualização do desktop automaticamente",
   "613eaeb9848690c9": "caffeinate repouso impedir manter acordado energia notebook tampa inibir",
   "97da9f198299a802": "equilibrado desempenho economia de bateria avançado git fetch verificação de provedores atualizar host energia monitor política de ociosidade",
@@ -21242,7 +21219,6 @@
   "85f5f7c3376675f8": "Página de boas-vindas",
   "52cc0414cbdbfbcf": "integração configuração primeira execução primeiros passos agentes importar projetos",
   "c3bdc69d53bbc007": "Política de privacidade",
-  "0c46d104588a93ed": "telemetria analytics dados de uso rastreamento legal desativar",
   "4a235d1b7925d25e": "OTel OTLP telemetria exportar endpoints logs traces métricas Grafana",
   "ed563ada609c0b4a": "logs traces processos histórico de recursos falhas spans cpu memória",
   "6d39b0ef101b8992": "relatório bug problema t3 equipe enviar feedback agentes ferramentas automático quando eu pedir",
@@ -21254,7 +21230,6 @@
   "712489f7d888b1d7": "Som de captura",
   "6cd876a197a18762": "Flash de captura",
   "5984818f07f6decd": "Animações de captura",
-  "7d8c4fc69eb08bd8": "agentes cli codex claude cursor grok fx kiro opencode antigravity google entrar sair instalar assinatura instâncias autenticação chave de api modelos configuração caminho do binário diretório de configuração codex_home shadow home endpoint argumentos variáveis de ambiente nome de exibição cor de destaque personalizado favorito oculto compactação automática sessões nativas importar retomar",
   "c7d523a8080278d1": "Provedores de uso",
   "5adabd515ad931c3": "fontes de uso CLIProxyAPI proxy de CLI hub cota assinatura limites chave de gerenciamento adicionar remover",
   "9064800223f7e641": "Geradores de texto",
@@ -21262,7 +21237,6 @@
   "ba742ef27be1950e": "Intervalo de verificação de saúde",
   "17705d2a5c2f4986": "atualizar disponibilidade versões estado de autenticação modelos verificações em segundo plano segundos desativado",
   "d0a704131bf21945": "ferramentas tools mcp servidor adicionar editar remover entrar sair oauth gateway conector token revogar",
-  "152ac21fae301582": "importar mcp servidores claude codex grok cursor kiro antigravity configuração",
   "9218dce2812c9f0d": "permitir desativar ativar abrir controlar ferramentas de pré-visualização sessões substituição por projeto",
   "81aca3de1b2118ca": "dispositivo hosts ssh remoto mac mini identidade chave conexão eas expo nuvem simlock pool gateway simuladores locais",
   "13af20be1cca2a7e": "Agentes podem usar dispositivos",
@@ -21306,7 +21280,6 @@
   "da569a02e37e8e7a": "windows subsystem linux distro segundo servidor projetos parar backend do windows reiniciar só wsl",
   "8e35418e7d8df684": "túnel gerenciado nuvem outros dispositivos remoto túneis limite t3 chat",
   "cbd886a9eb4918dc": "URL do MCP",
-  "7d0153532b939385": "agentes externos chatgpt claude codex hospedado bot oauth servidor endereço copiar",
   "837fdf5088c8882a": "t3 connect dispositivos aprovar negar confiar revogar código de pareamento segurança conta",
   "8ff171e5aaff7018": "Reter webhooks enquanto offline",
   "60669bf712200346": "webhook automações offline fila caixa de correio t3 connect",
@@ -21315,7 +21288,6 @@
   "f3ad6fb1c4a347e5": "localhost loopback encaminhamento de portas abrir neste dispositivo abas navegador transmitir segurança port forwarding",
   "c9830652a255727f": "conexões servidor backend local remoto acesso administrativo permissões escopo links de pareamento código qr clientes autorizados sessões revogar endpoint",
   "7a08bf5ecf7df3eb": "vincular par outra máquina vps agentes trabalham lá transferir código de pareamento",
-  "e20f0878193be8ee": "adicionar parear backend host código ssh config agente túnel salvo t3 connect",
   "4bfcc5874edbfbc4": "Balanceamento de carga",
   "71d313d6073a3f20": "automático máquina ambiente recursos cpu memória capacidade preferência peso projetos compartilhados",
   "27c0cd860622936f": "Compartilhamento de pull requests",
@@ -23492,5 +23464,37 @@
   "34be92b082d5e46f": "First message",
   "d7b467c07c8f3463": "What should this thread work on?",
   "9dc6e81d6e948048": ["Toggle threads in ", ["name"]],
-  "477a250f4dc9200b": "Unread group messages"
+  "477a250f4dc9200b": "Unread group messages",
+  "84048c4392dbceed": "Conecte-se a uma das redes da máquina e tente de novo. Você pode continuar lendo aqui.",
+  "893a076572181859": "Este aplicativo não tem um endereço acessível por outra máquina. Insira o endereço HTTPS da máquina.",
+  "65cba8dacfe13af2": [
+    "Este aplicativo não tem um endereço de ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " acessível por outra máquina. Insira o endereço HTTPS dela."
+  ],
+  "ef29a9e2917b16ff": "Emparelhe a máquina novamente usando outro endereço. Ele será adicionado às rotas existentes sem criar uma segunda máquina.",
+  "0f231eed15118402": [
+    "Mostre as cotas das contas agrupadas ao lado dos provedores em ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". A chave fica nesse servidor."
+  ],
+  "505cf9159da33c9f": "Os dispositivos na rede local serão desconectados. Os túneis existentes continuarão funcionando. O T3 Code será reiniciado.",
+  "7f0e9cdaa3da0311": "Apenas este computador pode acessar esse endereço.",
+  "75f115a8cea710a1": "Sugira um prompt após uma resposta do Codex. Pressione Tab para aceitar. Cada sugestão usa uma solicitação extra em cache. Requer Codex 0.165 ou superior.",
+  "797e1de9bb2deae5": "Veja seus agentes e importe projetos.",
+  "bc73cacc5e3e4d4c": "beta compactar compactação contexto janela de contexto resumir pausa codex",
+  "241d802362885618": "beta mcp servidor gateway login entrar oauth token codex conector proxy",
+  "5c17dccf62169be8": "cli instaladas versões mais novas disponíveis codex fx kiro",
+  "99b990119c5618da": "tab complete autocompletar completar prever próximo prompt mensagem codex texto fantasma",
+  "95e39d2bd9cd02a4": "agentes cli codex fx kiro entrar sair instalar assinatura instâncias autenticação chave de api modelos configuração caminho do binário diretório de configuração codex_home shadow home endpoint argumentos variáveis de ambiente nome de exibição cor de destaque personalizado favorito oculto compactação automática sessões nativas importar retomar",
+  "f6b4a75607294dc0": "importar mcp servidores codex kiro configuração",
+  "dd4c0908dbe6f4e9": "agentes externos chatgpt codex hospedado bot oauth servidor endereço copiar",
+  "8ae97008ce8f8a49": "adicionar parear backend host código ssh config agente túnel salvo",
+  "4c6b362ed65e2519": "Escolha um agente de programação para revisar pull requests. Quando desativado, o T3 Code usa o modelo de escrita ou um agente de programação disponível."
 }

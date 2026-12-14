@@ -404,7 +404,7 @@ function LinkRequestDialog(props: {
                     <Input
                       value={address}
                       onChange={(event) => setAddress(event.target.value)}
-                      placeholder="https://machine.tailnet.ts.net"
+                      placeholder="https://machine.example.com"
                       disabled={busy}
                       nativeInput
                       spellCheck={false}
@@ -414,12 +414,12 @@ function LinkRequestDialog(props: {
                         {unnamed ? (
                           <T>
                             This app has no address for a machine that another machine can reach.
-                            Enter its https or Tailscale address.
+                            Enter its HTTPS address.
                           </T>
                         ) : (
                           <T>
                             This app has no address for <Var>{target.label}</Var> that another
-                            machine can reach. Enter its https or Tailscale address.
+                            machine can reach. Enter its HTTPS address.
                           </T>
                         )}
                       </span>

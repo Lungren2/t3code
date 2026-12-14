@@ -1,3 +1,4 @@
+import { interfaceProfile } from "~/interfaceProfile";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
 import { ProcessSignalActions } from "./ProcessSignalActions";
@@ -844,6 +845,7 @@ function DiagnosticsSettingsBody() {
   const [exportFormEnvironmentId, setExportFormEnvironmentId] =
     useState<typeof environmentId>(null);
   if (
+    interfaceProfile.telemetry &&
     exportFormEnvironmentId !== environmentId &&
     canReadDiagnostics &&
     !isInitialLoading &&
@@ -963,7 +965,9 @@ function DiagnosticsSettingsBody() {
 
   return (
     <SettingsPageContainer width="expanded" className="gap-10">
-      <ResourceTelemetryDiagnostics environmentId={environmentId} />
+      {interfaceProfile.telemetry ? (
+        <ResourceTelemetryDiagnostics environmentId={environmentId} />
+      ) : null}
 
       <SettingsSection
         title={gt`Live Processes`}
@@ -1385,7 +1389,9 @@ function DiagnosticsSettingsBody() {
           <EmptyRows label={isInitialLoading ? gt`Loading span names...` : gt`No spans found.`} />
         )}
       </SettingsSection>
-      {exportFormEnvironmentId === environmentId && <TelemetryExportSettings />}
+      {interfaceProfile.telemetry && exportFormEnvironmentId === environmentId && (
+        <TelemetryExportSettings />
+      )}
     </SettingsPageContainer>
   );
 }

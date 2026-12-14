@@ -1,3 +1,5 @@
+import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { interfaceProfile } from "~/interfaceProfile";
 import { type ServerLifecycleWelcomePayload } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
@@ -106,7 +108,7 @@ export const Route = createRootRoute({
     }
 
     const authGateState = await resolveInitialServerAuthGateState();
-    if (authGateState.status === "authenticated") {
+    if (interfaceProfile.telemetry && authGateState.status === "authenticated") {
       // Idempotent, so every navigation can ask for it.
       void configureClientTracing();
     }
@@ -201,7 +203,7 @@ function RootRouteBranch() {
         <DesktopWebLinkCoordinator />
       ) : null}
       {isElectron ? <RunningThreadKeepAlive /> : null}
-      <RelayClientInstallDialog />
+      {hasCloudPublicConfig() ? <RelayClientInstallDialog /> : null}
       <ConnectOnboardingDialog />
       <SshPasswordPromptDialog />
       <SnapShotCoordinator />
@@ -215,9 +217,9 @@ function RootRouteBranch() {
       <ThreadHandoffDialogHost />
       <ThreadWorkspaceDialogHost />
       <ProjectCloneToastCoordinator />
-      <ConnectDeviceApprovalCoordinator />
+      {hasCloudPublicConfig() ? <ConnectDeviceApprovalCoordinator /> : null}
       <AddProjectToMachineDialogHost />
-      <UseInAnotherAppDialogHost />
+      {hasCloudPublicConfig() ? <UseInAnotherAppDialogHost /> : null}
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
     </>
   );

@@ -621,7 +621,7 @@ export function LinkEnvironmentDialog({
                     // Machines found after typing began must not hide the address being typed.
                     if (choice === null) setChoice(ANOTHER_ADDRESS);
                   }}
-                  placeholder="https://box.example.ts.net"
+                  placeholder="https://machine.example.com"
                   disabled={busy}
                   autoFocus={machines.length === 0}
                   nativeInput
@@ -631,7 +631,7 @@ export function LinkEnvironmentDialog({
                   <span className="block text-xs text-muted-foreground">
                     <T>
                       This app has no address for <Var>{machine.label}</Var> that another machine
-                      can reach. Enter its https or Tailscale address.
+                      can reach. Enter its HTTPS address.
                     </T>
                   </span>
                 ) : null}

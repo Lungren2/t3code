@@ -1297,6 +1297,7 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly modelCapabilityProfiles?: boolean;
     /** Machine refresh replies carry no providers; the config stream already delivers them. */
     readonly omitRefreshedProviders?: boolean;
+    readonly isProviderVisible?: (driver: string, config: unknown) => boolean;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -1377,9 +1378,17 @@ export function createServerEnvironmentAtoms<R, E>(
         config,
         get(fetchedWorkspaceSnapshotsAtom(environmentId)),
       );
-      if (merged === config) return config;
+      const visible = options.isProviderVisible;
+      const include = (provider: ServerProviderEntry) =>
+        !visible ||
+        visible(provider.driver, merged.settings.providerInstances[provider.instanceId]?.config);
+      const providers =
+        visible && !merged.providers.every(include)
+          ? merged.providers.filter(include)
+          : merged.providers;
+      if (merged === config && providers === config.providers) return config;
       // Keep provider identities stable across config events; the projection already reuses the rest.
-      previousProviders = reuseUnchanged(previousProviders, merged.providers);
+      previousProviders = reuseUnchanged(previousProviders, providers);
       return { ...merged, providers: previousProviders };
     }).pipe(Atom.withLabel(`environment-data:server:config:${environmentId}`));
   });

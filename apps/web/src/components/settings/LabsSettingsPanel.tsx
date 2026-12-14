@@ -1,6 +1,7 @@
+import { interfaceProfile } from "~/interfaceProfile";
 import { msg } from "gt-react";
 import {
-  backgroundCompactionDescription,
+  backgroundCompactionDescriptionFor,
   managedCapabilityDenial,
 } from "@t3tools/client-runtime/contract-labels";
 import { useAuth } from "@clerk/react";
@@ -46,14 +47,14 @@ export function LabsSettingsPanel() {
         <ThreadGroupsRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
         {/* Clerk is only mounted when this build has T3 Connect. */}
-        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
+        {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : null}
         <WorkflowsRow />
         <WorkflowSkippedRunsRow />
         <BackgroundCompactionRow />
         <McpGatewayRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
-        <AgentFeedbackRow />
+        {interfaceProfile.telemetry ? <AgentFeedbackRow /> : null}
       </SettingsSection>
     </SettingsPageContainer>
   );
@@ -308,7 +309,7 @@ function BackgroundCompactionRow() {
       serverScoped
       {...searchableSetting("background-compaction-beta")}
       settingKeys={["backgroundCompactionEnabled"]}
-      description={m(backgroundCompactionDescription)}
+      description={m(backgroundCompactionDescriptionFor("Codex"))}
       control={
         <ScopedSwitch
           settingKeys={["backgroundCompactionEnabled"]}

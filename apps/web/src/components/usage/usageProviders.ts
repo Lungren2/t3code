@@ -1,3 +1,4 @@
+import { isVisibleDriver } from "~/interfaceProfile";
 import type { UsageProviderKind } from "@t3tools/contracts";
 
 import { PROVIDER_DISPLAY_NAMES, ProviderDriverKind } from "@t3tools/contracts";
@@ -53,7 +54,13 @@ export const PROVIDER_PRESENTATION = {
   },
 } satisfies Record<UsageProviderKind, UsageProviderPresentation>;
 
-export const PROVIDER_ORDER = Object.keys(PROVIDER_PRESENTATION) as UsageProviderKind[];
+const allProviders = Object.keys(PROVIDER_PRESENTATION) as UsageProviderKind[];
+export const PROVIDER_ORDER = allProviders.filter((provider) =>
+  isVisibleDriver(PROVIDER_PRESENTATION[provider].driverKind),
+);
+export const HIDDEN_USAGE_PROVIDERS = allProviders.filter(
+  (provider) => !PROVIDER_ORDER.includes(provider),
+);
 
 export function providersWithUsage(
   totals: readonly {

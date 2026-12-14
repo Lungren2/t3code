@@ -1,3 +1,4 @@
+import { isVisibleRegistryAgent } from "~/interfaceProfile";
 import { pipe } from "effect/Function";
 import {
   ACP_REGISTRY_MAX_AGENTS,
@@ -162,7 +163,9 @@ export function AcpRegistrySearchStep({
   };
 
   const results =
-    search.data?.agents.filter((agent) => !FIRST_CLASS_REGISTRY_AGENT_IDS.has(agent.id)) ?? null;
+    search.data?.agents.filter(
+      (agent) => !FIRST_CLASS_REGISTRY_AGENT_IDS.has(agent.id) && isVisibleRegistryAgent(agent.id),
+    ) ?? null;
   const isInitialSearch = search.isPending && results === null;
   const isRefreshing = search.isPending && results !== null;
   const resultCount = results?.length ?? 0;

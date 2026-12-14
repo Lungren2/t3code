@@ -1,3 +1,4 @@
+import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { pipe } from "effect/Function";
@@ -460,6 +461,7 @@ export function AddEnvironmentDialog({
     </div>
   );
   const relayRouteOffer =
+    hasCloudPublicConfig() &&
     routeTarget !== null &&
     !routeTarget.relayManaged &&
     relayDiscoveryState.environments.has(routeTarget.environmentId)
@@ -690,7 +692,7 @@ export function AddEnvironmentDialog({
           </DialogTitle>
           <DialogDescription>
             {routeTarget
-              ? gt`Pair this machine again over another address, such as its Tailscale name. It joins the existing routes instead of adding a second machine.`
+              ? gt`Pair this machine again over another address. It joins the existing routes instead of adding a second machine.`
               : prefill
                 ? gt`Create a pairing code on ${{ environment: prefill.label }}, in its Settings → Sharing & access or with \`t3 auth pairing create\`, and enter it here.`
                 : gt`Pair another environment to this client.`}

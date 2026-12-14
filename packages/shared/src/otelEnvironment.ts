@@ -433,3 +433,9 @@ export const none: OtelEnvironment = {
   metrics: OtelSignal.Unset(),
   logs: OtelSignal.Unset(),
 };
+
+export const productAnalyticsEnabled = false;
+
+// Both desktop and the bundled server run locally without external reporting,
+// even when the launching shell or an old settings file specifies a collector.
+export const localOnly: OtelEnvironment = { ...none, disabled: true };

@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { hasCloudPublicConfig, resolveCloudPublicConfig } from "./publicConfig.ts";
+import {
+  hasCloudPublicConfig,
+  resolveCloudPublicConfig,
+  supportsCloudPublicConfig,
+  resolveRelayTracingConfig,
+} from "./publicConfig.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -18,14 +23,19 @@ describe("hasCloudPublicConfig", () => {
     vi.stubEnv("VITE_CLERK_JWT_TEMPLATE", "");
     vi.stubEnv("VITE_T3CODE_RELAY_URL", "");
     vi.stubGlobal("window", { desktopBridge: {} });
-    expect(hasCloudPublicConfig()).toBe(false);
+    expect(supportsCloudPublicConfig()).toBe(false);
 
     vi.stubGlobal("window", { desktopBridge: { connectConfig } });
     expect(resolveCloudPublicConfig()).toMatchObject(connectConfig);
-    expect(hasCloudPublicConfig()).toBe(true);
+    expect(hasCloudPublicConfig()).toBe(false);
+    vi.stubEnv("VITE_RELAY_OTLP_TRACES_URL", "https://example.com/traces");
+    vi.stubEnv("VITE_RELAY_OTLP_TRACES_DATASET", "test");
+    vi.stubEnv("VITE_RELAY_OTLP_TRACES_TOKEN", "test");
+    expect(resolveRelayTracingConfig()).toBeNull();
+    expect(supportsCloudPublicConfig()).toBe(true);
 
     vi.stubEnv("VITE_T3CODE_RELAY_URL", "https://self-hosted.example.test");
-    expect(hasCloudPublicConfig()).toBe(false);
+    expect(supportsCloudPublicConfig()).toBe(false);
     expect(resolveCloudPublicConfig().clerkPublishableKey).toBeNull();
 
     vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", "pk_test_self_hosted");
@@ -42,7 +52,7 @@ describe("hasCloudPublicConfig", () => {
     vi.stubEnv("VITE_CLERK_JWT_TEMPLATE", "t3-relay");
     vi.stubEnv("VITE_T3CODE_RELAY_URL", "http://relay.example.test");
 
-    expect(hasCloudPublicConfig()).toBe(false);
+    expect(supportsCloudPublicConfig()).toBe(false);
   });
 
   describe("browser origins", () => {
@@ -57,7 +67,7 @@ describe("hasCloudPublicConfig", () => {
       (origin) => {
         vi.stubGlobal("window", { location: new URL(origin) });
 
-        expect(hasCloudPublicConfig()).toBe(true);
+        expect(supportsCloudPublicConfig()).toBe(true);
       },
     );
 
@@ -66,14 +76,14 @@ describe("hasCloudPublicConfig", () => {
       (origin) => {
         vi.stubGlobal("window", { location: new URL(origin) });
 
-        expect(hasCloudPublicConfig()).toBe(false);
+        expect(supportsCloudPublicConfig()).toBe(false);
       },
     );
 
     it("keeps production keys available in the Electron auth shell", () => {
       vi.stubGlobal("window", { location: new URL("file:///app/index.html"), desktopBridge: {} });
 
-      expect(hasCloudPublicConfig()).toBe(true);
+      expect(supportsCloudPublicConfig()).toBe(true);
     });
   });
 });

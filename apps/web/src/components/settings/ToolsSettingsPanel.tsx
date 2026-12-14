@@ -1,3 +1,4 @@
+import { isVisibleDriver } from "~/interfaceProfile";
 import {
   AuthSettingsWriteScope,
   isManagedSettingPath,
@@ -884,17 +885,19 @@ function AgentMcpServerRows({
     );
   }
   const names = new Set(Object.keys(configs));
+  const visibleServers = query.data.servers.flatMap((server) => {
+    const sources = server.sources.filter((source) => isVisibleDriver(source.driver));
+    return sources.length ? [{ ...server, sources }] : [];
+  });
   // The agents found, once each, in the order they first appear.
   const agents = [
     ...new Map(
-      query.data.servers
-        .flatMap((server) => server.sources)
-        .map((source) => [source.driver, source]),
+      visibleServers.flatMap((server) => server.sources).map((source) => [source.driver, source]),
     ).values(),
   ];
   const shown = agents.some((source) => source.driver === agentFilter) ? agentFilter : "all";
   const servers = sortAgentMcpServers(
-    query.data.servers.filter(
+    visibleServers.filter(
       (server) => shown === "all" || server.sources.some((source) => source.driver === shown),
     ),
     configs,
@@ -904,14 +907,7 @@ function AgentMcpServerRows({
   const unlisted =
     shown === "all" ? serversOff.filter((name) => isOff(name) && !found.has(name)) : [];
   if (servers.length === 0 && unlisted.length === 0) {
-    return section(
-      <SettingsRow
-        title={<T>No MCP servers found</T>}
-        description={
-          <T>None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.</T>
-        }
-      />,
-    );
+    return section(<SettingsRow title={<T>No MCP servers found</T>} />);
   }
   const filter =
     agents.length < 2 ? undefined : (

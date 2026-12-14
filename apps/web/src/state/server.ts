@@ -1,3 +1,4 @@
+import { isVisibleDriver } from "~/interfaceProfile";
 import {
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
@@ -36,6 +37,7 @@ export const serverEnvironment = createServerEnvironmentAtoms(connectionAtomRunt
   initialConfigValueAtom: environmentSession.initialConfigValueAtom,
   ...WEB_SERVER_CONFIG_SUBSCRIPTION_OPTIONS,
   omitRefreshedProviders: true,
+  isProviderVisible: isVisibleDriver,
 });
 export const environmentUpdateStatesAtom = environmentAtomList(
   "web-environment-update-states",

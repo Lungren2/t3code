@@ -105,6 +105,7 @@ import {
   type UsageMetric,
 } from "./usageShortcuts";
 import {
+  HIDDEN_USAGE_PROVIDERS,
   PROVIDER_ORDER,
   PROVIDER_PRESENTATION,
   providersWithUsage,
@@ -215,7 +216,10 @@ export function UsagePage() {
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
-  const hiddenProviders = new Set(preferences.hiddenProviders);
+  const hiddenProviders = new Set([
+    ...HIDDEN_USAGE_PROVIDERS,
+    ...(preferences.hiddenProviders ?? []),
+  ]);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const {
@@ -1420,7 +1424,7 @@ function UsageProviderFilter({
       </MenuTrigger>
       <MenuPopup align="start">
         <MenuCheckboxItem
-          checked={hiddenProviders.size === 0}
+          checked={visible.length === PROVIDER_ORDER.length}
           closeOnClick={false}
           onCheckedChange={(checked) => onChange(checked ? [] : PROVIDER_ORDER)}
         >

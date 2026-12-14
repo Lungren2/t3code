@@ -133,7 +133,7 @@ export function LinkedThread(props: {
             variant: "warning",
             icon: <PlugIcon />,
             title: gt`${{ label: connectState.label }} is not reachable from this device`,
-            description: gt`Join a network it is on, such as its Tailscale network, and try again. You can keep reading here.`,
+            description: gt`Join a network it is on and try again. You can keep reading here.`,
           }
         : connectState.phase === "manual"
           ? {

@@ -1,3 +1,4 @@
+import { interfaceProfile, isVisibleDriver } from "~/interfaceProfile";
 import { HOSTED_APP_CHANNEL } from "~/branding";
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
@@ -640,16 +641,14 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Background compaction"),
     to: "/settings/labs",
     scope: "environment-defaults",
-    searchTerms: [
-      msg("beta compact compaction context window summarize pause codex claude pi opencode"),
-    ],
+    searchTerms: [msg("beta compact compaction context window summarize pause codex")],
   },
   {
     id: "mcp-gateway-beta",
     title: msg("MCP gateway"),
     to: "/settings/labs",
     scope: "environment-defaults",
-    searchTerms: [msg("beta mcp server gateway sign in oauth token claude codex connector proxy")],
+    searchTerms: [msg("beta mcp server gateway sign in oauth token codex connector proxy")],
   },
   {
     id: "simlock-hosts",
@@ -952,9 +951,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "provider-update-checks",
     title: msg("Provider update checks"),
     to: "/settings/maintenance",
-    searchTerms: [
-      msg("installed cli versions newer available codex claude cursor grok fx kiro opencode"),
-    ],
+    searchTerms: [msg("installed cli versions newer available codex fx kiro")],
     scope: "environment-defaults",
   },
   {
@@ -1077,9 +1074,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [
-      msg(
-        "tab complete autocomplete completion predict next prompt message claude codex ghost text",
-      ),
+      msg("tab complete autocomplete completion predict next prompt message codex ghost text"),
     ],
   },
   {
@@ -1126,7 +1121,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "privacy-policy",
     title: msg("Privacy policy"),
     to: "/settings/about",
-    searchTerms: [msg("Legal"), msg("telemetry analytics usage data tracking legal opt out")],
+    searchTerms: [msg("Legal")],
   },
   {
     id: "telemetry-export",
@@ -1147,11 +1142,6 @@ const SETTINGS_SEARCH_ITEMS = [
       msg("Most Common Failures"),
       msg("Slowest Spans"),
       msg("Top Span Names"),
-      msg("Resource monitor"),
-      msg("Host & collection"),
-      msg("Resource timeline"),
-      msg("Live process tree"),
-      msg("Instrumented application I/O"),
     ],
   },
   {
@@ -1223,7 +1213,7 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       msg("ChatGPT account"),
       msg(
-        "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
+        "agents cli codex fx kiro sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
       ),
     ],
   },
@@ -1273,7 +1263,7 @@ const SETTINGS_SEARCH_ITEMS = [
     // One entry: Found in your agents is hidden from connections that can't add servers.
     searchTerms: [
       msg("tools mcp server add edit remove sign in sign out oauth gateway connector token revoke"),
-      msg("import mcp servers claude codex grok cursor kiro antigravity config"),
+      msg("import mcp servers codex kiro fx config"),
     ],
   },
   {
@@ -1401,7 +1391,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/source-control",
     scope: "project-defaults",
     searchTerms: [
-      `pull request ${SOURCE_CONTROL_HOST_LABELS} squash co-authored-by attribution claude codex generated`,
+      `pull request ${SOURCE_CONTROL_HOST_LABELS} squash co-authored-by attribution codex generated`,
     ],
   },
   {
@@ -1590,7 +1580,7 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("MCP URL"),
     to: "/settings/access",
     targetId: "connections-environment",
-    searchTerms: [msg("outside agents chatgpt claude codex hosted bot oauth server address copy")],
+    searchTerms: [msg("outside agents chatgpt codex hosted bot oauth server address copy")],
   },
   {
     id: "connect-device-approval",
@@ -1653,7 +1643,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "remote-environments",
     title: msg("Environments"),
     to: "/settings/connections",
-    searchTerms: [msg("add pair backend host code ssh config agent tunnel saved t3 connect")],
+    searchTerms: [msg("add pair backend host code ssh config agent saved")],
   },
   {
     id: "load-balancing",
@@ -1843,12 +1833,22 @@ export function useSearchableSetting() {
   };
 }
 
+function visibleInInterface(item: SettingsSearchItem) {
+  if (item.cloudOnly || item.id === "guest-links") return interfaceProfile.connect;
+  if (item.id === "tailscale-https") return interfaceProfile.tailscale;
+  if (item.id === "telemetry-export" || item.id === "agent-feedback")
+    return interfaceProfile.telemetry;
+  if (item.id === "compact-idle-threads") return isVisibleDriver("claudeAgent");
+  return true;
+}
+
 export function filterAvailableSettingsSearchItems(
   availability: SettingsSearchAvailability,
 ): ReadonlyArray<SettingsSearchItem> {
   const items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
   return items.filter(
     (item) =>
+      visibleInInterface(item) &&
       (!item.cloudOnly || availability.hasCloudPublicConfig) &&
       (!item.environmentOnly || availability.hasEnvironment) &&
       (!item.providerSettingsOnly || availability.hasProviderSettingsEnvironment) &&
@@ -1875,6 +1875,7 @@ export function settingsForThisPlatform(
   const platform = typeof navigator === "undefined" ? "" : navigator.platform;
   return items.filter(
     (item) =>
+      visibleInInterface(item) &&
       (isElectron || item.desktopOnly !== true) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.macOnly || isMacPlatform(platform)) &&

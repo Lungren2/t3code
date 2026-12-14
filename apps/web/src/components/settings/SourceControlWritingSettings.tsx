@@ -343,7 +343,7 @@ export function SourceControlWritingSettingsSection() {
             serverScoped
             settingKeys={["reviewGuideModelSelection"]}
             {...setting("review-guide-model")}
-            description={gt`Must be a coding agent: it reads the pull request over many steps. Off uses the writer model, or Codex or Claude if that model is a text generator.`}
+            description={gt`Choose a coding agent to review pull requests. When off, T3 Code uses the writer model or an available coding agent.`}
             control={
               !hasServerTargets ? (
                 <span className="text-sm text-muted-foreground">

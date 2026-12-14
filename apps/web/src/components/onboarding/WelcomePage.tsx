@@ -1,3 +1,4 @@
+import { interfaceProfile, isVisibleDriver } from "~/interfaceProfile";
 import { useAuth } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
 import type {
@@ -370,7 +371,7 @@ export function WelcomePage({
                 </Button>
               </div>
             </div>
-            <TelemetryNotice environmentId={environmentId} />
+            {interfaceProfile.telemetry ? <TelemetryNotice environmentId={environmentId} /> : null}
           </div>
         </div>
       </div>
@@ -2119,8 +2120,8 @@ function ImportRowMeta({
         ? gt({ context: "relative time" })`now`
         : relative.value;
   return (
-    <span className="ml-auto grid shrink-0 grid-cols-[1rem_1rem_1rem_2.5rem_2.25rem] items-center gap-x-1 text-xs text-muted-foreground tabular-nums">
-      {AgentSessionSource.literals.map((source) => (
+    <span className="ml-auto grid shrink-0 grid-cols-[1rem_2.5rem_2.25rem] items-center gap-x-1 text-xs text-muted-foreground tabular-nums">
+      {AgentSessionSource.literals.filter(isVisibleDriver).map((source) => (
         <span key={source} className="flex size-4 items-center justify-center">
           {sources?.includes(source) ? (
             <span role="img" aria-label={IMPORT_SOURCE_NAMES[source]}>
