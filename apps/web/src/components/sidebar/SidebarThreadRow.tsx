@@ -395,7 +395,7 @@ export function SidebarThreadTooltip({
                 environmentId={thread.environmentId}
                 projectId={thread.projectId}
                 pullRequests={thread.pullRequests}
-                onOpenPullRequest={thread.group ? openPrLink : undefined}
+                {...(thread.group ? { onOpenPullRequest: openPrLink } : {})}
               />
             </div>
           ) : standalonePr ? (
