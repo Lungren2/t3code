@@ -10,14 +10,23 @@ export const makeProcessProbe = Effect.gen(function* () {
   const server = NodeNet.createServer((socket) => {
     sockets.add(socket);
     let output = "";
+    let announced = false;
     socket.on("data", (chunk) => {
       output += chunk.toString();
       if (output.includes("\n")) {
         const pid = Number(output.trim());
         if (Number.isSafeInteger(pid) && pid > 0) {
+          announced = true;
           Deferred.doneUnsafe(started, Effect.succeed(pid));
         }
       }
+    });
+    socket.on("error", (cause: NodeJS.ErrnoException) => {
+      // Terminating the Windows child can reset its probe socket before close. Still wait
+      // for close and surface errors other than that post-handshake reset to the test.
+      if (announced && process.platform === "win32" && cause.code === "ECONNRESET") return;
+      Deferred.doneUnsafe(started, Effect.die(cause));
+      Deferred.doneUnsafe(exited, Effect.die(cause));
     });
     socket.on("close", () => {
       sockets.delete(socket);

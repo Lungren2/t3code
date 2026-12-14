@@ -404,7 +404,7 @@ it.effect.each(storageCases)(
                 layerSessions,
                 layerEvents,
                 McpAppModelContext.layerEmpty,
-                Layer.succeed(GroupChatCatchUp, () => Effect.succeed(undefined)),
+                Layer.succeed(GroupChatCatchUp, () => Effect.undefined),
               ),
             ),
           ),

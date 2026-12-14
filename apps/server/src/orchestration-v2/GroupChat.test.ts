@@ -7,6 +7,10 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import migration from "../persistence/Migrations/136_GroupChat.ts";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
+import {
+  decodeJsonReply,
+  fromRunner,
+} from "@t3tools/provider-core/server/textGenerationOperations";
 import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
@@ -24,16 +28,17 @@ it.effect(
       yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT)`;
       yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT)`;
       const summaries: string[] = [];
+      let unavailable = false;
+      const generator = fromRunner("fixture", (request) => {
+        summaries.push(request.prompt);
+        return decodeJsonReply(
+          request,
+          "fixture",
+          unavailable ? '{"summary":""}' : '{"summary":"Keep the early decision [details]."}',
+        );
+      });
       const catchUp = yield* makeGroupChatCatchUp.pipe(
-        Effect.provide(
-          Layer.mock(TextGeneration)({
-            generateGroupChatSummary: ({ prompt }) =>
-              Effect.sync(() => {
-                summaries.push(prompt);
-                return { summary: "Keep the early decision [details]." };
-              }),
-          }),
-        ),
+        Effect.provideService(TextGeneration, generator),
       );
       const receive = Effect.fn("receive")(function* (
         threadId: ThreadId,
@@ -245,14 +250,23 @@ it.effect(
       const second = yield* receive(secondId, MessageId.make("second"), "Catch up", room.groupId);
       expect(second).toContain("Older messages summarized");
       expect(summaries).toHaveLength(2);
+      // An invalid summary must not consume the backlog, even if the actual ping succeeded.
+      unavailable = true;
+      yield* act({ type: "post", id: "additional", text: long, mentions: [] });
+      yield* act({ ...ping, id: "unavailable", mentions: [b] });
+      expect(notices[11]).toContain("still unread");
+      unavailable = false;
+      yield* act({ ...ping, id: "recovered", mentions: [b] });
+      expect(notices[12]).toContain("Older messages summarized");
+      expect(summaries.at(-1)).toContain("additional");
       expect(yield* Effect.isFailure(act({ type: "read", messageId: "private" }, b))).toBe(true);
     }).pipe(
       Effect.provide(
-        ServerSettings.layerTest({ threadGroupsEnabled: true, groupChatCatchUpTokens: 4096 }),
-      ),
-      Effect.provide(
-        NodeSqliteClient.layer({ filename: ":memory:" }).pipe(
-          Layer.provideMerge(NodeServices.layer),
+        Layer.merge(
+          ServerSettings.layerTest({ threadGroupsEnabled: true, groupChatCatchUpTokens: 4096 }),
+          NodeSqliteClient.layer({ filename: ":memory:" }).pipe(
+            Layer.provideMerge(NodeServices.layer),
+          ),
         ),
       ),
     ),
