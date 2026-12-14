@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerSettingsService } from "../serverSettings.ts";
+import { groupMentionPrompt } from "./GroupChat.ts";
 import { makeGroupHistory } from "./GroupChatHistory.ts";
 
 interface CatchUpRequest {
@@ -22,6 +23,8 @@ interface CatchUpRequest {
   readonly prompt: string;
 }
 
+type CatchUpTarget = { room: string; seq: number; payload: string | null };
+
 // The queue holds the actual request, not a copy of the room. Resolve at provider delivery so
 // queueing, fallback from steer to start, and a new member's first prompt use the same cursor.
 export const makeGroupChatCatchUp = Effect.gen(function* () {
@@ -29,7 +32,7 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
   const settings = yield* ServerSettingsService;
   const groupHistory = yield* makeGroupHistory;
   return Effect.fn("GroupChat.catchUp")(function* (request: CatchUpRequest) {
-    const { threadId, attemptId, messageId, newMemberGroup, prompt } = request;
+    const { threadId, attemptId, messageId, newMemberGroup } = request;
     const prefix = "group-chat:";
     const suffix = ":" + threadId;
     const mentionId =
@@ -47,18 +50,20 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
     const inbox = groupChatKey({ threadId });
     const group = member.groupId ? groupChatKey({ groupId: member.groupId }) : null;
     const [target] = mentionId
-      ? yield* sql<{ room: string; seq: number }>`
-        SELECT room,seq FROM group_chat_messages
+      ? yield* sql<CatchUpTarget>`
+        SELECT room,seq,payload FROM group_chat_messages
         WHERE id=${mentionId} AND room IN (${inbox}, ${group})
         AND EXISTS (SELECT 1 FROM json_each(payload,'$.mentions') WHERE value=${threadId})`
       : newMemberGroup === member.groupId
-        ? yield* sql<{
-            room: string;
-            seq: number;
-          }>`SELECT room,last AS seq FROM group_chat_heads WHERE room=${group}`
+        ? yield* sql<CatchUpTarget>`SELECT room,last AS seq,NULL AS payload FROM group_chat_heads WHERE room=${group}`
         : [];
     if (!target) return;
     const { room, seq } = target;
+    const place = room === inbox ? "inbox" : "group";
+    const prompt =
+      target.payload !== null
+        ? groupMentionPrompt(target.payload, place, request.prompt)
+        : request.prompt;
     // Codex can accept an unread steer and requeue it in a different run. A receipt is usable
     // only while the recorded item still belongs to that attempt's run and is actually read.
     const [last] = yield* sql<{ seq: number }>`
@@ -73,13 +78,13 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
             OR json_extract(i.payload_json,'$.completedAt') > json_extract(i.payload_json,'$.startedAt'))))
       ORDER BY d.through_seq DESC LIMIT 1`;
     const after = last?.seq ?? 0;
-    if (after >= seq) return;
+    if (after >= seq) return { text: prompt, accepted: Effect.void };
     // The current mention already has a verbatim body below the catch-up, outside its budget.
     const history = yield* groupHistory({
       room,
       after,
       through: mentionId ? seq - 1 : seq,
-      place: room === inbox ? "inbox" : "group",
+      place,
       tokens: config.groupChatCatchUpTokens ?? 16_000,
       prompt,
       projectId: member.projectId,

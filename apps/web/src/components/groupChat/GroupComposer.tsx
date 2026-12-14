@@ -112,12 +112,14 @@ export function GroupComposer({
             title.toLocaleLowerCase().includes((match[1] ?? "").toLocaleLowerCase()),
         )
         .slice(0, 10)
-        .map(([id, title]) => ({
+        .map(([id, title], _, matches) => ({
           id,
           type: "thread",
           thread: scopeThreadRef(environmentId, id),
           label: title,
-          description: id.slice(-5),
+          description: matches.some(([other, name]) => other !== id && name === title)
+            ? id.slice(-5)
+            : "",
         }))
     : [];
   const active = items.find((item) => item.id === selected) ?? items[0];

@@ -66,6 +66,7 @@ it.effect(
         joiningId = ThreadId.make("joining"),
         outside = ThreadId.make("other");
       const wakes: ThreadId[] = [];
+      const saved: string[] = [];
       const notices: string[] = [];
       const threads = {
         getThreadShell: (id: ThreadId) =>
@@ -73,7 +74,7 @@ it.effect(
             id,
             title: id,
             projectId: "example",
-            group: { id: id === outside ? "other" : "room" },
+            group: { id: id === outside ? "other" : "room", name: "Design" },
             archivedAt: null,
             deletedAt: null,
           }),
@@ -88,6 +89,7 @@ it.effect(
         }) =>
           Effect.gen(function* () {
             wakes.push(threadId);
+            saved.push(text);
             notices.push(yield* receive(threadId, messageId, text));
           }),
       } as unknown as Parameters<typeof groupChat>[1];
@@ -117,6 +119,8 @@ it.effect(
       yield* act({ type: "react", id: "reply", emoji: "👍" }, b);
       yield* act({ type: "react", id: "reply", emoji: "👀" }, b);
       expect(wakes).toEqual([a, b]);
+      expect(saved).toEqual(["↳ Design · Check this", "↳ Design · Another view?"]);
+      expect(notices[0]).toContain("replyTo ask");
       const history = yield* act({ type: "read" });
       expect(history.messages.map((m) => m.id)).toEqual(["passive", "ask", "reply", "response"]);
       expect(history.messages[2]?.reactions.map((r) => r.emoji)).toEqual(["👀"]);
