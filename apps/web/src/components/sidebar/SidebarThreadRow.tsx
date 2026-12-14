@@ -377,6 +377,10 @@ export function SidebarThreadTooltip({
     .filter((instanceId) => instanceId !== modelInstanceId)
     .map((instanceId) => providerEntryByInstanceId.get(instanceId)?.displayName ?? instanceId);
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
+  const openPrLink = useOpenPrLink();
+  const standalonePr = thread.group
+    ? ((supportsMultiplePullRequests ? null : thread.linkedPullRequest) ?? thread.branchPullRequest)
+    : null;
   const gt = useGT();
   const m = useMessages();
   return (
@@ -384,14 +388,26 @@ export function SidebarThreadTooltip({
       <ThreadHoverCard
         title={thread.title}
         footer={
-          supportsMultiplePullRequests && thread.pullRequests.length > 0 ? (
+          supportsMultiplePullRequests &&
+          thread.pullRequests.some((link) => link.source !== "stack-dismissed") ? (
             <div className="border-t border-border/60 pt-2 pl-0.5 text-xs text-muted-foreground">
               <ThreadPullRequestsMiniList
                 environmentId={thread.environmentId}
                 projectId={thread.projectId}
                 pullRequests={thread.pullRequests}
+                onOpenPullRequest={thread.group ? openPrLink : undefined}
               />
             </div>
+          ) : standalonePr ? (
+            <a
+              href={standalonePr.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="truncate border-t border-border/60 pt-2 pl-0.5 text-xs text-muted-foreground hover:underline"
+              onClick={(event) => openPrLink(event, standalonePr.url)}
+            >
+              {standalonePr.repository}#{standalonePr.number}
+            </a>
           ) : null
         }
       >

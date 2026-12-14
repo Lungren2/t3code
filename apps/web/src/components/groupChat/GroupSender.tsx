@@ -70,7 +70,7 @@ export function GroupSender({
           type="button"
           aria-label={thread.title}
           onClick={() => onOpen(thread.id)}
-          className="group/sender mb-0.5 flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-start text-xs focus-visible:ring-1 focus-visible:ring-ring"
+          className="group/sender mb-0.5 flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-start text-xs focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         />
       }
     >
