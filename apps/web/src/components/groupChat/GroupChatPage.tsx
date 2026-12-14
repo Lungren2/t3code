@@ -10,7 +10,7 @@ import {
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
-import { UsersIcon, InboxIcon, SquarePenIcon, ArrowUpRightIcon } from "lucide-react";
+import { UsersIcon, InboxIcon, ArrowUpRightIcon } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { isElectron } from "../../env";
 import { useThreadShells } from "../../state/entities";
@@ -18,11 +18,11 @@ import { orchestrationEnvironment } from "../../state/orchestration";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { SidebarInset, SidebarTrigger } from "../ui/sidebar";
+import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useChatCommand, useChatHead, useOpenConversation } from "./useGroupChat";
-import { NewGroupMember } from "./NewGroupMember";
+import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { ConversationMessage } from "./ConversationMessage";
 import { ForwardDialog } from "./ChatActions";
 import { GroupComposer, replyIn } from "./GroupComposer";
@@ -66,7 +66,7 @@ export function GroupChatPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [forward, setForward] = useState<GroupChatMessage | null>(null);
-  const [newMember, setNewMember] = useState(false);
+  const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const [moreBusy, setMoreBusy] = useState(false);
   const [extra, setExtra] = useState<readonly { id: ThreadId; title: string }[]>([]);
   const names = new Map(extra.map((t) => [t.id, t.title]));
@@ -167,7 +167,6 @@ export function GroupChatPage({
       className="flex h-dvh min-h-0 flex-col overflow-hidden overscroll-y-none"
     >
       <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
-        <SidebarTrigger />
         {groupId ? (
           <UsersIcon className="size-4 shrink-0 text-muted-foreground" />
         ) : (
@@ -176,37 +175,22 @@ export function GroupChatPage({
         <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
         <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
           {groupId ? (
-            <>
-              <Menu>
-                <MenuTrigger
-                  render={<Button variant="ghost-muted" size="sm" aria-label={gt`Group members`} />}
-                >
-                  <UsersIcon />
-                  {names.size}
-                </MenuTrigger>
-                <MenuPopup align="end" className="max-h-72 max-w-80 overflow-auto">
-                  {Array.from(names, ([id, name]) => (
-                    <MenuItem key={id} onClick={() => openThread(id)}>
-                      <span className="truncate">{name}</span>
-                      <ArrowUpRightIcon />
-                    </MenuItem>
-                  ))}
-                </MenuPopup>
-              </Menu>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!group || !enabled || !canPost}
-                onClick={() => setNewMember(true)}
-                aria-label={gt`New member from prompt`}
-                title={gt`New member from prompt`}
+            <Menu>
+              <MenuTrigger
+                render={<Button variant="ghost-muted" size="sm" aria-label={gt`Group members`} />}
               >
-                <SquarePenIcon />
-                <span className="max-sm:hidden">
-                  <T>New member</T>
-                </span>
-              </Button>
-            </>
+                <UsersIcon />
+                {names.size}
+              </MenuTrigger>
+              <MenuPopup align="end" className="max-h-72 max-w-80 overflow-auto">
+                {Array.from(names, ([id, name]) => (
+                  <MenuItem key={id} onClick={() => openThread(id)}>
+                    <span className="truncate">{name}</span>
+                    <ArrowUpRightIcon />
+                  </MenuItem>
+                ))}
+              </MenuPopup>
+            </Menu>
           ) : threadId ? (
             <Button variant="outline" size="sm" onClick={() => openThread(threadId)}>
               <T>Open thread</T>
@@ -216,7 +200,7 @@ export function GroupChatPage({
         </div>
       </WorkspacePageHeader>
       <div
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both"
+        className="chat-composer-lane min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both"
         ref={viewport}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -225,7 +209,7 @@ export function GroupChatPage({
         }}
       >
         <div
-          className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-4 px-3 py-5 sm:px-6"
+          className="mx-auto flex min-h-full w-full max-w-(--chat-content-max-width) flex-col gap-4 py-5"
           role="log"
           aria-label={title}
         >
@@ -282,7 +266,7 @@ export function GroupChatPage({
                   onJump={jump}
                   onReply={() => {
                     replyIn(environmentId, room, { room, message });
-                    document.getElementById("group-message")?.focus();
+                    editorRef.current?.focusAtEnd();
                   }}
                   onPrivate={(id) => {
                     replyIn(environmentId, { threadId: id }, { room, message });
@@ -306,7 +290,14 @@ export function GroupChatPage({
         </p>
       )}
       {enabled && canPost && (
-        <GroupComposer environmentId={environmentId} room={room} names={names} send={write} />
+        <GroupComposer
+          environmentId={environmentId}
+          room={room}
+          names={names}
+          send={write}
+          editorRef={editorRef}
+          members={members}
+        />
       )}
       {forward && (
         <ForwardDialog
@@ -314,9 +305,6 @@ export function GroupChatPage({
           source={{ room, message: forward }}
           close={() => setForward(null)}
         />
-      )}
-      {newMember && group && (
-        <NewGroupMember group={group} members={members} close={() => setNewMember(false)} />
       )}
     </SidebarInset>
   );

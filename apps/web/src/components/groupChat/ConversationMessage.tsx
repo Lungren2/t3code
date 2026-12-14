@@ -1,6 +1,15 @@
 import type { GroupChatMessage, ThreadId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { GroupSender } from "./GroupSender";
+import ChatMarkdown from "../ChatMarkdown";
+import {
+  ASSISTANT_MESSAGE_CLASS,
+  MESSAGE_HEADING_LEVEL,
+  USER_MESSAGE_MARKDOWN,
+  userMessageBubbleClass,
+  TimelineRowTimestamp,
+} from "../chat/TimelineRowParts";
+import { useClientSettings } from "../../hooks/useSettings";
 import { useGT, T } from "gt-react";
 import {
   ForwardIcon,
@@ -25,7 +34,6 @@ function tone(id: string) {
   return tones[Array.from(id).reduce((v, c) => (31 * v + c.charCodeAt(0)) % tones.length, 0)];
 }
 export const quickEmoji = ["👍", "❤️", "😂", "😮", "🙏", "👀", "🎉", "✅", "🤔", "👎"];
-const formatTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
 export function ConversationMessage({
   message,
@@ -51,6 +59,7 @@ export function ConversationMessage({
   group: boolean;
 }) {
   const gt = useGT();
+  const timestampFormat = useClientSettings((s) => s.timestampFormat);
   const [show, setShow] = useState(false);
   const mine = !message.author.threadId;
   const id = message.author.threadId;
@@ -67,16 +76,11 @@ export function ConversationMessage({
       tabIndex={-1}
       data-chat-message={message.id}
       className={cn(
-        "group/msg relative flex scroll-m-5 items-end gap-1 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+        "group/msg group/timeline-row relative flex scroll-m-5 items-end gap-1 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
         mine && "flex-row-reverse",
       )}
     >
-      <div
-        className={cn(
-          "min-w-0 max-w-[88%] rounded-2xl px-3 py-2 text-sm leading-5 shadow-xs sm:max-w-[80%]",
-          mine ? "rounded-br-sm bg-success/15 text-foreground" : "rounded-bl-sm bg-muted",
-        )}
-      >
+      <div className={mine ? userMessageBubbleClass() : ASSISTANT_MESSAGE_CLASS}>
         {sender ? (
           <GroupSender thread={sender} className={tone(sender.id)} onOpen={onOpen} />
         ) : (
@@ -119,21 +123,21 @@ export function ConversationMessage({
           </button>
         ))}
         {!message.mentionOnly && (
-          <span dir="auto" className="whitespace-pre-wrap wrap-anywhere select-text">
-            {message.text}
-          </span>
+          <ChatMarkdown
+            text={message.text}
+            cwd={undefined}
+            lineBreaks
+            parseRawHtml={false}
+            className={mine ? "text-message-foreground user-message-markdown" : ""}
+            extensions={mine ? USER_MESSAGE_MARKDOWN : undefined}
+            headingLevelOffset={MESSAGE_HEADING_LEVEL}
+          />
         )}
-        <time
-          className="float-end ms-3 mt-1.5 text-3xs opacity-65"
-          dateTime={new Date(message.at).toISOString()}
-        >
-          {formatTime.format(message.at)}
-        </time>
         {message.undelivered.length > 0 && (
           <div className="clear-both pt-1 text-xs font-medium">{gt`Not notified: ${{ titles: message.undelivered.map((t) => names.get(t) ?? t).join(", ") }}`}</div>
         )}
         {emojis.length > 0 && (
-          <div className="clear-both -mb-3 flex flex-wrap gap-1 pt-1">
+          <div className="flex flex-wrap gap-1 pt-1">
             {emojis.map((emoji) => {
               const people = message.reactions
                 .filter((r) => r.emoji === emoji)
@@ -172,6 +176,11 @@ export function ConversationMessage({
           mine && "flex-row-reverse",
         )}
       >
+        <TimelineRowTimestamp
+          createdAt={new Date(message.at).toISOString()}
+          timestampFormat={timestampFormat}
+          alwaysVisible
+        />
         <Menu>
           <MenuTrigger
             render={

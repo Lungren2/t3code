@@ -2,7 +2,7 @@ import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ThreadGroup } from "@t3tools/contracts";
+import { type ThreadGroup, GROUP_CHAT_MESSAGE_MAX_CHARS } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { CheckIcon, SquarePenIcon } from "lucide-react";
 import { useState } from "react";
@@ -25,17 +25,21 @@ import { toastManager } from "../ui/toast";
 export function NewGroupMember({
   group,
   members,
+  initialPrompt,
+  onStarted,
   close,
 }: {
   group: ThreadGroup;
   members: readonly EnvironmentThreadShell[];
+  initialPrompt: string;
+  onStarted: (text: string) => void;
   close: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const projects = useProjects();
   const [source, setSource] = useState(members[0]?.id);
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [threadId] = useState(newThreadId);
@@ -88,6 +92,7 @@ export function NewGroupMember({
       return;
     }
     toastManager.add({ type: "success", title: gt`Thread started in ${{ name: group.name }}` });
+    onStarted(text);
     close();
   };
   return (
@@ -124,7 +129,7 @@ export function NewGroupMember({
               className="w-full resize-y rounded-lg border bg-muted/40 p-3 text-sm"
               rows={4}
               required
-              maxLength={8000}
+              maxLength={GROUP_CHAT_MESSAGE_MAX_CHARS}
               aria-label={gt`First message`}
               placeholder={gt`What should this thread work on?`}
               value={prompt}

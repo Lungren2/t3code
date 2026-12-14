@@ -1,4 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  GROUP_CHAT_MESSAGE_MAX_CHARS,
   type EnvironmentId,
   type GroupChatRoom,
   type GroupChatInput,
@@ -8,11 +12,36 @@ import {
 } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT, useMessages } from "gt-react";
-import { AtSignIcon, ArrowUpIcon, SmileIcon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { AtSignIcon, ReplyIcon, SmileIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { useId, useState, type RefObject } from "react";
 import { create } from "zustand";
 import { randomUUID } from "../../lib/utils";
-import { Button } from "../ui/button";
+import {
+  collapseExpandedComposerCursor,
+  composerSubmissionIntentForKey,
+} from "../../composer-logic";
+import { useClientSettings } from "../../hooks/useSettings";
+import { useSoftwareKeyboardOpen } from "../../hooks/useSoftwareKeyboardOpen";
+import { useTheme } from "../../hooks/useTheme";
+import { primaryServerKeybindingsAtom } from "../../state/server";
+import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
+import {
+  ComposerPromptEditorTiptap,
+  type ComposerPromptEditorHandle,
+} from "../ComposerPromptEditorTiptap";
+import { ComposerBanner } from "../chat/ComposerBanner";
+import {
+  ComposerCommandMenu,
+  composerSuggestionOptionId,
+  type ComposerCommandItem,
+} from "../chat/ComposerCommandMenu";
+import { DeferredComposerCommandMenuLayer } from "../chat/ComposerCommandMenuLayer";
+import { ComposerControl, ComposerControlIcon } from "../chat/ComposerControl";
+import { ComposerSendButton } from "../chat/ComposerPrimaryActions";
+import { ComposerPromptLengthValidation } from "../chat/ComposerPromptLengthValidation";
+import { ComposerSurface } from "../chat/ComposerSurface";
+import { getComposerLengthWarning } from "../chat/composerSubmission";
+import { NewGroupMember } from "./NewGroupMember";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { quickEmoji } from "./ConversationMessage";
 
@@ -36,25 +65,46 @@ export function GroupComposer({
   room,
   names,
   send,
+  members,
+  editorRef,
 }: {
   environmentId: EnvironmentId;
   room: GroupChatRoom;
   names: ReadonlyMap<ThreadId, string>;
+  members: readonly EnvironmentThreadShell[];
+  editorRef: RefObject<ComposerPromptEditorHandle | null>;
   send: (action: GroupChatInput["action"]) => Promise<void>;
 }) {
   const gt = useGT(),
     m = useMessages();
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const { resolvedTheme } = useTheme();
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const sendShortcut = useClientSettings((s) => s.sendShortcut);
+  const richText = useClientSettings((s) => s.composerRichTextEnabled);
+  const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const key = draftKey(environmentId, room);
   const draft = drafts((s) => s[key] ?? blank);
   const { reply, text, mentions } = draft;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
-  const canSend = !busy && mentions.length <= 8 && (mentions.length > 0 || text.trim() !== "");
-  const match = dismissed || mentions.length >= 8 ? null : text.match(/(?:^|\s)@([^@\n]*)$/u);
-  const matches = match
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+  const [creating, setCreating] = useState<Draft | null>(null);
+  const group = "groupId" in room ? members[0]?.group : null;
+  const listId = useId();
+  const position = Math.min(cursor ?? text.length, text.length);
+  const lengthWarning = getComposerLengthWarning(
+    text.trim().length,
+    GROUP_CHAT_MESSAGE_MAX_CHARS,
+    m,
+  );
+  const canSend =
+    !busy && !lengthWarning && mentions.length <= 8 && (mentions.length > 0 || text.trim() !== "");
+  const prefix = text.slice(0, position);
+  const match = dismissed || mentions.length >= 8 ? null : prefix.match(/(?:^|\s)@([^@\n]*)$/u);
+  const items: ComposerCommandItem[] = match
     ? Array.from(names)
         .filter(
           ([id, title]) =>
@@ -62,21 +112,52 @@ export function GroupComposer({
             title.toLocaleLowerCase().includes((match[1] ?? "").toLocaleLowerCase()),
         )
         .slice(0, 10)
+        .map(([id, title]) => ({
+          id,
+          type: "thread",
+          thread: scopeThreadRef(environmentId, id),
+          label: title,
+          description: id.slice(-5),
+        }))
     : [];
+  const active = items.find((item) => item.id === selected) ?? items[0];
+
   const edit = (change: Partial<Draft>) => {
-    setSelected(0);
+    setSelected(null);
     setDismissed(false);
     setError(null);
     drafts.setState({ [key]: { ...draft, ...change } });
   };
-  const mention = (id: ThreadId) => {
-    edit({ text: text.slice(0, text.lastIndexOf("@")), mentions: [...mentions, id] });
-    ref.current?.focus();
+  const insert = (value: string) => {
+    const { start, end } = editorRef.current?.readSelectionRange() ?? {
+      start: position,
+      end: position,
+    };
+    edit({ text: text.slice(0, start) + value + text.slice(end) });
+    setCursor(start + value.length);
+    editorRef.current?.focus();
+  };
+  const mention = (item: ComposerCommandItem) => {
+    if (!match || item.type !== "thread") return;
+    const start = prefix.lastIndexOf("@");
+    edit({
+      text: text.slice(0, start) + text.slice(position),
+      mentions: [...mentions, item.thread.threadId],
+    });
+    setCursor(start);
+    editorRef.current?.focus();
+  };
+  const clear = (sent: Draft) => {
+    if (drafts.getState()[key] !== sent) return;
+    drafts.setState({ [key]: undefined });
+    setCursor(null);
+    setSelected(null);
+    setDismissed(false);
   };
   const submit = async () => {
     if (!canSend) return;
-    if (matches.length > 0 && matches[selected]) {
-      mention(matches[selected][0]);
+    if (active) {
+      mention(active);
       return;
     }
     setBusy(true);
@@ -89,155 +170,202 @@ export function GroupComposer({
         mentions,
         ...(reply ? { reply: { id: reply.message.id, room: reply.room } } : {}),
       });
-      if (drafts.getState()[key] === draft) drafts.setState({ [key]: undefined });
+      clear(draft);
     } catch (cause) {
       setError(thrownErrorMessage(cause, m) ?? gt`Message not sent.`);
     } finally {
       setBusy(false);
-      ref.current?.focus();
+      editorRef.current?.focus();
     }
   };
-  return (
-    <div className="relative mx-auto w-full max-w-3xl shrink-0 px-3 pb-4 pt-2 sm:px-6">
-      {matches.length > 0 && (
-        <div className="absolute inset-x-4 bottom-full z-10 max-h-60 overflow-y-auto overscroll-contain rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg">
-          <p className="px-2 py-1 text-xs text-muted-foreground">
-            <T>Mention a thread to notify it now</T>
-          </p>
-          {matches.map(([id, title], n) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => mention(id)}
-              aria-pressed={n === selected}
-              className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-start text-sm hover:bg-accent aria-pressed:bg-accent"
-            >
-              <AtSignIcon className="size-4" />
-              <span className="truncate">{title}</span>
-              <span className="ms-auto text-xs text-muted-foreground">{id.slice(-5)}</span>
-            </button>
+  const commandKey = (key: string, event: KeyboardEvent) => {
+    if (event.isComposing || event.keyCode === 229) return false;
+    if (active) {
+      if (key === "Escape") {
+        setDismissed(true);
+        return true;
+      }
+      if (key === "ArrowUp" || key === "ArrowDown") {
+        const next =
+          (items.indexOf(active) + (key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
+        setSelected(items[next]!.id);
+        return true;
+      }
+      if ((key === "Tab" || key === "Enter") && !event.shiftKey) {
+        mention(active);
+        return true;
+      }
+    }
+    if (
+      composerSubmissionIntentForKey({
+        event,
+        keybindings,
+        context: {},
+        isSoftwareKeyboardOpen,
+        isDraftThread: false,
+        sendShortcut,
+        prompt: text,
+      }) !== "foreground"
+    )
+      return false;
+    void submit();
+    return true;
+  };
+  const tools = (
+    <div className="flex items-center">
+      <Menu>
+        <MenuTrigger
+          render={<ComposerControl type="button" disabled={busy} aria-label={gt`Insert emoji`} />}
+        >
+          <ComposerControlIcon icon={SmileIcon} />
+        </MenuTrigger>
+        <MenuPopup align="start" className="grid grid-cols-5">
+          {quickEmoji.map((e) => (
+            <MenuItem key={e} onClick={() => insert(e)}>
+              {e}
+            </MenuItem>
           ))}
-        </div>
-      )}
-      <div className="rounded-2xl border border-border bg-background p-1.5 shadow-sm focus-within:border-ring/50">
-        {reply && (
-          <div className="mb-1 flex items-center gap-2 rounded-lg border-s-2 border-info bg-muted px-3 py-1.5 text-xs">
-            <div className="min-w-0 flex-1">
-              <b className="block truncate">
-                {reply.message.author.threadId ? reply.message.author.title : gt`You`}
-              </b>
-              <span className="block truncate text-muted-foreground">{reply.message.text}</span>
-            </div>
-            <Button
-              variant="ghost-muted"
-              size="icon-xs"
-              aria-label={gt`Cancel reply`}
-              onClick={() => edit({ reply: undefined })}
-            >
-              <XIcon />
-            </Button>
-          </div>
-        )}
-        {mentions.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1 p-1">
-            {mentions.map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => edit({ mentions: mentions.filter((x) => x !== id) })}
-                className="flex max-w-full cursor-pointer items-center gap-1 rounded-full bg-info/10 px-2 py-1 text-xs text-info-foreground"
-              >
-                <span className="truncate">@{names.get(id) ?? id}</span>
-                <XIcon className="size-3" />
-              </button>
-            ))}
-            <span className="ms-1 text-xs text-muted-foreground">
-              <T>Notifies now · can start a turn</T>
-            </span>
-          </div>
-        )}
-        <div className="flex items-end gap-1">
-          <Menu>
-            <MenuTrigger
-              render={<Button size="icon" variant="ghost-muted" aria-label={gt`Insert emoji`} />}
-            >
-              <SmileIcon />
-            </MenuTrigger>
-            <MenuPopup align="start" className="grid grid-cols-5">
-              {quickEmoji.map((e) => (
-                <MenuItem
-                  key={e}
-                  onClick={() => {
-                    edit({ text: text + e });
-                    ref.current?.focus();
-                  }}
-                >
-                  {e}
-                </MenuItem>
-              ))}
-            </MenuPopup>
-          </Menu>
-          <textarea
+        </MenuPopup>
+      </Menu>
+      <ComposerControl
+        aria-label={gt`Mention a thread`}
+        title={gt`Mention a thread to notify it now`}
+        disabled={busy || mentions.length >= 8 || !names.size}
+        onClick={() => insert(prefix && !/\s$/.test(prefix) ? " @" : "@")}
+      >
+        <ComposerControlIcon icon={AtSignIcon} />
+      </ComposerControl>
+    </div>
+  );
+  const createMember = group ? (
+    <ComposerControl
+      title={gt`New member from prompt`}
+      aria-label={gt`New member from prompt`}
+      disabled={busy || !!lengthWarning}
+      onClick={() => setCreating(draft)}
+    >
+      <ComposerControlIcon icon={SquarePenIcon} />
+      <span data-composer-control-label="" className="@max-[300px]/composer-surface:hidden">
+        <T>New member</T>
+      </span>
+    </ComposerControl>
+  ) : null;
+  return (
+    <div className="chat-composer-lane w-full shrink-0 pt-2">
+      <ComposerSurface.Shell>
+        <ComposerSurface.Host>
+          <ComposerSurface.Form
             id="group-message"
-            ref={ref}
-            rows={1}
-            dir="auto"
-            maxLength={8000}
-            disabled={busy}
-            value={text}
-            onChange={(e) => edit({ text: e.target.value })}
-            className="max-h-44 min-h-9 flex-1 resize-none bg-transparent py-2 text-sm leading-5 wrap-anywhere outline-none [field-sizing:content]"
-            aria-label={gt`Message`}
-            placeholder={gt`Message · @ to notify`}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (matches.length && e.key === "Escape") {
-                e.preventDefault();
-                setDismissed(true);
-                return;
-              }
-              if (matches.length && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-                e.preventDefault();
-                setSelected(
-                  (selected + (e.key === "ArrowUp" ? -1 : 1) + matches.length) % matches.length,
-                );
-                return;
-              }
-              if (
-                (e.key === "Enter" && !e.shiftKey) ||
-                (matches.length && e.key === "Tab" && !e.shiftKey)
-              ) {
-                e.preventDefault();
-                void submit();
-              }
-            }}
-          />
-          <Button
-            size="icon"
-            variant="ghost-muted"
-            aria-label={gt`Mention a thread`}
-            disabled={busy || mentions.length >= 8 || !names.size}
-            onClick={() => {
-              edit({ text: text + (text && !/\s$/.test(text) ? " @" : "@") });
-              ref.current?.focus();
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
             }}
           >
-            <AtSignIcon />
-          </Button>
-          <Button
-            size="icon"
-            aria-label={gt`Send message`}
-            disabled={!canSend}
-            onClick={() => void submit()}
-          >
-            <ArrowUpIcon />
-          </Button>
-        </div>
-      </div>
-      {error && (
-        <div className="p-1 text-sm text-destructive-foreground" role="alert">
-          {error}
-        </div>
+            {reply && (
+              <ComposerBanner.Dock>
+                <ComposerBanner.Column>
+                  <ComposerBanner.Attachment>
+                    <ComposerBanner.Root variant="info">
+                      <ComposerBanner.Row>
+                        <ComposerBanner.Icon>
+                          <ReplyIcon />
+                        </ComposerBanner.Icon>
+                        <ComposerBanner.Content>
+                          <strong>
+                            {reply.message.author.threadId ? reply.message.author.title : gt`You`}
+                          </strong>
+                          <ComposerBanner.Separator />
+                          <span className="truncate">{reply.message.text}</span>
+                        </ComposerBanner.Content>
+                        <ComposerBanner.Actions>
+                          <ComposerBanner.Dismiss
+                            type="button"
+                            aria-label={gt`Cancel reply`}
+                            onClick={() => edit({ reply: undefined })}
+                          />
+                        </ComposerBanner.Actions>
+                      </ComposerBanner.Row>
+                    </ComposerBanner.Root>
+                  </ComposerBanner.Attachment>
+                </ComposerBanner.Column>
+              </ComposerBanner.Dock>
+            )}
+            <ComposerSurface.Frame>
+              <ComposerSurface.Panel>
+                <ComposerSurface.Body ref={setAnchor}>
+                  <DeferredComposerCommandMenuLayer open={items.length > 0} anchor={anchor}>
+                    <ComposerCommandMenu
+                      listId={listId}
+                      listLabel={gt`Mention a thread to notify it now`}
+                      items={items}
+                      resolvedTheme={resolvedTheme}
+                      isLoading={false}
+                      triggerKind={null}
+                      activeItemId={active?.id ?? null}
+                      onHighlightedItemChange={setSelected}
+                      onSelect={mention}
+                    />
+                  </DeferredComposerCommandMenuLayer>
+                  {mentions.length > 0 && (
+                    <div className="mb-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                      {mentions.map((id) => (
+                        <ComposerControl
+                          size="xs"
+                          key={id}
+                          className="max-w-full bg-accent"
+                          onClick={() => edit({ mentions: mentions.filter((x) => x !== id) })}
+                        >
+                          <span className="truncate">@{names.get(id) ?? id}</span>
+                          <ComposerControlIcon size="xs" icon={XIcon} />
+                        </ComposerControl>
+                      ))}
+                      <T>Notifies now · can start a turn</T>
+                    </div>
+                  )}
+                  <ComposerPromptEditorTiptap
+                    editorRef={editorRef}
+                    draftKey={key}
+                    value={text}
+                    cursor={collapseExpandedComposerCursor(text, position)}
+                    contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
+                    skills={[]}
+                    richTextEnabled={richText}
+                    disabled={busy}
+                    ariaLabel={gt`Message`}
+                    placeholder={gt`Message · @ to notify`}
+                    suggestionListId={listId}
+                    activeSuggestionId={
+                      active ? composerSuggestionOptionId(listId, active.id) : undefined
+                    }
+                    onChange={(value, _cursor, expanded, _adjacent, _ids, changed) => {
+                      setCursor(expanded);
+                      if (changed) edit({ text: value });
+                    }}
+                    onCommandKeyDown={commandKey}
+                    onPaste={() => undefined}
+                  />
+                </ComposerSurface.Body>
+                <ComposerPromptLengthValidation message={lengthWarning ?? error} />
+                <ComposerSurface.Footer leading={tools} controls={createMember}>
+                  <ComposerSendButton label={gt`Send message`} busy={busy} disabled={!canSend} />
+                </ComposerSurface.Footer>
+              </ComposerSurface.Panel>
+            </ComposerSurface.Frame>
+          </ComposerSurface.Form>
+        </ComposerSurface.Host>
+      </ComposerSurface.Shell>
+      <ComposerSurface.BottomInset />
+      {creating && group && (
+        <NewGroupMember
+          group={group}
+          members={members}
+          initialPrompt={creating.reply || creating.mentions.length ? "" : creating.text.trim()}
+          onStarted={(prompt) => {
+            if (!creating.reply && !creating.mentions.length && prompt === creating.text.trim())
+              clear(creating);
+          }}
+          close={() => setCreating(null)}
+        />
       )}
     </div>
   );
