@@ -23,8 +23,8 @@ import { Route as ChatUsageRouteImport } from './routes/_chat.usage'
 import { Route as ChatSettingsRouteImport } from './routes/_chat.settings'
 import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-requests'
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
-import { Route as ChatGroupChatRouteImport } from './routes/_chat.group-chat'
 import { Route as ChatIssuesRouteImport } from './routes/_chat.issues'
+import { Route as ChatGroupChatRouteImport } from './routes/_chat.group-chat'
 import { Route as ThreadsEnvironmentIdThreadIdRouteImport } from './routes/threads.$environmentId.$threadId'
 import { Route as ChatSettingsWorktreesRouteImport } from './routes/_chat.settings.worktrees'
 import { Route as ChatSettingsVoiceRouteImport } from './routes/_chat.settings.voice'
@@ -127,14 +127,14 @@ const ChatNewRoute = ChatNewRouteImport.update({
   path: '/new',
   getParentRoute: () => ChatRoute,
 } as any)
-const ChatGroupChatRoute = ChatGroupChatRouteImport.update({
-  id: '/group-chat',
-  path: '/group-chat',
-  getParentRoute: () => ChatRoute,
-} as any)
 const ChatIssuesRoute = ChatIssuesRouteImport.update({
   id: '/issues',
   path: '/issues',
+  getParentRoute: () => ChatRoute,
+} as any)
+const ChatGroupChatRoute = ChatGroupChatRouteImport.update({
+  id: '/group-chat',
+  path: '/group-chat',
   getParentRoute: () => ChatRoute,
 } as any)
 const ThreadsEnvironmentIdThreadIdRoute =
@@ -719,18 +719,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatNewRouteImport
       parentRoute: typeof ChatRoute
     }
-    '/_chat/group-chat': {
-      id: '/_chat/group-chat'
-      path: '/group-chat'
-      fullPath: '/group-chat'
-      preLoaderRoute: typeof ChatGroupChatRouteImport
-      parentRoute: typeof ChatRoute
-    }
     '/_chat/issues': {
       id: '/_chat/issues'
       path: '/issues'
       fullPath: '/issues'
       preLoaderRoute: typeof ChatIssuesRouteImport
+      parentRoute: typeof ChatRoute
+    }
+    '/_chat/group-chat': {
+      id: '/_chat/group-chat'
+      path: '/group-chat'
+      fullPath: '/group-chat'
+      preLoaderRoute: typeof ChatGroupChatRouteImport
       parentRoute: typeof ChatRoute
     }
     '/threads/$environmentId/$threadId': {

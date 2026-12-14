@@ -52,7 +52,7 @@ function UserAvatar() {
   );
 }
 
-export const quickEmoji = ["👍", "❤️", "😂", "😮", "🙏", "👀", "🎉", "✅", "🤔", "👎"];
+const quickEmoji = ["👍", "❤️", "😂", "😮", "🙏", "👀", "🎉", "✅", "🤔", "👎"];
 
 export function ConversationMessage({
   message,
@@ -110,77 +110,84 @@ export function ConversationMessage({
       ) : (
         <UserAvatar />
       )}
-      <div
-        className={
-          mine
-            ? cn(userMessageBubbleClass(), "rounded-se-md")
-            : cn(
-                MESSAGE_BUBBLE_CLASS,
-                "rounded-ss-md bg-card p-3 text-foreground ring-1 ring-inset ring-border/70",
-              )
-        }
-      >
-        {mine && <MessageAuthorHeading>{gt`You`}</MessageAuthorHeading>}
-        {sender ? (
-          <GroupSender thread={sender} className={tone} onOpen={onOpen} />
-        ) : (
-          id && (
+      <div className={cn("flex min-w-0 max-w-[80%] flex-col", mine ? "items-end" : "items-start")}>
+        <div
+          className={
+            mine
+              ? cn(userMessageBubbleClass(), "max-w-full rounded-se-md")
+              : cn(
+                  MESSAGE_BUBBLE_CLASS,
+                  "max-w-full rounded-ss-md bg-card p-3 text-foreground ring-1 ring-inset ring-border/70",
+                )
+          }
+        >
+          {mine && <MessageAuthorHeading>{gt`You`}</MessageAuthorHeading>}
+          {sender ? (
+            <GroupSender thread={sender} className={tone} onOpen={onOpen} />
+          ) : (
+            id && (
+              <button
+                className={cn(
+                  "mb-1 block max-w-full cursor-pointer truncate text-start text-xs font-semibold hover:underline",
+                  tone,
+                )}
+                onClick={() => onOpen(id)}
+                aria-label={message.author.title}
+              >
+                {display(message.author)}
+              </button>
+            )
+          )}
+          {message.forwarded && (
+            <div className="mb-1 flex items-center gap-1 text-xs italic opacity-75">
+              <ForwardIcon className="size-3" />
+              <span className="truncate">{gt`Forwarded · ${{ author: display(message.forwarded.author) }}`}</span>
+            </div>
+          )}
+          {message.reply && (
             <button
-              className={cn(
-                "mb-1 block max-w-full cursor-pointer truncate text-start text-xs font-semibold hover:underline",
-                tone,
-              )}
-              onClick={() => onOpen(id)}
-              aria-label={message.author.title}
+              type="button"
+              className="mb-1.5 block w-full max-w-full cursor-pointer rounded-md border-s-2 border-info bg-foreground/5 px-2 py-1 text-start text-xs hover:bg-foreground/10"
+              onClick={() => onJump(message.reply!.id)}
             >
-              {display(message.author)}
+              <strong className="block truncate">{display(message.reply.author)}</strong>
+              <span className="line-clamp-2 opacity-75 wrap-anywhere">{message.reply.text}</span>
             </button>
-          )
-        )}
-        {message.forwarded && (
-          <div className="mb-1 flex items-center gap-1 text-xs italic opacity-75">
-            <ForwardIcon className="size-3" />
-            <span className="truncate">{gt`Forwarded · ${{ author: display(message.forwarded.author) }}`}</span>
-          </div>
-        )}
-        {message.reply && (
-          <button
-            type="button"
-            className="mb-1.5 block w-full max-w-full cursor-pointer rounded-md border-s-2 border-info bg-foreground/5 px-2 py-1 text-start text-xs hover:bg-foreground/10"
-            onClick={() => onJump(message.reply!.id)}
-          >
-            <strong className="block truncate">{display(message.reply.author)}</strong>
-            <span className="line-clamp-2 opacity-75 wrap-anywhere">{message.reply.text}</span>
-          </button>
-        )}
-        {message.mentionAll && (
-          <span className="me-1 font-semibold text-info-foreground">@all</span>
-        )}
-        {message.mentions.map((t) => (
-          <button
-            key={t}
-            className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-info-foreground hover:underline"
-            onClick={() => onOpen(t)}
-          >
-            @{names.get(t) ?? t}
-          </button>
-        ))}
-        {!message.mentionOnly && (
-          <ChatMarkdown
-            text={message.text}
-            cwd={undefined}
-            lineBreaks
-            parseRawHtml={false}
-            className={mine ? "text-message-foreground user-message-markdown" : ""}
-            extensions={mine ? USER_MESSAGE_MARKDOWN : undefined}
-            headingLevelOffset={MESSAGE_HEADING_LEVEL}
-          />
-        )}
-        {message.undelivered.length > 0 && (
-          <div className="clear-both pt-1 text-xs font-medium">{gt`Not notified: ${{ titles: message.undelivered.map((t) => names.get(t) ?? t).join(", ") }}`}</div>
-        )}
+          )}
+          {message.mentionAll && (
+            <span className="me-1 font-semibold text-info-foreground">@all</span>
+          )}
+          {message.mentions.map((t) => (
+            <button
+              key={t}
+              className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-info-foreground hover:underline"
+              onClick={() => onOpen(t)}
+            >
+              @{names.get(t) ?? t}
+            </button>
+          ))}
+          {!message.mentionOnly && (
+            <ChatMarkdown
+              text={message.text}
+              cwd={undefined}
+              lineBreaks
+              parseRawHtml={false}
+              className={mine ? "text-message-foreground user-message-markdown" : ""}
+              extensions={mine ? USER_MESSAGE_MARKDOWN : undefined}
+              headingLevelOffset={MESSAGE_HEADING_LEVEL}
+            />
+          )}
+          {message.undelivered.length > 0 && (
+            <div className="clear-both pt-1 text-xs font-medium">{gt`Not notified: ${{ titles: message.undelivered.map((t) => names.get(t) ?? t).join(", ") }}`}</div>
+          )}
+        </div>
         {emojis.length > 0 && (
-          <div className="flex flex-wrap gap-1 pt-1">
+          <div
+            className={cn(
+              "relative -mt-1.5 flex max-w-full flex-wrap gap-1 px-2",
+              mine && "justify-end",
+            )}
+          >
             {emojis.map((emoji) => {
               const people = message.reactions
                 .filter((r) => r.emoji === emoji)
@@ -190,6 +197,7 @@ export function ConversationMessage({
                   key={emoji}
                   type="button"
                   onClick={() => setShow((s) => !s)}
+                  aria-expanded={show}
                   aria-label={emoji + " " + people.join(", ")}
                   className={cn(
                     "flex cursor-pointer items-center gap-1 rounded-full border bg-background px-1.5 text-xs leading-5 text-foreground shadow-xs",
@@ -203,8 +211,8 @@ export function ConversationMessage({
             })}
           </div>
         )}
-        {show && (
-          <div className="mt-4 max-w-72 space-y-1 text-xs">
+        {show && emojis.length > 0 && (
+          <div className="mt-1 max-w-full space-y-1 px-2 text-xs text-muted-foreground">
             {message.reactions.map((r) => (
               <div key={r.author.threadId ?? "user"} className="wrap-anywhere">
                 {r.emoji} {display(r.author)}

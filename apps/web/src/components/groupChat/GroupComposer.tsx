@@ -12,7 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT, useMessages } from "gt-react";
-import { AtSignIcon, ReplyIcon, SmileIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { ReplyIcon, SquarePenIcon, XIcon } from "lucide-react";
 import { useId, useState, type RefObject } from "react";
 import { create } from "zustand";
 import { randomUUID } from "../../lib/utils";
@@ -49,8 +49,6 @@ import {
   MemberModel,
   useStartGroupMember,
 } from "./NewGroupMember";
-import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
-import { quickEmoji } from "./ConversationMessage";
 
 interface Draft {
   text: string;
@@ -176,15 +174,6 @@ export function GroupComposer({
     setError(null);
     drafts.setState({ [key]: { ...draft, ...change } });
   };
-  const insert = (value: string) => {
-    const { start, end } = editorRef.current?.readSelectionRange() ?? {
-      start: position,
-      end: position,
-    };
-    edit({ text: text.slice(0, start) + value + text.slice(end) });
-    setCursor(start + value.length);
-    editorRef.current?.focus();
-  };
   const beginMember = (prompt: string, returnText: string) => {
     if (!canCreate || !members[0]) return;
     edit({ member: newMemberDraft(members[0], returnText), text: prompt });
@@ -295,34 +284,9 @@ export function GroupComposer({
     return true;
   };
   const changeMember = (next: MemberDraft) => edit({ member: next });
-  const tools = member ? (
+  const memberSource = member ? (
     <MemberSource draft={member} busy={busy} members={members} change={changeMember} />
-  ) : (
-    <div className="flex items-center">
-      <Menu>
-        <MenuTrigger
-          render={<ComposerControl type="button" disabled={busy} aria-label={gt`Insert emoji`} />}
-        >
-          <ComposerControlIcon icon={SmileIcon} />
-        </MenuTrigger>
-        <MenuPopup align="start" className="grid grid-cols-5">
-          {quickEmoji.map((e) => (
-            <MenuItem key={e} onClick={() => insert(e)}>
-              {e}
-            </MenuItem>
-          ))}
-        </MenuPopup>
-      </Menu>
-      <ComposerControl
-        aria-label={gt`Mention a thread`}
-        title={gt`Mention a thread to notify it now`}
-        disabled={busy || all || mentions.length >= 8 || !names.size}
-        onClick={() => insert(prefix && !/\s$/.test(prefix) ? " @" : "@")}
-      >
-        <ComposerControlIcon icon={AtSignIcon} />
-      </ComposerControl>
-    </div>
-  );
+  ) : null;
   const controls =
     member && template ? (
       <MemberModel draft={member} busy={busy} template={template} change={changeMember} />
@@ -488,7 +452,7 @@ export function GroupComposer({
                   />
                 </ComposerSurface.Body>
                 <ComposerPromptLengthValidation message={lengthWarning ?? error} />
-                <ComposerSurface.Footer leading={tools} controls={controls}>
+                <ComposerSurface.Footer leading={memberSource} controls={controls}>
                   <ComposerSendButton
                     label={member ? gt`Start thread` : gt`Send message`}
                     busy={busy}
