@@ -1,9 +1,11 @@
 import * as NodeNet from "node:net";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 
 export const makeProcessProbe = Effect.gen(function* () {
+  const platform = yield* HostProcess.Platform;
   const started = yield* Deferred.make<number>();
   const exited = yield* Deferred.make<void>();
   const sockets = new Set<NodeNet.Socket>();
@@ -24,7 +26,7 @@ export const makeProcessProbe = Effect.gen(function* () {
     socket.on("error", (cause: NodeJS.ErrnoException) => {
       // Terminating the Windows child can reset its probe socket before close. Still wait
       // for close and surface errors other than that post-handshake reset to the test.
-      if (announced && process.platform === "win32" && cause.code === "ECONNRESET") return;
+      if (announced && platform === "win32" && cause.code === "ECONNRESET") return;
       Deferred.doneUnsafe(started, Effect.die(cause));
       Deferred.doneUnsafe(exited, Effect.die(cause));
     });
