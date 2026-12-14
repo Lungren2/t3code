@@ -15,6 +15,8 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import type { ServerSettingsService } from "../serverSettings.ts";
+import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
+import { noteGroupActivity, recordAttention } from "./GroupChatAttention.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
 
 type Sql = SqlClient.SqlClient;
@@ -140,6 +142,7 @@ const findMessage = Effect.fn("GroupChat.findMessage")(function* (
 const roomMembers = (sql: Sql, groupId: string) => sql<{ id: ThreadId; title: string }>`
  SELECT thread_id AS id, json_extract(payload_json,'$.title') AS title
  FROM orchestration_v2_projection_threads WHERE archived_at IS NULL AND deleted_at IS NULL
+ AND json_valid(payload_json) AND json_extract(payload_json,'$.group.id') IS NOT NULL
  AND json_extract(payload_json,'$.group.id')=${groupId} ORDER BY updated_at DESC`;
 
 // Only the provider needs the routing instructions. The saved message stays readable
@@ -170,6 +173,8 @@ const deliver = Effect.fn("GroupChat.deliver")(function* (
   if ("groupId" in room ? target.group?.id !== room.groupId : id !== room.threadId)
     return yield* error("The mentioned thread is not in this chat.");
   const key = groupChatKey(room);
+  const limit = yield* DispatchModeLimit;
+  if (limit && exceededDispatchModeLimit(limit, target)) return false;
   // One automatic wake per recipient per user post. Agent-to-agent mentions cannot loop indefinitely.
   const [permit] = yield* sql`INSERT INTO group_chat_mentions(room,thread_id,last_prompt)
  VALUES(${key},${id},(SELECT COALESCE(MAX(seq),0) FROM group_chat_messages WHERE room=${key} AND from_user=1 AND seq<=${message.seq}))
@@ -236,6 +241,8 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       payload: string;
     }>`SELECT seq,payload FROM group_chat_messages
      WHERE room=${key} AND seq<${action.before ?? Number.MAX_SAFE_INTEGER} ORDER BY seq DESC LIMIT ${limit + 1}`;
+    if (actor && "groupId" in room && action.before === undefined && rows[0])
+      yield* noteGroupActivity(sql, key, actor.id, rows[0].seq);
     return {
       messages: rows.slice(0, limit).reverse().map(readRow),
       more: rows.length > limit,
@@ -246,6 +253,8 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
     Effect.gen(function* () {
       if (action.type === "react") {
         const message = yield* findMessage(sql, room, action.id);
+        const prior = message.reactions.find((r) => r.author.threadId === author.threadId);
+        if ((prior?.emoji ?? null) === action.emoji) return { message, deliver: false };
         const reactions = message.reactions.filter((r) => r.author.threadId !== author.threadId);
         if (action.emoji) {
           if (
@@ -258,13 +267,28 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
         const updated = { ...message, reactions };
         yield* sql`UPDATE group_chat_messages SET payload=${encode(updated)} WHERE seq=${message.seq}`;
         yield* mark(sql, key, message.seq);
+        if ("groupId" in room && message.author.threadId && message.author.threadId !== actorId)
+          yield* recordAttention(
+            sql,
+            key,
+            message.author.threadId,
+            message.seq,
+            author.threadId,
+            action.emoji ? "reaction" : "remove",
+          );
         return { message: updated, deliver: false };
       }
-      const mentions = action.type === "post" ? [...new Set(action.mentions)] : [];
+      const all = action.type === "post" && action.mentions === "all";
+      if (all && !("groupId" in room)) return yield* error("@all is for groups only.");
+      const mentions =
+        action.type === "post" && action.mentions !== "all" ? [...new Set(action.mentions)] : [];
+      const targets = all
+        ? members.map((member) => member.id).filter((id) => id !== actorId)
+        : mentions;
       const mentionOnly = action.type === "post" && !action.text.trim();
-      if (mentionOnly && !mentions.length)
+      if (mentionOnly && !targets.length)
         return yield* error("Write a message or mention a thread.");
-      const labels: string[] = [];
+      const labels: string[] = all ? ["@all"] : [];
       for (const id of mentions) {
         const member = yield* liveThread(threads, id);
         if (
@@ -292,6 +316,7 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
         author,
         at: yield* Clock.currentTimeMillis,
         mentions,
+        ...(all ? { mentionAll: true as const } : {}),
         // A quote or forward must have readable text without copying live notification targets.
         text: mentionOnly
           ? labels.join(" ")
@@ -314,7 +339,7 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
             }
           : {}),
         reactions: [],
-        undelivered: mentions,
+        undelivered: targets,
       };
       const [row] = yield* sql<{
         seq: number;
@@ -327,13 +352,23 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
         return { message: prior, deliver: false };
       }
       yield* mark(sql, key, row.seq);
-      return { message: { ...payload, seq: row.seq }, deliver: mentions.length > 0 };
+      const recipient = payload.reply?.author.threadId;
+      if (
+        recipient &&
+        recipient !== actorId &&
+        !targets.includes(recipient) &&
+        "groupId" in room &&
+        ref &&
+        groupChatKey(ref.room) === key
+      )
+        yield* recordAttention(sql, key, recipient, row.seq, author.threadId, "reply");
+      return { message: { ...payload, seq: row.seq }, deliver: targets.length > 0 };
     }),
   );
   let message = result.message;
   if (result.deliver) {
     const missed: ThreadId[] = [];
-    for (const id of message.mentions) {
+    for (const id of message.undelivered) {
       if (
         !(yield* deliver(sql, threads, room, message, id).pipe(Effect.orElseSucceed(() => false)))
       )

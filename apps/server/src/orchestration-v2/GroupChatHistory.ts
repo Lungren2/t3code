@@ -34,7 +34,11 @@ const lineFor = (payload: string) => {
       m.text,
       ...(m.reply ? [{ replyTo: m.reply.id }] : []),
       ...(m.forwarded ? [{ forwardedFrom: m.forwarded.author.title.slice(0, 80) }] : []),
-      ...(m.mentions.length ? [{ mentions: m.mentions }] : []),
+      ...(m.mentionAll
+        ? [{ mentions: "all" }]
+        : m.mentions.length
+          ? [{ mentions: m.mentions }]
+          : []),
     ]) + "\n"
   );
 };

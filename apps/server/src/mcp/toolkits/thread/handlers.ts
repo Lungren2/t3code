@@ -199,7 +199,7 @@ const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
 const chatJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 export const layer = McpToolAccess.toLayer(ThreadToolkit, {
   t3_group_chat: McpToolAccess.writesThreads(
-    (input) => [...(input.mentions ?? []), input.toThreadId],
+    (input) => [...(input.mentions ?? []).filter((id) => id !== "@all"), input.toThreadId],
     (input) =>
       Effect.gen(function* () {
         yield* threadGroupsOn;
@@ -241,7 +241,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
                 ...(m.text.length > 480 && !input.messageId ? { truncated: true } : {}),
                 replyTo: m.reply?.id,
                 forwarded: m.forwarded?.author.title,
-                mentions: m.mentions,
+                mentions: m.mentionAll ? ["@all"] : m.mentions,
                 reactions: m.reactions.map((r) => r.emoji).slice(0, 12),
               })),
               before: result.more ? result.messages[0]?.seq : undefined,
@@ -279,13 +279,16 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         }
         if (!input.text && !input.mentions?.length)
           return yield* invalid("Provide text or mentions.");
+        const all = input.mentions?.some((id) => id === "@all");
+        if (all && input.mentions?.length !== 1)
+          return yield* invalid("Use @all by itself, not with thread IDs.");
         const posted = yield* apply({
           room,
           action: {
             type: "post",
             id,
             text: input.text ?? "",
-            mentions: input.mentions ?? [],
+            mentions: all ? "all" : (input.mentions ?? []),
             ...(input.replyTo ? { reply: { room, id: input.replyTo } } : {}),
           },
         });

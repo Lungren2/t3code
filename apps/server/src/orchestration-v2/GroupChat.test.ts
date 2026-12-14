@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
+import * as TestClock from "effect/testing/TestClock";
 import migration from "../persistence/Migrations/136_GroupChat.ts";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import {
@@ -15,6 +16,9 @@ import {
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
+import attention from "../persistence/Migrations/139_GroupChatAttention.ts";
+import { DispatchModeLimit } from "./DispatchModeLimit.ts";
+import { sweepAttention } from "./GroupChatAttention.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { groupChat, groupChatHeads } from "./GroupChat.ts";
@@ -27,6 +31,7 @@ it.effect(
       const sql = yield* SqlClient.SqlClient;
       yield* migration;
       yield* receipts;
+      yield* attention;
       yield* sql`CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT, thread_id TEXT, run_id TEXT, status TEXT)`;
       yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT)`;
       yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT)`;
@@ -68,9 +73,13 @@ it.effect(
       const wakes: ThreadId[] = [];
       const saved: string[] = [];
       const notices: string[] = [];
+      let waiting = false;
+      const modes = { runtimeMode: "full-access", interactionMode: "default" } as const;
       const threads = {
         getThreadShell: (id: ThreadId) =>
           Effect.succeed({
+            ...modes,
+            blockedOnThreadWait: waiting,
             id,
             title: id,
             projectId: "example",
@@ -102,6 +111,19 @@ it.effect(
         groupChat(sql, threads, { room, action }, caller);
       yield* act({ type: "post", id: "passive", text: "Note", mentions: [] });
       expect(wakes).toEqual([]);
+      const natural = {
+        threadId: a,
+        messageId: MessageId.make("ordinary"),
+        prompt: "Continue",
+        attemptId: RunAttemptId.make("natural"),
+        naturalGroup: room.groupId,
+      };
+      const count = yield* catchUp(natural);
+      expect(count?.text).toContain("1 new message");
+      expect(count?.text).not.toContain("Note");
+      yield* count!.accepted;
+      expect(yield* catchUp(natural)).toBeUndefined();
+      expect(summaries).toEqual([]);
       const ask = { type: "post", id: "ask", text: "Check this", mentions: [a, a] } as const;
       yield* act(ask);
       yield* act(ask);
@@ -278,6 +300,69 @@ it.effect(
       expect(notices[12]).toContain("Older messages summarized");
       expect(summaries.at(-1)).toContain("additional");
       expect(yield* Effect.isFailure(act({ type: "read", messageId: "private" }, b))).toBe(true);
+
+      // Cross the individual picker cap, including for a bare ping. Retrying never wakes twice.
+      const everyone = [a, b, joiningId, firstId, secondId];
+      for (let i = 0; i < 5; i++) {
+        const id = ThreadId.make("extra-" + i);
+        everyone.push(id);
+        const shell = yield* threads.getThreadShell(id);
+        yield* sql`INSERT INTO orchestration_v2_projection_threads (thread_id,payload_json) VALUES(${id},${JSON.stringify(shell)})`;
+      }
+      const prior = wakes.length;
+      const all = { type: "post", id: "everyone", text: "", mentions: "all" } as const;
+      const broadcast = yield* act(all);
+      yield* act(all);
+      expect(broadcast.messages[0]).toMatchObject({
+        mentionAll: true,
+        text: "@all",
+        mentions: [],
+        undelivered: [],
+      });
+      expect(wakes.slice(prior).toSorted()).toEqual(everyone.toSorted());
+      expect(notices.at(-1)).toContain("replyTo everyone");
+      expect(
+        yield* Effect.isFailure(
+          groupChat(sql, threads, { room: inbox, action: { ...all, id: "invalid" } }),
+        ),
+      ).toBe(true);
+      const tick = Effect.gen(function* () {
+        yield* TestClock.adjust("20 seconds");
+        yield* sweepAttention(sql, threads, settings.getSettings);
+      });
+      // A correction after an agent's budget is spent is retained for the next real catch-up.
+      const reply = {
+        type: "post",
+        id: "later",
+        text: "Also check packaging",
+        mentions: [],
+        reply: { room, id: "reply" },
+      } as const;
+      const before = wakes.length;
+      yield* act(reply, b).pipe(Effect.provideService(DispatchModeLimit, modes));
+      yield* tick;
+      expect(wakes).toHaveLength(before);
+      yield* act({ ...ping, id: "wake-a", mentions: [a] });
+      expect(notices.at(-1)).toContain(reply.text);
+      // Reactions mutate an already-read row. Edits coalesce; removing one cancels it.
+      const react = { type: "react", id: "reply", emoji: "👍" } as const;
+      yield* act(react);
+      yield* act({ ...react, emoji: null });
+      yield* tick;
+      expect(wakes).toHaveLength(before + 1);
+      waiting = true;
+      yield* act(react);
+      yield* act({ ...react, emoji: "🚀" });
+      yield* act({ ...reply, id: "follow-up", text: "Check the launch" });
+      yield* tick;
+      expect(wakes).toHaveLength(before + 1);
+      waiting = false;
+      yield* tick;
+      yield* tick;
+      expect(wakes.slice(before)).toEqual([a, a]);
+      expect(notices.at(-1)).toContain("🚀");
+      expect(notices.at(-1)).toContain("Check the launch");
+      expect(notices.at(-1)).not.toContain("👍");
     }).pipe(
       Effect.provide(
         Layer.merge(

@@ -24,6 +24,7 @@ export const GroupChatMessage = Schema.Struct({
   text: Text,
   at: Schema.Number,
   mentions: GroupChatMentions,
+  mentionAll: Schema.optional(Schema.Literal(true)),
   mentionOnly: Schema.optional(Schema.Literal(true)),
   reply: Schema.optional(Excerpt),
   forwarded: Schema.optional(Schema.Struct({ id: Id, author: Author })),
@@ -44,7 +45,7 @@ export const GroupChatInput = Schema.Struct({
       id: Id,
       text: Schema.Union([Text, Schema.Literal("")]),
       reply: Schema.optional(Reference),
-      mentions: GroupChatMentions,
+      mentions: Schema.Union([GroupChatMentions, Schema.Literal("all")]),
     }),
     Schema.Struct({ type: Schema.Literal("forward"), id: Id, source: Reference }),
     Schema.Struct({

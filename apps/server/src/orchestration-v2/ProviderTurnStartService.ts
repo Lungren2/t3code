@@ -1757,6 +1757,12 @@ export const layer: Layer.Layer<
               threadId,
               attemptId: attempt.id,
               messageId: providerMessage.id,
+              naturalGroup:
+                providerMessage.createdBy === "user" &&
+                providerMessage.scheduledTaskId === undefined &&
+                run.outputSchema === undefined
+                  ? projection.thread.group?.id
+                  : undefined,
               newMemberGroup:
                 run.ordinal === 1 && providerMessage.createdBy === "user"
                   ? providerMessage.context?.groupCatchUp

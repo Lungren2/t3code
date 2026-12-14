@@ -100,7 +100,7 @@ const ThreadGroupTool = Tool.make("t3_thread_group", {
 const GroupChatTool = Tool.make("t3_group_chat", {
   ...commandTool,
   description:
-    "Group: 1-2 sentences on shared decisions, blockers or asks. Point to your thread for details in your final reply. Mentions wake thread IDs. React by messageId. Forward inbox to group or group to a member's toThreadId. Silence is OK.",
+    "Group: 1-2 sentences on decisions, blockers or asks. Point to your thread's final reply for details. Mentions: thread IDs wake now; @all only on request. Replies/reactions wait for idle. Forward group to toThreadId or inbox to group. Silence OK.",
   parameters: Schema.Struct({
     action: Schema.Literals(["read", "post", "react", "forward"]),
     room: Schema.optional(Schema.Literals(["group", "inbox"])),
