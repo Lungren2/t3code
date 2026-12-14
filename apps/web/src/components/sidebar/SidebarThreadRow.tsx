@@ -158,6 +158,7 @@ import { ActivityShimmerOverlay } from "../chat/TimelineRowParts";
 import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
+import { useLastGroupPost } from "../groupChat/useGroupChat";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -303,7 +304,40 @@ function SidebarProviderStack(props: {
   );
 }
 
-function SidebarThreadTooltip({
+export function threadModelDetails(
+  thread: SidebarThreadSummary,
+  providerEntryByInstanceId: ReadonlyMap<string, SidebarProviderEntry>,
+) {
+  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+  const providerEntry = providerEntryByInstanceId.get(modelInstanceId) ?? null;
+  const showInstanceBadge =
+    providerEntry !== null &&
+    shouldShowInstanceBadge(providerEntry, providerEntryByInstanceId.values());
+  const selectedModel = providerEntry?.models.find(
+    (model) => model.slug === thread.modelSelection.model,
+  );
+  const modelLabel = selectedModel
+    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
+    : formatModelSlugName(thread.modelSelection.model);
+  return {
+    modelInstanceId,
+    providerEntry,
+    showInstanceBadge,
+    modelLabel,
+    providerEntryByInstanceId,
+  };
+}
+
+function LastGroupPost({ thread, groupId }: { thread: SidebarThreadSummary; groupId: string }) {
+  const text = useLastGroupPost(thread.environmentId, groupId, thread.id);
+  return text ? (
+    <span dir="auto" className="mt-0.5 block w-full truncate text-xs text-secondary-label">
+      {text}
+    </span>
+  ) : null;
+}
+
+export function SidebarThreadTooltip({
   thread,
   project,
   projectIconFallbacks,
@@ -1017,17 +1051,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   });
   const prStatus = prStatusIndicator(pr, linkedPullRequestStatus?.sourceControlProvider, messages);
 
-  const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
-  const providerEntry = props.providerEntryByInstanceId.get(modelInstanceId) ?? null;
-  const showInstanceBadge =
-    providerEntry !== null &&
-    shouldShowInstanceBadge(providerEntry, props.providerEntryByInstanceId.values());
-  const selectedModel = providerEntry?.models.find(
-    (model) => model.slug === thread.modelSelection.model,
+  const { modelInstanceId, providerEntry, showInstanceBadge, modelLabel } = threadModelDetails(
+    thread,
+    props.providerEntryByInstanceId,
   );
-  const modelLabel = selectedModel
-    ? getTriggerDisplayModelName(selectedModel, providerEntry?.driverKind)
-    : formatModelSlugName(thread.modelSelection.model);
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const detailsTooltip = (
@@ -1674,11 +1701,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // and so does the top line, where hover controls narrow the title and would make it rewrap.
   const titleGrows = titleWraps && titleLine !== "top" && props.layout.keepLines.length === 0;
   const inFolderVariant = variant !== "card" && variant !== "slim";
-  // Folder and outline rows sit under a heading and draw the title themselves: the title's line
-  // keeps its other items, and every other line joins one line under it.
-  // An outline row ends the line under its title with its pull request and provider icon.
-  const endsOutline = (token: SidebarRowToken) =>
-    variant === "outline" && (token.id === "pullRequest" || token.id === "agents");
+  // Folder rows draw their own title and merge other lines below it. Chat members
+  // have a dedicated second line instead; their metadata stays in the hover card.
   const withoutFolderItems = (tokens: ReadonlyArray<SidebarRowToken>) =>
     tokens.filter(
       // Folder rows show the time in their own slot.
@@ -1686,41 +1710,34 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "projectIcon" &&
         token.id !== "projectName" &&
         token.id !== "title" &&
-        token.id !== "time" &&
-        !endsOutline(token),
+        token.id !== "time",
     );
-  const resolvedLines = resolveSidebarRowLines(
-    inFolderVariant
-      ? {
-          lines: {
-            top: [],
-            middle: withoutFolderItems(props.layout[titleLine]),
-            bottom: withoutStraySpacers(
-              (["top", "middle", "bottom"] as const)
-                .filter((line) => line !== titleLine)
-                .flatMap((line) => withoutFolderItems(props.layout[line]))
-                .concat(
-                  (["pullRequest", "agents"] as const).flatMap((id) =>
-                    [...props.layout.top, ...props.layout.middle, ...props.layout.bottom].filter(
-                      (token) => endsOutline(token) && token.id === id,
-                    ),
+  const resolvedLines =
+    variant === "outline"
+      ? { top: null, middle: null, bottom: null }
+      : resolveSidebarRowLines(
+          inFolderVariant
+            ? {
+                lines: {
+                  top: [],
+                  middle: withoutFolderItems(props.layout[titleLine]),
+                  bottom: withoutStraySpacers(
+                    (["top", "middle", "bottom"] as const)
+                      .filter((line) => line !== titleLine)
+                      .flatMap((line) => withoutFolderItems(props.layout[line])),
                   ),
-                ),
-            ),
-          },
-          titleLine: "middle",
-          // The merged line keeps whenever any of the card's lines is kept. Outline rows always keep
-          // it, so the provider icon stays under the title.
-          keepLines: props.layout.keepLines.length > 0 || variant === "outline" ? ["bottom"] : [],
-          hasContent: (token) => nodeFor(token) !== null,
-        }
-      : {
-          lines: props.layout,
-          titleLine,
-          keepLines: props.layout.keepLines,
-          hasContent: (token) => nodeFor(token) !== null,
-        },
-  );
+                },
+                titleLine: "middle",
+                keepLines: props.layout.keepLines.length > 0 ? ["bottom"] : [],
+                hasContent: (token) => nodeFor(token) !== null,
+              }
+            : {
+                lines: props.layout,
+                titleLine,
+                keepLines: props.layout.keepLines,
+                hasContent: (token) => nodeFor(token) !== null,
+              },
+        );
   const middleFolds = resolvedLines.middle === null;
   const bottomFolds = resolvedLines.bottom === null;
   const tokensFor = (line: "top" | "middle" | "bottom") => resolvedLines[line] ?? [];
@@ -1733,21 +1750,24 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
-  const metaLine = bottomFolds ? null : (
-    <div
-      className={cn(
-        // A kept line holds its height with nothing on it.
-        "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
-        // Clipped across only: the line can be shorter than the badge's reach below the icon.
-        LINE_BADGE_ROOM_CLASS_NAME,
-        titleLine === "bottom" &&
-          !inFolderVariant &&
-          (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
-      )}
-    >
-      {renderLine("bottom", tokensFor("bottom"))}
-    </div>
-  );
+  const metaLine =
+    variant === "outline" && thread.group ? (
+      <LastGroupPost thread={thread} groupId={thread.group.id} />
+    ) : bottomFolds ? null : (
+      <div
+        className={cn(
+          // A kept line holds its height with nothing on it.
+          "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
+          // Clipped across only: the line can be shorter than the badge's reach below the icon.
+          LINE_BADGE_ROOM_CLASS_NAME,
+          titleLine === "bottom" &&
+            !inFolderVariant &&
+            (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
+        )}
+      >
+        {renderLine("bottom", tokensFor("bottom"))}
+      </div>
+    );
   const titleLineItems = renderLine("middle", tokensFor("middle"));
   // Matches the rendered height so content-visibility reserves the right space before a row paints.
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
@@ -1876,14 +1896,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {outline ? projectFavicon : null}
             {draftIndicator}
             {title}
-            {outline ? (
-              // The title keeps most of the line: a long machine name truncates first.
-              <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
-                {titleLineItems}
-              </span>
-            ) : multiline ? (
-              titleLineItems
-            ) : null}
+            {multiline && !outline ? titleLineItems : null}
             {pinIndicator}
             {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}

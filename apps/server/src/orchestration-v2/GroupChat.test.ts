@@ -5,6 +5,8 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Layer from "effect/Layer";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
+import * as Option from "effect/Option";
 import migration from "../persistence/Migrations/136_GroupChat.ts";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import {
@@ -12,9 +14,10 @@ import {
   fromRunner,
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
+import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
-import { groupChat } from "./GroupChat.ts";
+import { groupChat, groupChatHeads } from "./GroupChat.ts";
 import { makeGroupChatCatchUp } from "./GroupChatCatchUp.ts";
 
 it.effect(
@@ -57,6 +60,7 @@ it.effect(
         return delivery.text;
       });
       yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT, payload_json TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`;
+      yield* previews;
       const a = ThreadId.make("a"),
         b = ThreadId.make("b"),
         joiningId = ThreadId.make("joining"),
@@ -197,6 +201,16 @@ it.effect(
           mentions: [],
         });
       }
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const heads = Option.getOrThrow(
+        yield* Stream.runHead(groupChatHeads(sql, settings.getSettings)),
+      );
+      expect(heads.find((h) => h.room === "group:room")?.preview).toEqual({
+        sender: null,
+        text: "Full body 69 of the design discussion for all members.",
+        byThread: { a: "Another view?", b: "Yes" },
+      });
+      expect(heads.find((h) => h.room === "thread:b")?.preview).toBeUndefined();
       yield* act({ ...ping, id: "unread", mentions: [joiningId] });
       expect(notices[4]).not.toContain("Which option?");
       expect(notices[4]).toContain("Full body 0 ");

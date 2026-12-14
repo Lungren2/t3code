@@ -2304,8 +2304,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             key,
             section,
             group,
-            // A collapsed group keeps the open thread's row, so the user can see where they are.
-            ...(outline.collapsed && key !== routeRowThreadKey ? { hidden: true } : {}),
+            ...(outline.collapsed ? { hidden: true } : {}),
           },
         ];
       });
@@ -3878,6 +3877,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
+                            revealRef={
+                              outline.active && outline.collapsed && routeRowThreadKey
+                                ? (row) => revealActiveRow(row, routeRowThreadKey)
+                                : undefined
+                            }
                             canEdit={canOperateThreads(outline.members)}
                             canSettle={canOperateThreads(outline.members, true)}
                             canPin={

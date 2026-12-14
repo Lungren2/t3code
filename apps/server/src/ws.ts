@@ -2767,7 +2767,8 @@ export const layerWsRpc = (
                   ),
             ),
           ),
-        [ORCHESTRATION_V2_WS_METHODS.subscribeGroupChat]: () => groupChatHeads(sql),
+        [ORCHESTRATION_V2_WS_METHODS.subscribeGroupChat]: () =>
+          groupChatHeads(sql, serverSettings.getSettings),
         [ORCHESTRATION_V2_WS_METHODS.getTurnItem]: (input) =>
           threadManagement.getTurnItem(input).pipe(
             Effect.mapError(

@@ -1,4 +1,6 @@
 import type { GroupChatMessage, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { GroupSender } from "./GroupSender";
 import { useGT, T } from "gt-react";
 import {
   ForwardIcon,
@@ -27,6 +29,7 @@ const formatTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute:
 
 export function ConversationMessage({
   message,
+  sender,
   names,
   react,
   onReply,
@@ -37,6 +40,7 @@ export function ConversationMessage({
   group,
 }: {
   message: GroupChatMessage;
+  sender: EnvironmentThreadShell | undefined;
   names: ReadonlyMap<ThreadId, string>;
   react: (emoji: string | null) => void;
   onReply: () => void;
@@ -73,17 +77,21 @@ export function ConversationMessage({
           mine ? "rounded-br-sm bg-success/15 text-foreground" : "rounded-bl-sm bg-muted",
         )}
       >
-        {id && (
-          <button
-            className={cn(
-              "mb-0.5 block max-w-full cursor-pointer truncate text-start text-xs font-semibold hover:underline",
-              tone(id),
-            )}
-            onClick={() => onOpen(id)}
-            aria-label={message.author.title}
-          >
-            {display(message.author)}
-          </button>
+        {sender ? (
+          <GroupSender thread={sender} className={tone(sender.id)} onOpen={onOpen} />
+        ) : (
+          id && (
+            <button
+              className={cn(
+                "mb-0.5 block max-w-full cursor-pointer truncate text-start text-xs font-semibold hover:underline",
+                tone(id),
+              )}
+              onClick={() => onOpen(id)}
+              aria-label={message.author.title}
+            >
+              {display(message.author)}
+            </button>
+          )
         )}
         {message.forwarded && (
           <div className="mb-1 flex items-center gap-1 text-xs italic opacity-75">

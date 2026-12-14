@@ -58,6 +58,7 @@ export function GroupChatPage({
     (t) => t.environmentId === environmentId && t.archivedAt === null,
   );
   const members = threads.filter((t) => (groupId ? t.group?.id === groupId : t.id === threadId));
+  const membersById = new Map(members.map((thread) => [thread.id, thread] as const));
   const group = groupId ? members[0]?.group : null;
   const title = group?.name ?? members[0]?.title ?? (groupId ? gt`Group chat` : gt`Thread inbox`);
   const [messages, setMessages] = useState<GroupChatMessage[]>([]);
@@ -270,6 +271,11 @@ export function GroupChatPage({
                 )}
                 <ConversationMessage
                   message={message}
+                  sender={
+                    groupId && message.author.threadId
+                      ? membersById.get(message.author.threadId)
+                      : undefined
+                  }
                   names={names}
                   group={groupId !== null}
                   onOpen={openThread}

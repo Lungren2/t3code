@@ -69,7 +69,19 @@ export const GroupChatResult = Schema.Struct({
 });
 export type GroupChatResult = typeof GroupChatResult.Type;
 export const GroupChatHeads = Schema.Array(
-  Schema.Struct({ room: Schema.String, last: Schema.Number, version: Schema.Number }),
+  Schema.Struct({
+    room: Schema.String,
+    last: Schema.Number,
+    version: Schema.Number,
+    // Only shared rooms have previews. Older hosts still send just the counters.
+    preview: Schema.optional(
+      Schema.Struct({
+        sender: Schema.NullOr(Schema.String),
+        text: Schema.String,
+        byThread: Schema.Record(Schema.String, Schema.String),
+      }),
+    ),
+  }),
 );
 export class GroupChatError extends Schema.TaggedError<GroupChatError>()("GroupChatError", {
   message: Schema.String,

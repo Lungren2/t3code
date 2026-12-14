@@ -26,6 +26,9 @@ jobs:
       - name: Check advertised MCP context without paid calls
         working-directory: evals
         run: vp run mcp-tool-use --context
+      - name: Check the group-update scenario without paid calls
+        working-directory: evals
+        run: vp run mcp-tool-use --case group-update-private-detail --dry-run | Out-Null
       - name: Verify conversation isolation, delivery and agent context
         if: always() && steps.deps.outcome == 'success'
         run: >-

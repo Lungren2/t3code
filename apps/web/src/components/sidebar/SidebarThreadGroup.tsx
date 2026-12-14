@@ -7,7 +7,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, type Ref } from "react";
 import { useSidebar } from "../ui/sidebar";
 import { useMatch } from "@tanstack/react-router";
 import { useChatHead, useOpenConversation } from "../groupChat/useGroupChat";
@@ -87,18 +87,15 @@ export const outlineGroupId = (rowId: string) => /^group:[a-z]+:(.+)$/.exec(rowI
 /** The section a heading's row id lists in. */
 export const outlineSection = (rowId: string) => /^group:([a-z]+):/.exec(rowId)?.[1];
 
-// Snoozed and Settled hold threads set aside, so their groups start collapsed.
-const startsCollapsed = (section: SidebarSection) => section === "snoozed" || section === "settled";
-
-// A saved key is a group toggled away from how its section starts. Pinned and Active cannot
-// list the same group together, so sharing the bare group id preserves the state across
-// pin/unpin and keeps existing saved entries working. Parked shelves keep section-scoped keys
-// so toggling there never collapses or expands the same group above the viewport.
-function collapseKey(section: SidebarSection, groupId: string) {
-  return startsCollapsed(section) ? `${section}:${groupId}` : groupId;
+// Bare ids meant explicitly *closed* in older builds. Never interpret them as expanded.
+// Keep the existing parked sections independent and preserve expansion across pin/unpin.
+function expansionKey(section: SidebarSection, groupId: string) {
+  return section === "snoozed" || section === "settled"
+    ? `${section}:${groupId}`
+    : `open:${groupId}`;
 }
 
-// One outline for each group in each section. `toggled` holds collapse keys.
+// One outline for each group in each section.
 function sidebarOutlines(
   sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>,
   toggled: ReadonlySet<string>,
@@ -119,7 +116,7 @@ function sidebarOutlines(
         partial:
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
-        collapsed: toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section),
+        collapsed: !toggled.has(expansionKey(section, groupId)),
         sharedWakeAt:
           section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
             ? (members[0]!.snoozedUntil ?? null)
@@ -156,7 +153,7 @@ export function useSidebarOutlines(input: {
     CollapsedGroupIds,
   );
   const toggleGroup = (section: SidebarSection, groupId: string) => {
-    const key = collapseKey(section, groupId);
+    const key = expansionKey(section, groupId);
     // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
     setStored((ids) =>
       ids.includes(key)
@@ -175,15 +172,13 @@ export function useSidebarOutlines(input: {
       [...outlines.values()].map((outline) => [outline.group.id, outline]),
     ),
     toggleGroup,
-    // A collapsed group still shows the open thread's row, so settling it finds the thread after it.
-    orderedThreadKeys: threadKeys.filter(
-      (key) => key === routeKey || !outlines.get(key)?.collapsed,
-    ),
+    orderedThreadKeys: threadKeys.filter((key) => !outlines.get(key)?.collapsed),
   };
 }
 
 export function SidebarThreadGroup(props: {
   outline: Outline;
+  revealRef?: Ref<HTMLButtonElement> | undefined;
   canEdit: boolean;
   canSettle: boolean;
   canPin: boolean;
@@ -215,6 +210,7 @@ export function SidebarThreadGroup(props: {
   const [destinations, setDestinations] = useState<readonly ThreadGroupDestination[]>([]);
   const { environmentId } = members[0]!;
   const chat = useChatHead(environmentId, { groupId: group.id });
+  const preview = chat.enabled ? chat.head?.preview : undefined;
   const route = useMatch({ from: "/_chat/group-chat", shouldThrow: false });
   const selected =
     route?.search.host === environmentId && route.search.room === "group:" + group.id;
@@ -232,7 +228,7 @@ export function SidebarThreadGroup(props: {
     ? snoozeWakeLabel(props.outline.sharedWakeAt, { now: props.snoozeNow }, m)
     : null;
   const dot = collapsed ? resolveSidebarFolderDot(members) : null;
-  const pullRequestCount = members.filter(hasVisiblePullRequest).length;
+  const pullRequestCount = chat.enabled ? 0 : members.filter(hasVisiblePullRequest).length;
   const pullRequestLabel = `${pullRequestCount}${props.outline.partial ? "+" : ""}`;
   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
@@ -260,7 +256,8 @@ export function SidebarThreadGroup(props: {
       ref={setNodeRef}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
-        "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
+        "group/thread-group relative flex shrink-0 list-none items-center pt-1",
+        preview ? "h-14" : "h-9",
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
       )}
       style={{
@@ -298,13 +295,14 @@ export function SidebarThreadGroup(props: {
         </button>
       )}
       <button
+        ref={props.revealRef}
         type="button"
         data-sidebar-row={id}
         data-sidebar-parent={
           section === "active" || section === "pinned" ? undefined : `shelf:${section}`
         }
         aria-expanded={chat.enabled ? undefined : !collapsed}
-        aria-current={selected ? "page" : undefined}
+        aria-current={selected ? "page" : active && collapsed ? "location" : undefined}
         onKeyDown={(event) => {
           if (
             chat.enabled &&
@@ -326,7 +324,7 @@ export function SidebarThreadGroup(props: {
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
           "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-          selected && "bg-sidebar-row-hover",
+          (selected || (active && collapsed)) && "bg-sidebar-row-active",
           active || selected
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
@@ -337,8 +335,26 @@ export function SidebarThreadGroup(props: {
             className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
           />
         )}
-        <span className="min-w-0 flex-1 truncate" dir={textDirection(group.name)}>
-          {group.name}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-start">
+          <span className="truncate" dir={textDirection(group.name)}>
+            {group.name}
+          </span>
+          {preview && (
+            <span
+              className={cn(
+                "flex min-w-0 items-baseline text-xs font-normal",
+                chat.unread ? "text-sidebar-foreground" : "text-secondary-label",
+              )}
+            >
+              <span dir="auto" className="max-w-[35%] shrink-0 truncate">
+                {preview.sender ?? gt`You`}
+              </span>
+              <span className="me-1 shrink-0">:</span>
+              <span dir="auto" className="truncate">
+                {preview.text}
+              </span>
+            </span>
+          )}
         </span>
         {chat.unread && (
           <span
