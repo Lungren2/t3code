@@ -887,6 +887,14 @@ export function paceRemainingPercent(
   return elapsed === null ? null : Math.round((1 - elapsed) * 100);
 }
 
+export function pacePauseMs(window: ServerProviderUsageWindow, now: number): number | null {
+  const resetsAt = resetMillis(window);
+  if (resetsAt === null || !window.windowDurationMins || window.usedPercent <= 0) return null;
+  const duration = window.windowDurationMins * MINUTE;
+  const onPaceAt = resetsAt - Math.round((duration * (100 - window.usedPercent)) / 100);
+  return onPaceAt > now ? onPaceAt - now : null;
+}
+
 export type LimitPace = "ahead" | "on" | "under";
 
 export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPace | null {

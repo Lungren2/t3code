@@ -10331,6 +10331,7 @@
   ],
   "ae26cde57e70ff51": [["source"], ": no se informaron cuentas."],
   "b8b564f4038a8c82": [["days"], " d ", ["hours"], " h"],
+  "d1cf0d5fef233d6b": ["Haz una pausa de ", ["duration"], " para volver al ritmo previsto"],
   "f721d8b0131c9d36": [["label"], " · quedan ", ["count"], " · caduca en ", ["expires"]],
   "14ee7ef93475b6cf": [["label"], " · quedan ", ["count"]],
   "f9caec72d5132aad": "Usar",

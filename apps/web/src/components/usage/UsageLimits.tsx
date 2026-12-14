@@ -23,6 +23,7 @@ import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
 import { environmentPresentations } from "../../state/presentation";
@@ -41,7 +42,11 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
-import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+import {
+  formatPacePause,
+  formatResetsIn,
+  resetCreditChoices,
+} from "@t3tools/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -141,6 +146,7 @@ function WindowBar({
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
   );
   const resetsIn = formatResetsIn(window, now, m);
+  const pacePause = formatPacePause(window, now, m);
   const resetsAt = window.resetsAt
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
@@ -168,6 +174,7 @@ function WindowBar({
           ref={barRef}
           role="img"
           aria-label={summary}
+          aria-description={pacePause ?? undefined}
           tabIndex={0}
           className="relative h-6 cursor-default rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         />
@@ -189,6 +196,7 @@ function WindowBar({
                 <T>The line is where even spending would be.</T>
               </span>
             ) : null}
+            {pacePause ? <span className="text-foreground">{pacePause}</span> : null}
             {resetsAt ? (
               <span className="text-muted-foreground">
                 {resetsIn
@@ -404,6 +412,7 @@ export function UsageLimitsSection({
   readonly now: number;
 }) {
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
+  const minute = Date.parse(`${useNowMinute()}:00Z`);
   const hiddenDrivers = new Set<ServerProvider["driver"]>(
     [...hiddenProviders].map((provider) => PROVIDER_PRESENTATION[provider].driverKind),
   );
@@ -433,5 +442,5 @@ export function UsageLimitsSection({
       ];
     }),
   );
-  return <UsageLimitsPooled presentations={selected} now={now} />;
+  return <UsageLimitsPooled presentations={selected} now={Math.max(now, minute)} />;
 }

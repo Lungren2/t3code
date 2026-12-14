@@ -19,6 +19,7 @@ import {
   elapsedShare,
   exhaustedUsageWindow,
   paceOf,
+  pacePauseMs,
   paceRemainingPercent,
   usageLimitDisplayPercent,
   resolveNewThreadModelSelection,
@@ -195,6 +196,10 @@ describe("pace", () => {
     expect(paceOf(window, now)).toBe("under");
     expect(paceOf({ ...window, usedPercent: 62 }, now)).toBe("on");
     expect(paceOf({ ...window, usedPercent: 80 }, now)).toBe("ahead");
+    expect(pacePauseMs(window, now)).toBeNull();
+    expect(pacePauseMs({ ...window, usedPercent: 60 }, now)).toBeNull();
+    expect(pacePauseMs({ ...window, usedPercent: 60.1 }, now)).toBe(18_000);
+    expect(pacePauseMs({ ...window, usedPercent: 80 }, now)).toBe(60 * 60_000);
   });
 });
 

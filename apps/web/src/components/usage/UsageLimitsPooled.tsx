@@ -45,6 +45,7 @@ import {
   collectLimitNotices,
   cursorUsageWindowDetails,
   formatDuration,
+  formatPacePause,
   formatResetsIn,
   resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
@@ -157,6 +158,7 @@ function SegmentPopover({
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
+  const pacePause = formatPacePause(window, now, m);
   const resetsIn = formatResetsIn(window, now, m, "in");
   const where =
     account.environments.length > 0
@@ -230,6 +232,11 @@ function SegmentPopover({
           </Row>
         ) : null}
       </div>
+      {pacePause ? (
+        <div className="border-t border-border/60 pt-2.5 text-foreground tabular-nums">
+          {pacePause}
+        </div>
+      ) : null}
       {choices.length > 0 && redeem ? (
         <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-muted-foreground">
           {choices.map((choice) => (
@@ -403,6 +410,7 @@ function SegmentTriggers({
       : gt`${{ name }}: ${{ remaining }}% left`,
     resetsIn,
     timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
+    formatPacePause(window, now, m),
     credits
       ? gt`${plural(
           { count: credits },

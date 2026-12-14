@@ -12,6 +12,7 @@ import {
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
   type LimitPool,
   type LimitPresentations,
+  pacePauseMs,
   providersWithLimits,
   type ResetCreditChoice,
   resetCountdown,
@@ -135,12 +136,31 @@ export function collectLimitNotices(
 export function formatDuration(ms: number, resolve: M = mFallback): string {
   const remaining = Math.max(0, ms);
   const days = Math.floor(remaining / DAY);
-  const hours = Math.floor((remaining % DAY) / HOUR);
+  if (days > 0) {
+    const hours = Math.floor((remaining % DAY) / HOUR);
+    return resolve(msg`${{ days }}d ${{ hours }}h`);
+  }
+  return formatHoursMinutes(remaining, resolve);
+}
+
+function formatHoursMinutes(remaining: number, resolve: M): string {
+  const hours = Math.floor(remaining / HOUR);
   const minutes = Math.floor((remaining % HOUR) / MINUTE);
-  if (days > 0) return resolve(msg`${{ days }}d ${{ hours }}h`);
   if (hours > 0) return resolve(msg`${{ hours }}h ${{ minutes }}m`);
   // Time still left under a minute counts as a minute, so a countdown never reads "0m" early.
   return resolve(msg`${{ minutes: remaining > 0 ? Math.max(1, minutes) : 0 }}m`);
+}
+
+/** @public */
+export function formatPacePause(
+  window: ServerProviderUsageWindow,
+  now: number,
+  resolve: M = mFallback,
+): string | null {
+  const pause = pacePauseMs(window, now);
+  if (pause === null) return null;
+  const duration = formatHoursMinutes(Math.ceil(pause / MINUTE) * MINUTE, resolve);
+  return resolve(msg`Pause for ${{ duration }} to match pace`);
 }
 
 /** @public */

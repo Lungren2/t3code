@@ -15,7 +15,7 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { formatDuration, formatPacePause, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { msg, useGT, useMessages } from "gt-react";
 import { useId, useState, type ReactNode } from "react";
@@ -278,6 +278,7 @@ function LimitRow({
     pace && timeLeft !== null
       ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
       : null,
+    formatPacePause(window, now, m),
     window.resetsAt && resetsAt > now
       ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`
       : null,
@@ -331,6 +332,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
       : null;
   const details = [
     window.pace ? m(PACE_LABEL[window.pace]) : null,
+    accounts === 1 ? formatPacePause(window.members[0]!.window, now, m) : null,
     next && reset
       ? accounts > 1
         ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`

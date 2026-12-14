@@ -14,7 +14,7 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
-import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { formatPacePause, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { msg } from "gt-i18n";
 import { type ReactNode, useState } from "react";
 import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
@@ -232,6 +232,7 @@ function WindowRow(props: {
   );
   const pace = paceOf(window, now);
   const resetsIn = resetLabels(window, now, m)?.full;
+  const pacePause = formatPacePause(window, now, m);
   // apps/mobile's fixed bg-red-500 / bg-amber-500, the same in light and dark.
   const fill = remaining <= 10 ? "#fb2c36" : remaining <= 30 ? "#fe9a00" : props.color;
   return (
@@ -272,8 +273,8 @@ function WindowRow(props: {
       </View>
       {pace || resetsIn ? (
         <View layout={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
-          <Text fontSize={12} color={theme.tertiary}>
-            {pace ? m(PACE_LABEL[pace]) : ""}
+          <Text fontSize={12} color={theme.tertiary} layout={{ flexShrink: 1 }} numberOfLines={0}>
+            {pacePause ?? (pace ? m(PACE_LABEL[pace]) : "")}
           </Text>
           <Text fontSize={12} color={theme.tertiary}>
             {resetsIn ?? ""}
