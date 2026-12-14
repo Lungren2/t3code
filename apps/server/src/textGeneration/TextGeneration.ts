@@ -47,6 +47,7 @@ type TextGenerationOp =
   | "generateBranchName"
   | "generateThreadTitle"
   | "generateReviewGuide"
+  | "generateGroupChatSummary"
   | "generateTranscriptionPostProcessing";
 
 const resolveInstance = (
@@ -116,6 +117,13 @@ export const make = Effect.gen(function* () {
           (selected.status === "error" &&
             (!selected.installed || selected.auth.status === "unauthenticated"))));
     if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
+      // Room history may only go to the selected generator. Do not switch providers on a limit.
+      if (operation === "generateGroupChatSummary") {
+        return yield* new TextGenerationError({
+          operation,
+          detail: "The selected chat summary generator is unavailable.",
+        });
+      }
       const settings = yield* serverSettings.getSettings.pipe(
         Effect.mapError(
           (cause) =>
@@ -206,6 +214,17 @@ export const make = Effect.gen(function* () {
         (service, modelSelection) => service.generateReviewGuide({ ...input, modelSelection }),
       );
     }),
+    generateGroupChatSummary: Effect.fn("TextGeneration.generateGroupChatSummary")(
+      function (input) {
+        return generate(
+          "generateGroupChatSummary",
+          input.modelSelection,
+          input.projectId,
+          (service, modelSelection) =>
+            service.generateGroupChatSummary({ ...input, modelSelection }),
+        );
+      },
+    ),
     generateTranscriptionPostProcessing: Effect.fn(
       "TextGeneration.generateTranscriptionPostProcessing",
     )(function (input) {

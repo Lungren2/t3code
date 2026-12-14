@@ -27,6 +27,7 @@ import {
   generatedThreadTitle,
   investigationUnsupported,
   timeoutResponse,
+  GroupChatSummaryOutput,
   TranscriptionPostProcessingOutput,
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import {
@@ -386,6 +387,16 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     });
     return { title: yield* generatedThreadTitle(generated.title) };
   });
+  const generateGroupChatSummary: ProviderTextGeneration["generateGroupChatSummary"] = Effect.fn(
+    "MuseTextGeneration.generateGroupChatSummary",
+  )(function* (input) {
+    return yield* runMuseJson({
+      operation: "generateGroupChatSummary",
+      prompt: input.prompt,
+      outputSchema: GroupChatSummaryOutput,
+      modelSelection: input.modelSelection,
+    });
+  });
   const generateTranscriptionPostProcessing: ProviderTextGeneration["generateTranscriptionPostProcessing"] =
     Effect.fn("MuseTextGeneration.generateTranscriptionPostProcessing")(function* (input) {
       return yield* runMuseJson({
@@ -403,6 +414,7 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     generateBranchName,
     generateThreadTitle,
     generateReviewGuide,
+    generateGroupChatSummary,
     generateTranscriptionPostProcessing,
   } satisfies ProviderTextGeneration;
 });

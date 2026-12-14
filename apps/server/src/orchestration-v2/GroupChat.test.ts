@@ -1,12 +1,17 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { ThreadId, type GroupChatInput } from "@t3tools/contracts";
+import { MessageId, RunAttemptId, ThreadId, type GroupChatInput } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Layer from "effect/Layer";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import migration from "../persistence/Migrations/136_GroupChat.ts";
-import { groupChat, newMemberHistory } from "./GroupChat.ts";
+import { derive } from "@t3tools/provider-core/server/IdAllocator";
+import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { TextGeneration } from "../textGeneration/TextGeneration.ts";
+import { groupChat } from "./GroupChat.ts";
+import { makeGroupChatCatchUp } from "./GroupChatCatchUp.ts";
 
 it.effect(
   "keeps private context out of the group and bounds mention fan-out without losing messages",
@@ -14,9 +19,42 @@ it.effect(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       yield* migration;
+      yield* receipts;
+      yield* sql`CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT, thread_id TEXT, run_id TEXT, status TEXT)`;
+      yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT)`;
+      yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT)`;
+      const summaries: string[] = [];
+      const catchUp = yield* makeGroupChatCatchUp.pipe(
+        Effect.provide(
+          Layer.mock(TextGeneration)({
+            generateGroupChatSummary: ({ prompt }) =>
+              Effect.sync(() => {
+                summaries.push(prompt);
+                return { summary: "Keep the early decision [details]." };
+              }),
+          }),
+        ),
+      );
+      const receive = Effect.fn("receive")(function* (
+        threadId: ThreadId,
+        messageId: MessageId,
+        prompt: string,
+        newMemberGroup?: string,
+      ) {
+        const attemptId = RunAttemptId.make(messageId);
+        const delivery = yield* catchUp({ threadId, messageId, attemptId, prompt, newMemberGroup });
+        if (!delivery) return prompt;
+        yield* delivery.accepted;
+        const itemId = derive.userTurnItem({ messageId });
+        yield* sql`INSERT INTO orchestration_v2_projection_run_attempts VALUES(${attemptId},${threadId},${attemptId},'completed')`;
+        yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES(${attemptId},'completed')`;
+        yield* sql`INSERT INTO orchestration_v2_projection_turn_items VALUES(${itemId},${attemptId},'completed','{}')`;
+        return delivery.text;
+      });
       yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT, payload_json TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`;
       const a = ThreadId.make("a"),
         b = ThreadId.make("b"),
+        joiningId = ThreadId.make("joining"),
         outside = ThreadId.make("other");
       const wakes: ThreadId[] = [];
       const notices: string[] = [];
@@ -30,13 +68,21 @@ it.effect(
             archivedAt: null,
             deletedAt: null,
           }),
-        sendToThread: ({ threadId, text }: { threadId: ThreadId; text: string }) =>
-          Effect.sync(() => {
+        sendToThread: ({
+          threadId,
+          messageId,
+          text,
+        }: {
+          threadId: ThreadId;
+          messageId: MessageId;
+          text: string;
+        }) =>
+          Effect.gen(function* () {
             wakes.push(threadId);
-            notices.push(text);
+            notices.push(yield* receive(threadId, messageId, text));
           }),
       } as unknown as Parameters<typeof groupChat>[1];
-      for (const id of [a, b, outside]) {
+      for (const id of [a, b, outside, joiningId]) {
         const shell = yield* threads.getThreadShell(id);
         yield* sql`INSERT INTO orchestration_v2_projection_threads (thread_id,payload_json) VALUES(${id},${JSON.stringify(shell)})`;
       }
@@ -103,7 +149,13 @@ it.effect(
         action: { type: "post", id: "private", text: "Private context", mentions: [] },
       });
       yield* act({ type: "post", id: "question", text: "Which option?", mentions: [] });
-      const joining = yield* newMemberHistory(sql, room.groupId, ThreadId.make("joining"));
+      const joining = yield* receive(
+        joiningId,
+        MessageId.make("join"),
+        "Design this",
+        room.groupId,
+      );
+      expect(joining.endsWith("Design this")).toBe(true);
       expect(joining).toContain("Which option?");
       expect(joining).toContain("Note");
       expect(joining).not.toContain("Private context");
@@ -131,17 +183,77 @@ it.effect(
       expect(notices[2]).not.toContain("Note");
       expect(notices[3]).not.toContain("Check this");
       expect(notices[3]).not.toContain("Private context");
-      const long = "🧭".repeat(3000);
+      // Cross a database page and the former byte limit without consuming another thread's range.
+      for (let i = 0; i < 70; i++) {
+        yield* act({
+          type: "post",
+          id: "row-" + i,
+          text: "Full body " + i + " of the design discussion for all members.",
+          mentions: [],
+        });
+      }
+      yield* act({ ...ping, id: "unread", mentions: [joiningId] });
+      expect(notices[4]).not.toContain("Which option?");
+      expect(notices[4]).toContain("Full body 0 ");
+      expect(notices[4]).toContain("Full body 69 ");
+      yield* sql`UPDATE orchestration_v2_projection_turn_items SET status='pending' WHERE run_id='group-chat:unread:joining'`;
+      yield* act({ ...ping, id: "retry", mentions: [joiningId] });
+      expect(notices[5]).toContain("Full body 0 ");
+      yield* sql`UPDATE orchestration_v2_projection_runs SET status='failed' WHERE run_id='group-chat:retry:joining'`;
+      yield* act({ ...ping, id: "next", mentions: [joiningId, b] });
+      expect(notices[6]).toContain("Full body 0 ");
+      expect(notices[7]).toContain("Full body 0 ");
+      yield* act({ type: "post", id: "late", text: "A later decision", mentions: [] });
+      yield* act({ ...ping, id: "fresh", mentions: [joiningId] });
+      expect(notices[8]).not.toContain("Full body 69 ");
+      expect(notices[8]).toContain("A later decision");
+      yield* groupChat(sql, threads, {
+        room: inbox,
+        action: { ...ping, id: "inbox-ping", mentions: [b] },
+      });
+      expect(notices[9]).toContain("Private context");
+      expect(notices[9]).not.toContain("A later decision");
+      expect(summaries).toEqual([]);
+      const long = "Keep the early decision. " + "🧭".repeat(3000);
       yield* act({ type: "post", id: "details", text: long, mentions: [] });
+      yield* act({ type: "post", id: "latest", text: "What changed?", mentions: [] });
       yield* act({ ...ping, id: "again", mentions: [b] });
-      expect(notices[4]).toContain("details");
-      expect(Buffer.byteLength(notices[4]!)).toBeLessThan(3600);
+      expect(notices[10]).toContain("details");
+      expect(notices[10]).toContain("Older messages summarized");
+      expect(summaries).toHaveLength(1);
+      expect(summaries[0]).toContain(long);
+      expect(summaries[0]).not.toContain("Private context");
+      expect(summaries[0]).not.toContain("What changed?");
+      expect(notices[10]).toContain("What changed?");
+      expect(notices[10]).not.toContain("Private context");
+      const { countTokens } = yield* Effect.promise(
+        () => import("gpt-tokenizer/encoding/o200k_base"),
+      );
+      expect(countTokens(notices[10]!.split("\n\nCurrent request: ")[0]!)).toBeLessThanOrEqual(
+        4096,
+      );
       const original = yield* act({ type: "read", messageId: "details" }, b);
       expect(original.messages[0]?.text).toBe(long);
+      // Two new members see the same range. The second one reuses the first's saved summary.
+      const firstId = ThreadId.make("first");
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) SELECT ${firstId},payload_json FROM orchestration_v2_projection_threads WHERE thread_id=${a}`;
+      const first = yield* receive(firstId, MessageId.make("first"), "Catch up", room.groupId);
+      expect(first).toContain("Older messages summarized");
+      expect(summaries).toHaveLength(2);
+      const secondId = ThreadId.make("second");
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) SELECT ${secondId},payload_json FROM orchestration_v2_projection_threads WHERE thread_id=${a}`;
+      const second = yield* receive(secondId, MessageId.make("second"), "Catch up", room.groupId);
+      expect(second).toContain("Older messages summarized");
+      expect(summaries).toHaveLength(2);
       expect(yield* Effect.isFailure(act({ type: "read", messageId: "private" }, b))).toBe(true);
     }).pipe(
       Effect.provide(
-        NodeSqliteClient.layer({ filename: ":memory:" }).pipe(Layer.provide(NodeServices.layer)),
+        ServerSettings.layerTest({ threadGroupsEnabled: true, groupChatCatchUpTokens: 4096 }),
+      ),
+      Effect.provide(
+        NodeSqliteClient.layer({ filename: ":memory:" }).pipe(
+          Layer.provideMerge(NodeServices.layer),
+        ),
       ),
     ),
 );

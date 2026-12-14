@@ -1,0 +1,114 @@
+import {
+  groupChatKey,
+  type MessageId,
+  type ProjectId,
+  type RunAttemptId,
+  type ThreadId,
+} from "@t3tools/contracts";
+import { derive } from "@t3tools/provider-core/server/IdAllocator";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ServerSettingsService } from "../serverSettings.ts";
+import { makeGroupHistory } from "./GroupChatHistory.ts";
+
+interface CatchUpRequest {
+  readonly threadId: ThreadId;
+  readonly attemptId: RunAttemptId | null;
+  readonly messageId: MessageId;
+  readonly newMemberGroup?: string | undefined;
+  readonly prompt: string;
+}
+
+// The queue holds the actual request, not a copy of the room. Resolve at provider delivery so
+// queueing, fallback from steer to start, and a new member's first prompt use the same cursor.
+export const makeGroupChatCatchUp = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const settings = yield* ServerSettingsService;
+  const groupHistory = yield* makeGroupHistory;
+  return Effect.fn("GroupChat.catchUp")(function* (request: CatchUpRequest) {
+    const { threadId, attemptId, messageId, newMemberGroup, prompt } = request;
+    const prefix = "group-chat:";
+    const suffix = ":" + threadId;
+    const mentionId =
+      messageId.startsWith(prefix) && messageId.endsWith(suffix)
+        ? messageId.slice(prefix.length, -suffix.length)
+        : undefined;
+    if (!newMemberGroup && !mentionId) return;
+    const config = yield* settings.getSettings;
+    if (!config.threadGroupsEnabled) return;
+    const [member] = yield* sql<{ groupId: string | null; projectId: ProjectId }>`
+      SELECT json_extract(payload_json,'$.group.id') AS groupId, json_extract(payload_json,'$.projectId') AS projectId
+      FROM orchestration_v2_projection_threads
+      WHERE thread_id=${threadId} AND deleted_at IS NULL AND archived_at IS NULL`;
+    if (!member) return;
+    const inbox = groupChatKey({ threadId });
+    const group = member.groupId ? groupChatKey({ groupId: member.groupId }) : null;
+    const [target] = mentionId
+      ? yield* sql<{ room: string; seq: number }>`
+        SELECT room,seq FROM group_chat_messages
+        WHERE id=${mentionId} AND room IN (${inbox}, ${group})
+        AND EXISTS (SELECT 1 FROM json_each(payload,'$.mentions') WHERE value=${threadId})`
+      : newMemberGroup === member.groupId
+        ? yield* sql<{
+            room: string;
+            seq: number;
+          }>`SELECT room,last AS seq FROM group_chat_heads WHERE room=${group}`
+        : [];
+    if (!target) return;
+    const { room, seq } = target;
+    // Codex can accept an unread steer and requeue it in a different run. A receipt is usable
+    // only while the recorded item still belongs to that attempt's run and is actually read.
+    const [last] = yield* sql<{ seq: number }>`
+      SELECT d.through_seq AS seq FROM group_chat_receipts d
+      JOIN orchestration_v2_projection_run_attempts a ON a.attempt_id=d.attempt_id AND a.thread_id=d.thread_id
+      JOIN orchestration_v2_projection_runs r ON r.run_id=a.run_id
+      JOIN orchestration_v2_projection_turn_items i ON i.turn_item_id=d.turn_item_id AND i.run_id=r.run_id
+      WHERE d.room=${room} AND d.thread_id=${threadId} AND i.status='completed'
+      AND ((r.status='completed' AND a.status='completed')
+        OR (a.attempt_id=${attemptId} AND r.status='running'
+          AND (json_extract(i.payload_json,'$.inputIntent') IN ('turn_start','queued_turn')
+            OR json_extract(i.payload_json,'$.completedAt') > json_extract(i.payload_json,'$.startedAt'))))
+      ORDER BY d.through_seq DESC LIMIT 1`;
+    const after = last?.seq ?? 0;
+    if (after >= seq) return;
+    // The current mention already has a verbatim body below the catch-up, outside its budget.
+    const history = yield* groupHistory({
+      room,
+      after,
+      through: mentionId ? seq - 1 : seq,
+      place: room === inbox ? "inbox" : "group",
+      tokens: config.groupChatCatchUpTokens ?? 16_000,
+      prompt,
+      projectId: member.projectId,
+      modelSelection: resolveProjectSettings(config, member.projectId).settings
+        .textGenerationModelSelection,
+    });
+    const itemId = derive.userTurnItem({ messageId });
+    const accepted =
+      !history.complete || attemptId === null
+        ? Effect.void
+        : sql`INSERT INTO group_chat_receipts(room,thread_id,through_seq,attempt_id,turn_item_id)
+        VALUES(${room},${threadId},${seq},${attemptId},${itemId}) ON CONFLICT DO NOTHING`.pipe(
+            Effect.asVoid,
+            Effect.catchCause(() =>
+              Effect.logWarning("Group catch-up receipt not saved; history may repeat.", {
+                threadId,
+                attemptId,
+              }),
+            ),
+          );
+    return {
+      text: history.text ? history.text + "\n\nCurrent request: " + prompt : prompt,
+      accepted,
+    };
+  });
+});
+
+export class GroupChatCatchUp extends Context.Service<
+  GroupChatCatchUp,
+  Effect.Success<typeof makeGroupChatCatchUp>
+>()("t3/orchestration-v2/GroupChatCatchUp") {}
+export const layer = Layer.effect(GroupChatCatchUp, makeGroupChatCatchUp);

@@ -51,6 +51,7 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { GroupChatCatchUp } from "./GroupChatCatchUp.ts";
 import {
   makeRestoreMissingWorktree,
   ThreadWorktreeRestore,
@@ -446,6 +447,7 @@ export const layer: Layer.Layer<
   | Path.Path
   | ServerConfig.ServerConfig
   | ServerSettings.ServerSettingsService
+  | GroupChatCatchUp
   | GitWorkflowService.GitWorkflowService
   | ProjectService.ProjectService
   | ProjectSetupScriptRunner.ProjectSetupScriptRunner
@@ -478,6 +480,7 @@ export const layer: Layer.Layer<
     const turnItemPositions = yield* TurnItemPositionStore.TurnItemPositionStoreV2;
     const backgroundCompactions = yield* BackgroundCompactionService.BackgroundCompactions;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
+    const groupChatCatchUp = yield* GroupChatCatchUp;
 
     // Build draining callbacks outside startup scope so they cannot retain full thread history.
     const makeRunControls = (input: {
@@ -1747,10 +1750,20 @@ export const layer: Layer.Layer<
         }),
       );
       const slashCommand = isSlashCommandMessage(providerMessage);
-      const messageText =
-        projection.groupHistory && !slashCommand
-          ? `${projection.groupHistory}\nCurrent message: ${promptText}`
-          : promptText;
+      const catchUp =
+        slashCommand || (manualResume && !unsentResumeMessage)
+          ? undefined
+          : yield* groupChatCatchUp({
+              threadId,
+              attemptId: attempt.id,
+              messageId: providerMessage.id,
+              newMemberGroup:
+                run.ordinal === 1 && providerMessage.createdBy === "user"
+                  ? providerMessage.context?.groupCatchUp
+                  : undefined,
+              prompt: promptText,
+            });
+      const messageText = catchUp?.text ?? promptText;
       const goalDriver =
         session.driver === "codex" ||
         session.driver === "claudeAgent" ||
@@ -2739,6 +2752,7 @@ export const layer: Layer.Layer<
       } = handoffContext;
       const retryHandoff = resumedRetryHandoff ?? (yield* prepareRetryHandoff(handoffContext));
       const carriesPendingContext =
+        catchUp !== undefined ||
         effectiveHandoffs.length > 0 ||
         retryHandoff.handoffs.length > 0 ||
         retryHandoff.attachments.length > 0 ||
@@ -3087,6 +3101,7 @@ export const layer: Layer.Layer<
           yield* inlineDeliveryLock.withPermits(1)(
             Effect.gen(function* () {
               if (promptDroppedOnTerminal) return;
+              if (catchUp) yield* catchUp.accepted;
               // After provider acceptance, failed delivery bookkeeping must not stop live ingestion.
               const nativeThreadId = targetThread.nativeThreadRef?.nativeId;
               yield* Effect.forEach(

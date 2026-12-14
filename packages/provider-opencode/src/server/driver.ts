@@ -236,6 +236,11 @@ function selectOpenCodeRuntimeTextGeneration(
         v1: v1.generateReviewGuide(input),
         v2: v2.generateReviewGuide(input),
       }),
+    generateGroupChatSummary: (input) =>
+      byOpenCodeRuntime(resolve, {
+        v1: v1.generateGroupChatSummary(input),
+        v2: v2.generateGroupChatSummary(input),
+      }),
     generateTranscriptionPostProcessing: (input) =>
       byOpenCodeRuntime(resolve, {
         v1: v1.generateTranscriptionPostProcessing(input),

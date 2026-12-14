@@ -20,6 +20,7 @@ import {
   sanitizeThreadTitle,
 } from "./textGenerationUtils.ts";
 
+export const GroupChatSummaryOutput = Schema.Struct({ summary: Schema.String });
 export const TranscriptionPostProcessingOutput = Schema.Struct({ transcription: Schema.String });
 
 // Only for runners that decode JSON from plain text: with an enforced schema, also asking for
@@ -219,6 +220,18 @@ export function fromRunner(
     };
   });
 
+  const generateGroupChatSummary: ProviderTextGeneration["generateGroupChatSummary"] = Effect.fn(
+    `${name}.generateGroupChatSummary`,
+  )(function* (input) {
+    return yield* run({
+      operation: "generateGroupChatSummary",
+      cwd: input.cwd,
+      modelSelection: input.modelSelection,
+      prompt: input.prompt,
+      outputSchema: GroupChatSummaryOutput,
+    });
+  });
+
   const generateTranscriptionPostProcessing: ProviderTextGeneration["generateTranscriptionPostProcessing"] =
     Effect.fn(`${name}.generateTranscriptionPostProcessing`)(function* (input) {
       return yield* run({
@@ -250,6 +263,7 @@ export function fromRunner(
     generateBranchName,
     generateThreadTitle,
     generateReviewGuide,
+    generateGroupChatSummary,
     generateTranscriptionPostProcessing,
   } satisfies ProviderTextGeneration;
 }

@@ -27,6 +27,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { GroupChatCatchUp } from "./GroupChatCatchUp.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -399,7 +400,12 @@ it.effect.each(storageCases)(
         Effect.provide(
           Layer.merge(ProviderTurnControlService.layer, RuntimeRequestService.layer).pipe(
             Layer.provide(
-              Layer.mergeAll(layerSessions, layerEvents, McpAppModelContext.layerEmpty),
+              Layer.mergeAll(
+                layerSessions,
+                layerEvents,
+                McpAppModelContext.layerEmpty,
+                Layer.succeed(GroupChatCatchUp, () => Effect.succeed(undefined)),
+              ),
             ),
           ),
         ),

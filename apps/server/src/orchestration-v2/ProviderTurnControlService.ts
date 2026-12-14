@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import { GroupChatCatchUp } from "./GroupChatCatchUp.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -108,6 +109,7 @@ export const layer: Layer.Layer<
   never,
   | EventSink.EventSinkV2
   | McpAppModelContext.McpAppModelContext
+  | GroupChatCatchUp
   | ProjectionStore.ProjectionStoreV2
   | ProviderSessionManager.ProviderSessionManagerV2
 > = Layer.effect(
@@ -117,6 +119,7 @@ export const layer: Layer.Layer<
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
+    const groupChatCatchUp = yield* GroupChatCatchUp;
 
     const load = Effect.fn("ProviderTurnControlService.load")(function* (input: {
       readonly threadId: ThreadId;
@@ -434,6 +437,19 @@ export const layer: Layer.Layer<
             mcpAppModelContext,
             input.threadId,
           );
+          const prompt = withMessageSenderNote(
+            message,
+            projectComposerContextForProvider({
+              text: message.text,
+              records: message.context?.records ?? [],
+            }),
+          );
+          const catchUp = yield* groupChatCatchUp({
+            threadId: input.threadId,
+            attemptId: loaded.providerTurn.runAttemptId,
+            messageId: message.id,
+            prompt,
+          });
           yield* loaded.session.value
             .steerTurn({
               threadId: input.threadId,
@@ -446,13 +462,7 @@ export const layer: Layer.Layer<
               ...(appContext.length === 0 ? {} : { appContext }),
               message: {
                 messageId: message.id,
-                text: withMessageSenderNote(
-                  message,
-                  projectComposerContextForProvider({
-                    text: message.text,
-                    records: message.context?.records ?? [],
-                  }),
-                ),
+                text: catchUp?.text ?? prompt,
                 attachments: message.attachments,
                 createdBy: message.createdBy,
                 creationSource: message.creationSource,
@@ -495,6 +505,7 @@ export const layer: Layer.Layer<
                 }),
               ),
             );
+          if (catchUp) yield* catchUp.accepted;
         },
         (effect, input) =>
           effect.pipe(

@@ -121,7 +121,18 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
+export interface GroupChatSummaryInput {
+  readonly cwd: string;
+  readonly prompt: string;
+  readonly modelSelection: ModelSelection;
+  readonly projectId: ProjectId;
+}
+
 export interface ProviderTextGeneration {
+  readonly generateGroupChatSummary: (
+    input: GroupChatSummaryInput,
+  ) => Effect.Effect<{ readonly summary: string }, TextGenerationError>;
+
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;
