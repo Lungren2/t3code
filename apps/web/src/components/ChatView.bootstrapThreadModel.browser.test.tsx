@@ -33,10 +33,18 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
   trackRpcRequestSent: () => {},
 }));
 
+const FX_PROVIDER = {
+  ...CODEX_PROVIDER,
+  instanceId: "fx",
+  driver: "fx",
+  models: [{ slug: "fx-test", name: "FX Test", isCustom: false, capabilities: null }],
+};
+
 async function openBootstrapThread(codex: Record<string, unknown>) {
   const thread = { ...threadWithHistory("thread-bootstrap", 0), title: "New thread" };
   const environment = installFakeEnvironment([thread], {
-    providers: [codex, CLAUDE_PROVIDER],
+    providers: [codex, CLAUDE_PROVIDER, FX_PROVIDER],
+    settings: { providerInstances: { fx: { driver: "fx", enabled: true } } },
     acceptCommands: true,
   });
   __setClientSettingsForTests({
@@ -57,7 +65,7 @@ async function openBootstrapThread(codex: Record<string, unknown>) {
 }
 
 // `t3` in a folder makes one empty thread there on Codex, whether or not Codex is installed.
-it("the empty thread the server made on Codex uses the agent that is set up", async () => {
+it("the empty Codex thread skips hidden providers and uses the next ready agent", async () => {
   await using _app = await openBootstrapThread({
     ...CODEX_PROVIDER,
     installed: false,
@@ -68,7 +76,8 @@ it("the empty thread the server made on Codex uses the agent that is set up", as
     setup: { canAuthenticate: true, canInstall: true },
   });
 
-  await expect.element(page.getByRole("button", { name: /Opus 4\.6/ })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /FX Test/ })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /Opus 4\.6/ })).not.toBeInTheDocument();
   await expect
     .element(page.getByRole("button", { name: "GPT-5.4", exact: true }))
     .not.toBeInTheDocument();
@@ -84,7 +93,7 @@ it("the empty thread the server made on Codex uses the agent that is set up", as
     expect(dispatchedCommands()).toContainEqual(
       expect.objectContaining({
         type: "message.dispatch",
-        modelSelection: expect.objectContaining({ instanceId: CLAUDE_PROVIDER.instanceId }),
+        modelSelection: expect.objectContaining({ instanceId: FX_PROVIDER.instanceId }),
       }),
     ),
   );
