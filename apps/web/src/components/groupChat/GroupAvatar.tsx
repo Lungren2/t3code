@@ -39,13 +39,18 @@ export function GroupAvatar({ id, compact = false }: { id: ThreadId | null; comp
     <span
       aria-hidden
       className={cn(
-        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-group-label shadow-sm ring-1 ring-group-ink/40",
-        compact ? "size-6" : "mt-3 size-10 @lg/message:mt-2 @lg/message:size-12",
+        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-group-label shadow-sm",
+        compact
+          ? "size-8 ring-2 ring-background"
+          : "mt-3 size-10 ring-1 ring-group-ink/40 @lg/message:mt-2 @lg/message:size-12",
         senderTone(id),
       )}
     >
       {id ? (
-        <svg viewBox="0 0 5 5" className="size-3/5 fill-current">
+        <svg
+          viewBox="0 0 5 5"
+          className={compact ? "size-1/2 fill-current" : "size-3/5 fill-current"}
+        >
           <path d={identicon(id)} />
         </svg>
       ) : isElectron && !failed ? (

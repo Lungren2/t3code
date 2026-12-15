@@ -34,12 +34,12 @@ import { GroupAvatar } from "./GroupAvatar";
 
 function ResponseDots() {
   return (
-    <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
+    <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className="size-1 rounded-full bg-current motion-safe:animate-pulse"
-          style={{ animationDuration: "1.2s", animationDelay: `${i * 160}ms` }}
+          className="size-1 rounded-full bg-current motion-safe:animate-typing-dot"
+          style={{ animationDelay: `${i * 145}ms` }}
         />
       ))}
     </span>
@@ -216,7 +216,7 @@ export function GroupChatPage({
           ) : (
             <InboxIcon className="size-4 shrink-0 text-muted-foreground" />
           )}
-          <div className="@container flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <h1 className="truncate text-sm font-semibold">{title}</h1>
             <div role="status" aria-atomic="true" className="sr-only">
               {activity}
@@ -224,25 +224,28 @@ export function GroupChatPage({
             {responding.size > 0 && (
               <div
                 aria-hidden="true"
-                className="flex shrink-0 items-center gap-1.5 text-xs font-medium [-webkit-app-region:no-drag]"
+                className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]"
               >
-                {Array.from(responding)
-                  .slice(0, 6)
-                  .map(([id, name], index) => (
-                    <Tooltip key={id}>
-                      <TooltipTrigger
-                        render={<span />}
-                        className={index >= 3 ? "hidden @sm:flex" : "flex"}
-                      >
-                        <GroupAvatar id={id} compact />
-                      </TooltipTrigger>
-                      <TooltipPopup side="bottom">{name}</TooltipPopup>
-                    </Tooltip>
-                  ))}
-                {responding.size > 3 && <span className="@sm:hidden">+{responding.size - 3}</span>}
-                {responding.size > 6 && (
-                  <span className="hidden @sm:inline">+{responding.size - 6}</span>
-                )}
+                <div className="flex -space-x-2">
+                  {Array.from(responding)
+                    .slice(0, 3)
+                    .map(([id, name]) => (
+                      <Tooltip key={id}>
+                        <TooltipTrigger
+                          render={<span />}
+                          className="flex motion-safe:animate-step-in"
+                        >
+                          <GroupAvatar id={id} compact />
+                        </TooltipTrigger>
+                        <TooltipPopup side="bottom">{name}</TooltipPopup>
+                      </Tooltip>
+                    ))}
+                  {responding.size > 3 && (
+                    <span className="flex size-8 items-center justify-center rounded-full bg-group-count text-xs font-medium text-foreground tabular-nums ring-2 ring-background motion-safe:animate-step-in">
+                      +{responding.size - 3}
+                    </span>
+                  )}
+                </div>
                 <ResponseDots />
               </div>
             )}

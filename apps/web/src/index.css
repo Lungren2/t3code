@@ -240,6 +240,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      compositor updates discrete frames instead of every vsync. */
   --animate-status-pulse: status-pulse 2s infinite;
   --animate-status-ping: status-ping 2s infinite;
+  --animate-typing-dot: typing-dot 1.25s ease-in-out infinite;
   /* Stash pulses hold a highlight for 1.2s; the row then eases back over 200ms, the count snaps.
      The row alternates two identical keyframes so each stash restarts it without a remount. */
   --animate-stash-pulse-row: stash-pulse-row 1400ms;
@@ -319,6 +320,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     oklch(from var(--group-self) 92% 0.068 h)
   );
   --color-group-ink: light-dark(var(--color-slate-950), var(--color-white));
+  --color-group-count: color-mix(in srgb, var(--foreground) 15%, var(--background));
   --color-message-action: var(--message-action);
   --color-message-action-foreground: var(--message-action-foreground);
   --color-message-action-hover: var(--message-action-hover);
@@ -386,6 +388,18 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     }
     100% {
       opacity: 1;
+    }
+  }
+  @keyframes typing-dot {
+    0%,
+    48%,
+    100% {
+      opacity: 0.5;
+      transform: translateY(1px);
+    }
+    24% {
+      opacity: 1;
+      transform: translateY(-3px);
     }
   }
   @keyframes step-in {
