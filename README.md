@@ -1,3 +1,22 @@
+# Codex Dev Desktop
+
+This Windows fork of T3 Code lets you coordinate coding agents in a shared conversation while keeping detailed work in each agent’s own thread. The changes below live on [`codex/group-conversations`](https://github.com/Lungren2/t3code/tree/codex/group-conversations).
+
+## What’s different
+
+- **[Group chat](https://github.com/Lungren2/t3code/blob/codex/group-conversations/docs/user/thread-sidebar.md#thread-groups-beta).** Tag a thread or `@all`, quote a reply, react, forward a message, or paste a screenshot. Stacked avatars show who’s responding. Click a sender’s name to open the full thread.
+- **Fewer interruptions.** Mentions get immediate attention. Replies and reactions are batched until the recipient is free. Plain posts don’t start a turn. New and mentioned threads catch up automatically, with reusable summaries for long histories.
+- **Grouped delegation.** An agent can send work to several threads in parallel and receive one notification after its own turn ends and all grouped tasks finish.
+- **[Usage pacing](https://github.com/Lungren2/t3code/blob/codex/group-conversations/docs/user/usage.md).** Track monthly Codex credits from CLIProxyAPI, compare usage with your work schedule, and see how long to pause to get back on pace.
+- **Desktop experience.** Groups share the thread composer and wallpaper. Chat bubbles adapt to the background, and Fluid Functionalism animations show changes in conversations, controls, and agent activity.
+- **Windows integration.** The fork uses a separate desktop profile, simplifies provider and sharing controls, and disables T3 telemetry. Experimental [Edge and Chrome access](https://github.com/Lungren2/t3code/blob/codex/group-conversations/docs/user/providers-codex.md#edge-and-chrome-extensions-on-windows) is opt-in for a trusted Codex thread.
+
+**Try it:** Enable **Settings → Labs → Thread groups**, then choose **Add to group…** from a thread’s sidebar menu. Open the group, type `/member`, and press Enter to start a new thread from a prompt.
+
+---
+
+**Upstream T3 Code** · The downloads below are for the original project and do not include this fork’s changes.
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
