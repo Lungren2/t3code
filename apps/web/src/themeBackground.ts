@@ -10,6 +10,7 @@ import { environmentSession } from "./state/session";
 import { getCustomThemes } from "./themePalette";
 
 const THEME_BACKGROUND_VARIABLE = "--theme-background-image";
+const THEME_TINT_VARIABLE = "--theme-background-tint";
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
 
 // The editor's draft preview replaces the root's theme id, so retries track this instead.
@@ -18,12 +19,50 @@ let shownKey: string | null = null;
 let loading: AbortController | null = null;
 let objectUrl: string | null = null;
 
+// Sample the already-local wallpaper once, not on every row or scroll. Use its hue
+// only: the chat palette sets lightness independently for predictable contrast.
+async function sampleWallpaper(url: string) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  if (url !== objectUrl) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  let red = 0,
+    green = 0,
+    blue = 0,
+    total = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i]!,
+      g = data[i + 1]!,
+      b = data[i + 2]!;
+    const weight = (Math.max(r, g, b) - Math.min(r, g, b)) * data[i + 3]!;
+    red += weight * r;
+    green += weight * g;
+    blue += weight * b;
+    total += weight;
+  }
+  if (!total) return;
+  const rgb = [red, green, blue].map((channel) => Math.round(channel / total));
+  if (Math.max(...rgb) - Math.min(...rgb) < 12) return;
+  document.documentElement.style.setProperty(THEME_TINT_VARIABLE, `rgb(${rgb.join(" ")})`);
+}
+
 function show(nextUrl: string | null): void {
   const root = document.documentElement;
+  root.style.removeProperty(THEME_TINT_VARIABLE);
   if (nextUrl === null) root.style.removeProperty(THEME_BACKGROUND_VARIABLE);
   else root.style.setProperty(THEME_BACKGROUND_VARIABLE, `url("${nextUrl}")`);
   if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
   objectUrl = nextUrl;
+  if (nextUrl && typeof Image !== "undefined") {
+    // Unsupported, withdrawn or unreadable images keep the active theme's accent.
+    void sampleWallpaper(nextUrl).catch(() => {});
+  }
 }
 
 async function loadBackground(

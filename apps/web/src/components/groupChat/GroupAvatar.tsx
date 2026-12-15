@@ -6,18 +6,18 @@ import { isElectron } from "../../env";
 import { cn } from "../../lib/utils";
 
 const tones = [
-  "text-sky-800 dark:text-sky-200",
+  "text-sky-900 dark:text-sky-200",
   "text-amber-900 dark:text-amber-200",
-  "text-violet-800 dark:text-violet-200",
-  "text-rose-800 dark:text-rose-200",
-  "text-cyan-800 dark:text-cyan-200",
+  "text-violet-900 dark:text-violet-200",
+  "text-rose-900 dark:text-rose-200",
+  "text-cyan-900 dark:text-cyan-200",
   "text-orange-900 dark:text-orange-200",
-  "text-fuchsia-800 dark:text-fuchsia-200",
-  "text-indigo-800 dark:text-indigo-100",
+  "text-fuchsia-900 dark:text-fuchsia-200",
+  "text-indigo-900 dark:text-indigo-100",
 ];
 
 export function senderTone(id: ThreadId | null) {
-  if (!id) return "text-emerald-800 dark:text-emerald-200";
+  if (!id) return "text-group-owner";
   return tones[(Hash.string(id) >>> 16) % tones.length]!;
 }
 
@@ -39,7 +39,7 @@ export function GroupAvatar({ id }: { id: ThreadId | null }) {
     <span
       aria-hidden
       className={cn(
-        "mt-1 inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-background shadow-sm ring-1 ring-foreground/25 @lg/message:size-12",
+        "mt-3 inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-group-label shadow-sm ring-1 ring-group-ink/40 @lg/message:mt-2 @lg/message:size-12",
         senderTone(id),
       )}
     >

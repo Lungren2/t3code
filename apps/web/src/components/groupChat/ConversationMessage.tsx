@@ -54,7 +54,7 @@ function ThreadMention({
       role="button"
       tabIndex={0}
       className={cn(
-        "cursor-pointer hover:underline focus-visible:underline",
+        "cursor-pointer underline decoration-current/60 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-current",
         mentionClass,
         senderTone(id),
       )}
@@ -95,7 +95,7 @@ function GroupImages({
             key={image.id}
             type="button"
             aria-label={gt`Preview ${{ label: image.name }}`}
-            className="block min-w-0 cursor-zoom-in overflow-hidden rounded-xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="block min-w-0 cursor-zoom-in overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-group-ink"
             onClick={() => setPreview(buildExpandedImagePreview(images, image.id))}
           >
             <AttachmentImage
@@ -170,20 +170,20 @@ export function ConversationMessage({
       tabIndex={-1}
       data-chat-message={message.id}
       className={cn(
-        "@container/message relative flex w-full scroll-m-5 items-start gap-3 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+        "@container/message relative flex w-full scroll-m-5 items-start gap-4 rounded-xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-group-ink",
         mine && "flex-row-reverse",
       )}
     >
       <GroupAvatar id={id} />
       <div
         className={cn(
-          "flex min-w-0 max-w-[calc(100%-7rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
+          "flex min-w-0 max-w-[calc(100%-8.5rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
           mine ? "items-end" : "items-start",
         )}
       >
         <h3
           className={cn(
-            "mb-1 max-w-full truncate px-1 text-xs/4 font-semibold dark:text-shadow-sm",
+            "mb-1 max-w-full truncate rounded-full bg-group-label/85 text-xs/6 font-semibold shadow-xs",
             tone,
           )}
         >
@@ -191,14 +191,16 @@ export function ConversationMessage({
             <GroupSender thread={sender} onOpen={onOpen} />
           ) : id ? (
             <button
-              className="block max-w-full cursor-pointer truncate text-start hover:underline"
+              className="block min-h-6 max-w-full min-w-6 cursor-pointer truncate rounded-full px-2 text-start hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current"
               onClick={() => onOpen(id)}
               aria-label={message.author.title}
             >
               {display(message.author)}
             </button>
           ) : (
-            name
+            <span className="block truncate px-2" dir="auto">
+              {name}
+            </span>
           )}
         </h3>
         <div
@@ -209,15 +211,20 @@ export function ConversationMessage({
             mine ? "rounded-se-none bg-group-outgoing" : "rounded-ss-none bg-group-incoming",
           )}
         >
-          <span
+          <svg
             aria-hidden
+            viewBox="0 0 14 16"
             className={cn(
-              "absolute top-0 h-3 w-2.5 bg-inherit [clip-path:path('M0_0H10V12Q10_9_1_2Q-1_0_0_0Z')] rtl:-scale-x-100",
-              mine ? "-end-2 -scale-x-100 rtl:scale-x-100" : "-start-2",
+              "pointer-events-none absolute top-0 h-4 w-3.5 rtl:-scale-x-100 forced-colors:hidden",
+              mine
+                ? "-end-3 -scale-x-100 fill-group-outgoing rtl:scale-x-100"
+                : "-start-3 fill-group-incoming",
             )}
-          />
+          >
+            <path d="M14 0H4C1 0 .5 3 2.7 4.8C8 9 12 12 12 16H14Z" />
+          </svg>
           {message.forwarded && (
-            <div className="mb-1 flex items-center gap-1 text-xs italic opacity-75">
+            <div className="mb-1 flex items-center gap-1 text-xs italic opacity-90">
               <ForwardIcon className="size-3" />
               <span className="truncate">{gt`Forwarded · ${{ author: display(message.forwarded.author) }}`}</span>
             </div>
@@ -225,7 +232,7 @@ export function ConversationMessage({
           {message.reply && (
             <button
               type="button"
-              className="mb-1.5 block w-full min-w-0 cursor-pointer rounded-lg hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="mb-1.5 block w-full min-w-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-group-ink"
               onClick={() => onJump(message.reply!.id)}
             >
               <ReplyPreview message={message.reply} names={names} />
@@ -275,7 +282,10 @@ export function ConversationMessage({
                   cwd={undefined}
                   lineBreaks
                   parseRawHtml={false}
-                  className={cn("text-inherit", mine && "user-message-markdown")}
+                  className={cn(
+                    "text-inherit [--info-foreground:currentColor] [&_a]:underline! [&_a]:underline-offset-2",
+                    mine && "user-message-markdown",
+                  )}
                   extensions={mine ? USER_MESSAGE_MARKDOWN : undefined}
                   headingLevelOffset={MESSAGE_HEADING_LEVEL}
                 />
@@ -287,7 +297,7 @@ export function ConversationMessage({
             <TimelineRowTimestamp
               createdAt={new Date(message.at).toISOString()}
               timestampFormat={timestampFormat}
-              className="ms-auto me-0 text-2xs leading-4 text-group-ink/80 select-none"
+              className="ms-auto me-0 text-2xs leading-4 text-group-ink/90 select-none"
               alwaysVisible
               timeOnly
             />
@@ -310,7 +320,7 @@ export function ConversationMessage({
                 <MenuTrigger
                   render={
                     <Button
-                      size="icon-xs-pill"
+                      size="icon-xs"
                       variant="ghost-muted"
                       aria-label={gt`More actions for ${{ name: display(message.author) }}`}
                     />
@@ -344,11 +354,7 @@ export function ConversationMessage({
               <Menu>
                 <MenuTrigger
                   render={
-                    <Button
-                      size="icon-xs-pill"
-                      variant="ghost-muted"
-                      aria-label={gt`Add a reaction`}
-                    />
+                    <Button size="icon-xs" variant="ghost-muted" aria-label={gt`Add a reaction`} />
                   }
                 >
                   <SmilePlusIcon />
@@ -364,7 +370,7 @@ export function ConversationMessage({
                 </MenuPopup>
               </Menu>
               <Button
-                size="icon-xs-pill"
+                size="icon-xs"
                 className="@max-lg/message:hidden"
                 variant="ghost-muted"
                 aria-label={gt`Reply`}
@@ -407,7 +413,7 @@ export function ConversationMessage({
           </div>
         )}
         {show && emojis.length > 0 && (
-          <div className="mt-1 max-w-full space-y-1 px-2 text-xs text-muted-foreground">
+          <div className="mt-1 max-w-full space-y-1 rounded-xl bg-group-label px-2 py-1 text-xs text-group-ink">
             {message.reactions.map((r) => (
               <div key={r.author.threadId ?? "user"} className="wrap-anywhere">
                 {r.emoji} {display(r.author)}

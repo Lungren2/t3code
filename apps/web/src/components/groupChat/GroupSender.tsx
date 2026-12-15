@@ -66,7 +66,7 @@ export function GroupSender({
           type="button"
           aria-label={thread.title}
           onClick={() => onOpen(thread.id)}
-          className="block max-w-full cursor-pointer truncate rounded-sm text-start hover:underline focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+          className="block min-h-6 max-w-full min-w-6 cursor-pointer truncate rounded-full px-2 text-start hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current"
         />
       }
     >

@@ -294,10 +294,30 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-background: var(--background);
   --color-message: var(--message-surface);
   --color-message-foreground: var(--contrast-message-foreground);
-  --color-group-outgoing: light-dark(var(--color-emerald-100), var(--color-teal-800));
-  --color-group-incoming: light-dark(var(--color-blue-100), var(--color-slate-700));
-  --color-group-quote-user: light-dark(var(--color-emerald-200), var(--color-emerald-950));
-  --color-group-quote-agent: light-dark(var(--color-blue-200), var(--color-blue-950));
+  --color-group-outgoing: light-dark(
+    oklch(from var(--group-self) 94% 0.055 h),
+    oklch(from var(--group-self) 43% 0.081 h)
+  );
+  --color-group-incoming: light-dark(
+    oklch(from var(--group-base) 92% 0.04 h),
+    oklch(from var(--group-base) 38% 0.057 h)
+  );
+  --color-group-quote-user: light-dark(
+    oklch(from var(--group-self) 87% 0.09 h),
+    oklch(from var(--group-self) 27% 0.06 h)
+  );
+  --color-group-quote-agent: light-dark(
+    oklch(from var(--group-base) 86% 0.078 h),
+    oklch(from var(--group-base) 27% 0.07 h)
+  );
+  --color-group-label: light-dark(
+    oklch(from var(--group-base) 99% 0.008 h),
+    oklch(from var(--group-base) 20% 0.025 h)
+  );
+  --color-group-owner: light-dark(
+    oklch(from var(--group-self) 34% 0.08 h),
+    oklch(from var(--group-self) 92% 0.068 h)
+  );
   --color-group-ink: light-dark(var(--color-slate-950), var(--color-white));
   --color-message-action: var(--message-action);
   --color-message-action-foreground: var(--message-action-foreground);
@@ -1238,6 +1258,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --popover: var(--color-white);
   --popover-foreground: var(--color-zinc-900);
   --primary: oklch(0.488 0.217 264);
+  --group-base: oklch(from var(--theme-background-tint, var(--primary)) 50% 0.1 h / 1);
+  --group-self: oklch(from var(--group-base) l c calc(h - 60));
   --primary-foreground: var(--color-white);
   --secondary: var(--color-zinc-50);
   --secondary-foreground: var(--color-zinc-800);
