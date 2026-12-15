@@ -3,7 +3,6 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ThreadId } from "@t3tools/contracts";
 import { useMessages } from "gt-react";
-import { ArrowUpRightIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useProject } from "../../state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "../../state/environments";
@@ -70,20 +69,13 @@ export function GroupSender({
           type="button"
           aria-label={thread.title}
           onClick={() => onOpen(thread.id)}
-          className="group/sender mb-1 flex max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-start text-xs focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
+          className="block max-w-full cursor-pointer truncate rounded-sm text-start hover:underline focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         />
       }
     >
-      <span
-        dir="auto"
-        className={cn("truncate font-semibold group-hover/sender:underline", className)}
-      >
+      <span dir="auto" className={cn("font-semibold", className)}>
         {thread.title}
       </span>
-      <span className="max-w-[min(40%,9rem)] shrink-0 truncate text-3xs text-muted-foreground">
-        {model.modelLabel}
-      </span>
-      <ArrowUpRightIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
     </ThreadHoverCardTrigger>
   );
 }

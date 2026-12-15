@@ -1,10 +1,16 @@
-import type { GroupChatMessage, ThreadId } from "@t3tools/contracts";
+import type {
+  ChatImageAttachment,
+  EnvironmentId,
+  GroupChatMessage,
+  ThreadId,
+} from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { projectMonogram } from "@t3tools/shared/projectMonogram";
-import { isElectron } from "../../env";
-import { projectColor } from "../../projectIdentity";
-import { projectIconColorClassName } from "../../projectIconColors";
-import { ProjectMonogram } from "../ProjectMonogram";
+import { GroupAvatar, senderTone } from "./GroupAvatar";
+import { useAssetUrls } from "../../assets/assetUrls";
+import { AttachmentImage } from "../media/AttachmentImage";
+import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
+import { buildExpandedImagePreview, type ExpandedImagePreview } from "../chat/ExpandedImagePreview";
+import { useGroupName } from "./GroupProfile";
 import { GroupSender } from "./GroupSender";
 import { ReplyPreview } from "./ReplyPreview";
 import { GROUP_MENTION_KIND, groupMentionMarkdown } from "./inlineMentions";
@@ -12,9 +18,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import {
   MESSAGE_BUBBLE_CLASS,
   MESSAGE_HEADING_LEVEL,
-  MessageAuthorHeading,
   USER_MESSAGE_MARKDOWN,
-  userMessageBubbleClass,
   TimelineRowTimestamp,
 } from "../chat/TimelineRowParts";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -26,37 +30,67 @@ import {
   ChevronDownIcon,
   LockKeyholeIcon,
   ArrowUpRightIcon,
-  UserRoundIcon,
 } from "lucide-react";
 import { useState } from "react";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 
-function UserAvatar() {
-  const [failed, setFailed] = useState(false);
+const mentionClass = "text-xs font-medium wrap-anywhere";
+
+function GroupImages({
+  attachments,
+  environmentId,
+}: {
+  attachments: readonly ChatImageAttachment[];
+  environmentId: EnvironmentId;
+}) {
+  const gt = useGT();
+  const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
+  const urls = useAssetUrls(
+    environmentId,
+    attachments.map(({ id }) => ({ _tag: "attachment", attachmentId: id })),
+  );
+  const images = attachments.map((image, index) => ({ ...image, previewUrl: urls[index] ?? "" }));
+  const single = images.length === 1;
   return (
-    <span
-      aria-hidden
-      className="inline-flex size-7 shrink-0 items-center justify-center self-start overflow-hidden rounded-full bg-muted text-muted-foreground"
-    >
-      {isElectron && !failed ? (
-        <img
-          src="/group-avatar.jpg"
-          alt=""
-          className="size-full object-cover"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        <UserRoundIcon className="size-4" />
+    <div className={cn("mb-1 grid max-w-full gap-1", single ? "w-fit" : "w-80 grid-cols-2")}>
+      {images.map((image) =>
+        image.previewUrl ? (
+          <button
+            key={image.id}
+            type="button"
+            aria-label={gt`Preview ${{ label: image.name }}`}
+            className="block min-w-0 cursor-zoom-in overflow-hidden rounded-xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onClick={() => setPreview(buildExpandedImagePreview(images, image.id))}
+          >
+            <AttachmentImage
+              src={image.previewUrl}
+              alt={image.name}
+              name={image.name}
+              mimeType={image.mimeType}
+              decoding="async"
+              loading="lazy"
+              className={
+                single ? "max-h-64 max-w-full object-contain" : "aspect-4/3 w-full object-cover"
+              }
+            />
+          </button>
+        ) : (
+          <span key={image.id} className="truncate rounded-xl bg-group-ink/10 px-3 py-2 text-xs">
+            {image.name}
+          </span>
+        ),
       )}
-    </span>
+      {preview && <ExpandedImageDialog preview={preview} onClose={() => setPreview(null)} />}
+    </div>
   );
 }
 
 const quickEmoji = ["👍", "❤️", "😂", "😮", "🙏", "👀", "🎉", "✅", "🤔", "👎"];
 
 export function ConversationMessage({
+  environmentId,
   message,
   sender,
   names,
@@ -68,6 +102,7 @@ export function ConversationMessage({
   onJump,
   group,
 }: {
+  environmentId: EnvironmentId;
   message: GroupChatMessage;
   sender: EnvironmentThreadShell | undefined;
   names: ReadonlyMap<ThreadId, string>;
@@ -84,10 +119,10 @@ export function ConversationMessage({
   const [show, setShow] = useState(false);
   const mine = !message.author.threadId;
   const id = message.author.threadId;
-  const color = id ? projectColor(id) : null;
-  const tone = color ? projectIconColorClassName(color) : undefined;
+  const name = useGroupName();
+  const tone = senderTone(id);
   const display = (author: GroupChatMessage["author"]) =>
-    author.threadId ? (names.get(author.threadId) ?? author.title) : gt`You`;
+    author.threadId ? (names.get(author.threadId) ?? author.title) : name;
   const yours = message.reactions.find((r) => !r.author.threadId)?.emoji;
   const choose = (emoji: string) => {
     react(yours === emoji ? null : emoji);
@@ -101,52 +136,52 @@ export function ConversationMessage({
       tabIndex={-1}
       data-chat-message={message.id}
       className={cn(
-        "relative flex scroll-m-5 items-start gap-2 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+        "@container/message relative flex w-full scroll-m-5 items-start gap-3 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
         mine && "flex-row-reverse",
       )}
     >
-      {color ? (
-        <ProjectMonogram
-          text={projectMonogram(display(message.author))}
-          color={color}
-          className="size-7 self-start"
-        />
-      ) : (
-        <UserAvatar />
-      )}
+      <GroupAvatar id={id} />
       <div
         className={cn(
-          "flex min-w-0 max-w-[min(80%,calc(100%-4.5rem))] flex-col sm:max-w-[min(80%,calc(100%-6rem))]",
+          "flex min-w-0 max-w-[calc(100%-7rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
           mine ? "items-end" : "items-start",
         )}
       >
-        <div
+        <h3
           className={cn(
-            mine ? userMessageBubbleClass({ padded: false }) : MESSAGE_BUBBLE_CLASS,
-            "group/msg max-w-full px-3 pt-2.5",
-            emojis.length ? "pb-3" : "pb-2",
-            mine
-              ? "rounded-se-md"
-              : "rounded-ss-md bg-card text-foreground ring-1 ring-inset ring-border/70",
+            "mb-1 max-w-full truncate px-1 text-xs/4 font-semibold dark:text-shadow-sm",
+            tone,
           )}
         >
-          {mine && <MessageAuthorHeading>{gt`You`}</MessageAuthorHeading>}
           {sender ? (
             <GroupSender thread={sender} className={tone} onOpen={onOpen} />
+          ) : id ? (
+            <button
+              className="block max-w-full cursor-pointer truncate text-start hover:underline"
+              onClick={() => onOpen(id)}
+              aria-label={message.author.title}
+            >
+              {display(message.author)}
+            </button>
           ) : (
-            id && (
-              <button
-                className={cn(
-                  "mb-1 block max-w-full cursor-pointer truncate text-start text-xs font-semibold hover:underline",
-                  tone,
-                )}
-                onClick={() => onOpen(id)}
-                aria-label={message.author.title}
-              >
-                {display(message.author)}
-              </button>
-            )
+            name
           )}
+        </h3>
+        <div
+          className={cn(
+            MESSAGE_BUBBLE_CLASS,
+            "group/msg w-fit max-w-full px-3.5 pt-2 text-sm text-group-ink shadow-sm",
+            emojis.length ? "pb-3" : "pb-2",
+            mine ? "rounded-se-none bg-group-outgoing" : "rounded-ss-none bg-group-incoming",
+          )}
+        >
+          <span
+            aria-hidden
+            className={cn(
+              "absolute top-0 h-3 w-2.5 bg-inherit [clip-path:path('M0_0H10V12Q10_9_1_2Q-1_0_0_0Z')] rtl:-scale-x-100",
+              mine ? "-end-2 -scale-x-100 rtl:scale-x-100" : "-start-2",
+            )}
+          />
           {message.forwarded && (
             <div className="mb-1 flex items-center gap-1 text-xs italic opacity-75">
               <ForwardIcon className="size-3" />
@@ -162,22 +197,29 @@ export function ConversationMessage({
               <ReplyPreview message={message.reply} names={names} />
             </button>
           )}
+          {message.attachments && message.attachments.length > 0 && (
+            <GroupImages environmentId={environmentId} attachments={message.attachments} />
+          )}
           <div className="flex min-w-0 flex-wrap items-end gap-x-2">
             <div className="min-w-0 max-w-full">
               {!inline && message.mentionAll && (
-                <span className="me-1 font-semibold text-info-foreground">@all</span>
+                <span className={cn("me-1", mentionClass, senderTone(null))}>@all</span>
               )}
               {!inline &&
                 message.mentions.map((t) => (
                   <button
                     key={t}
-                    className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-info-foreground hover:underline"
+                    className={cn(
+                      "me-1 max-w-full cursor-pointer truncate align-bottom hover:underline",
+                      mentionClass,
+                      senderTone(t),
+                    )}
                     onClick={() => onOpen(t)}
                   >
                     @{names.get(t) ?? t}
                   </button>
                 ))}
-              {(inline || !message.mentionOnly) && (
+              {message.text && (inline || !message.mentionOnly) && (
                 <ChatMarkdown
                   text={inline ? groupMentionMarkdown(message.text, spans) : message.text}
                   renderContextReference={
@@ -190,14 +232,15 @@ export function ConversationMessage({
                           const target = tag.threadId;
                           if (target === null)
                             return (
-                              <span className="font-semibold text-info-foreground">{text}</span>
+                              <span className={cn(mentionClass, senderTone(null))}>{text}</span>
                             );
                           return (
                             <button
                               type="button"
                               className={cn(
-                                "cursor-pointer text-start font-semibold wrap-anywhere hover:underline",
-                                projectIconColorClassName(projectColor(target)),
+                                "inline cursor-pointer text-start hover:underline",
+                                mentionClass,
+                                senderTone(target),
                               )}
                               onClick={() => onOpen(target)}
                               data-markdown-copy={text}
@@ -211,7 +254,7 @@ export function ConversationMessage({
                   cwd={undefined}
                   lineBreaks
                   parseRawHtml={false}
-                  className={mine ? "text-message-foreground user-message-markdown" : ""}
+                  className={cn("text-inherit", mine && "user-message-markdown")}
                   extensions={mine ? USER_MESSAGE_MARKDOWN : undefined}
                   headingLevelOffset={MESSAGE_HEADING_LEVEL}
                 />
@@ -223,7 +266,7 @@ export function ConversationMessage({
             <TimelineRowTimestamp
               createdAt={new Date(message.at).toISOString()}
               timestampFormat={timestampFormat}
-              className="ms-auto me-0 text-3xs leading-4 select-none"
+              className="ms-auto me-0 text-2xs leading-4 text-group-ink/80 select-none"
               alwaysVisible
               timeOnly
             />
@@ -231,9 +274,17 @@ export function ConversationMessage({
           <div
             role="group"
             aria-label={gt`React, reply or forward`}
-            className="transition-opacity sm:pointer-fine:pointer-events-none sm:pointer-fine:opacity-0 sm:pointer-fine:group-hover/msg:pointer-events-auto sm:pointer-fine:group-hover/msg:opacity-100 sm:pointer-fine:focus-within:pointer-events-auto sm:pointer-fine:focus-within:opacity-100 sm:pointer-fine:has-data-[popup-open]:opacity-100"
+            className={cn(
+              "absolute top-1/2 -translate-y-1/2 px-1 transition-opacity pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/msg:pointer-events-auto pointer-fine:group-hover/msg:opacity-100 pointer-fine:focus-within:pointer-events-auto pointer-fine:focus-within:opacity-100 pointer-fine:has-data-[popup-open]:opacity-100",
+              mine ? "end-full" : "start-full",
+            )}
           >
-            <div className="absolute -top-2 end-1 rounded-full bg-popover shadow-sm ring-1 ring-border/60">
+            <div
+              className={cn(
+                "flex items-center rounded-full bg-popover p-0.5 text-popover-foreground shadow-sm ring-1 ring-border",
+                mine && "flex-row-reverse",
+              )}
+            >
               <Menu>
                 <MenuTrigger
                   render={
@@ -269,18 +320,11 @@ export function ConversationMessage({
                   )}
                 </MenuPopup>
               </Menu>
-            </div>
-            <div
-              className={cn(
-                "absolute top-1/2 flex -translate-y-1/2 items-center",
-                mine ? "end-full flex-row-reverse pe-1" : "start-full ps-1",
-              )}
-            >
               <Menu>
                 <MenuTrigger
                   render={
                     <Button
-                      size="icon-sm-pill"
+                      size="icon-xs-pill"
                       variant="ghost-muted"
                       aria-label={gt`Add a reaction`}
                     />
@@ -299,8 +343,8 @@ export function ConversationMessage({
                 </MenuPopup>
               </Menu>
               <Button
-                size="icon-sm-pill"
-                className="max-sm:hidden"
+                size="icon-xs-pill"
+                className="@max-lg/message:hidden"
                 variant="ghost-muted"
                 aria-label={gt`Reply`}
                 title={gt`Reply`}
@@ -330,7 +374,7 @@ export function ConversationMessage({
                   aria-expanded={show}
                   aria-label={emoji + " " + people.join(", ")}
                   className={cn(
-                    "flex cursor-pointer items-center gap-1 rounded-full border bg-background px-1.5 text-xs leading-5 text-foreground shadow-xs",
+                    "flex cursor-pointer items-center gap-1 rounded-full border bg-popover px-2 text-sm leading-6 text-popover-foreground shadow-sm",
                     emoji === yours && "border-info",
                   )}
                 >

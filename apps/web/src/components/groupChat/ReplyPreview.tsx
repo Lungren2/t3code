@@ -1,8 +1,7 @@
 import type { GroupChatMessage, ThreadId } from "@t3tools/contracts";
-import { useGT } from "gt-react";
 import { cn } from "../../lib/utils";
-import { projectColor } from "../../projectIdentity";
-import { projectIconColorClassName } from "../../projectIconColors";
+import { useGroupName } from "./GroupProfile";
+import { senderTone } from "./GroupAvatar";
 
 export function ReplyPreview({
   message,
@@ -11,19 +10,19 @@ export function ReplyPreview({
   message: Pick<GroupChatMessage, "author" | "text">;
   names: ReadonlyMap<ThreadId, string>;
 }) {
-  const gt = useGT();
+  const name = useGroupName();
   const { threadId, title } = message.author;
   return (
     <span
       className={cn(
-        "block w-full min-w-0 overflow-hidden rounded-lg border-s-3 border-current bg-foreground/5 px-2.5 py-1.5 text-start text-xs/4 dark:bg-black/25",
-        threadId ? projectIconColorClassName(projectColor(threadId)) : "text-info-foreground",
+        "block w-full min-w-0 overflow-hidden rounded-xl px-3 py-2 text-start text-xs/4 text-group-ink",
+        threadId ? "bg-group-quote-agent" : "bg-group-quote-user",
       )}
     >
-      <strong className="block truncate font-semibold" dir="auto">
-        {threadId ? (names.get(threadId) ?? title) : gt`You`}
+      <strong className={cn("block truncate font-semibold", senderTone(threadId))} dir="auto">
+        {threadId ? (names.get(threadId) ?? title) : name}
       </strong>
-      <span dir="auto" className="mt-0.5 line-clamp-2 text-foreground/75 wrap-anywhere">
+      <span dir="auto" className="mt-0.5 line-clamp-2 wrap-anywhere">
         {message.text}
       </span>
     </span>
