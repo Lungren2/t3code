@@ -73,6 +73,41 @@ export interface LocalFilePathFallbackEntry {
   readonly file?: File;
 }
 
+export async function prepareComposerImage(file: File) {
+  const unreadable = () => m(msg`'${{ name: file.name }}' could not be read as an image.`);
+  try {
+    const result = await prepareImageForAttachment(file, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, {
+      resize: readResizeImageAttachments(),
+    });
+    if (!result.ok) {
+      return {
+        error:
+          result.reason === "unreadable"
+            ? unreadable()
+            : m(msg`'${{ name: file.name }}' is too large to attach, even after compression.`),
+      };
+    }
+    await inheritComposerImageThumbnail(file, result.file);
+    await readComposerImageBytes(result.file);
+    rememberComposerImageSource(file, result.file);
+    return { file: result.file };
+  } catch {
+    return { error: unreadable() };
+  }
+}
+
+export function composerImageAttachment(id: string, file: File): ComposerImageAttachment {
+  return {
+    type: "image",
+    id,
+    name: file.name || "image",
+    mimeType: file.type,
+    sizeBytes: file.size,
+    previewUrl: URL.createObjectURL(file),
+    file,
+  };
+}
+
 /**
  * Takes files into the draft: validates and reserves slots, compresses images, inserts
  * their inline chips, folds large pastes into text attachments, and confirms removing a referenced image.
@@ -453,23 +488,11 @@ export function useComposerAttachmentIntake(input: {
         )
       )
         continue;
-      // A rejection must still reach the cleanup below: a leaked
-      // placeholder would block sending from this draft for good.
-      const result = await prepareImageForAttachment(file, PROVIDER_SEND_TURN_MAX_IMAGE_BYTES, {
-        resize: readResizeImageAttachments(),
-      }).catch(() => ({ ok: false, reason: "unreadable" }) as const);
-      if (!result.ok) {
-        compressionErrors.set(
-          id,
-          result.reason === "unreadable"
-            ? m(msg`'${{ name: file.name }}' could not be read as an image.`)
-            : m(msg`'${{ name: file.name }}' is too large to attach, even after compression.`),
-        );
+      const result = await prepareComposerImage(file);
+      if (!result.file) {
+        compressionErrors.set(id, result.error);
         continue;
       }
-      await inheritComposerImageThumbnail(file, result.file);
-      await readComposerImageBytes(result.file);
-      rememberComposerImageSource(file, result.file);
       compressed.push({ id, file: result.file });
     }
     pendingInsertion?.dispose();
@@ -477,15 +500,7 @@ export function useComposerAttachmentIntake(input: {
     const completionTargetKey = movedThread ? composerTargetKey(movedThread) : attachmentTargetKey;
     const nextImages: ComposerImageAttachment[] = compressed
       .filter(({ id }) => isPreparingComposerImage(completionTargetKey, id))
-      .map(({ id, file }) => ({
-        type: "image",
-        id,
-        name: file.name || "image",
-        mimeType: file.type,
-        sizeBytes: file.size,
-        previewUrl: URL.createObjectURL(file),
-        file,
-      }));
+      .map(({ id, file }) => composerImageAttachment(id, file));
     const unrestoredImageNames: string[] = [];
     const draftStore = useComposerDraftStore.getState();
     const storedImageIds = joinPreparedImagesToDraft(

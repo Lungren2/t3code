@@ -15,8 +15,23 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isInsideMarkdownCode } from "@t3tools/shared/composerContextReferences";
 import { T, useGT, useMessages } from "gt-react";
 import { SquarePenIcon } from "lucide-react";
-import { useId, useState, type RefObject } from "react";
+import { useEffect, useId, useState, type ClipboardEvent, type RefObject } from "react";
 import { create } from "zustand";
+import type { ComposerImageAttachment } from "../../composerDraftStore";
+import { isImageAttachment } from "../../types";
+import {
+  getUploadedAttachments,
+  releaseDraftAttachment,
+  startAttachmentUpload,
+  useAttachmentUploadStore,
+} from "../../lib/attachmentUploadQueue";
+import { ComposerAttachmentMediaRow } from "../chat/ComposerAttachmentStrip";
+import { composerImageDedupKey } from "../chat/composerAttachmentFiles";
+import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
+import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
+import type { PreparingComposerImage } from "../chat/preparingComposerImages";
+import { composerImageAttachment, prepareComposerImage } from "../chat/useComposerAttachmentIntake";
+import { groupImagePaste } from "./groupImagePaste";
 import { cn, randomUUID } from "../../lib/utils";
 import { senderTone } from "./GroupAvatar";
 import {
@@ -64,11 +79,41 @@ import {
 interface Draft {
   text: string;
   targets: MentionTargets;
+  images: readonly ComposerImageAttachment[];
+  preparing: readonly PreparingComposerImage[];
+  imageError?: string | null;
   member?: MemberDraft | undefined;
   reply?: { room: GroupChatRoom; message: GroupChatMessage } | undefined;
 }
-const blank: Draft = { text: "", targets: new Map() };
+const blank: Draft = { text: "", targets: new Map(), images: [], preparing: [] };
 const drafts = create<Record<string, Draft | undefined>>(() => ({}));
+
+function releaseImage(image: ComposerImageAttachment) {
+  releaseDraftAttachment(image);
+  URL.revokeObjectURL(image.previewUrl);
+}
+
+async function prepareImages(key: string, pending: readonly PreparingComposerImage[]) {
+  for (const item of pending) {
+    if (!drafts.getState()[key]?.preparing.includes(item)) continue;
+    const result = await prepareComposerImage(item.file);
+    const current = drafts.getState()[key];
+    if (!current?.preparing.includes(item)) continue;
+    const next = { ...current, preparing: current.preparing.filter((image) => image !== item) };
+    if (result.file) {
+      const image = composerImageAttachment(item.id, result.file);
+      const fingerprint = composerImageDedupKey(image);
+      if (next.images.some((other) => composerImageDedupKey(other) === fingerprint)) {
+        URL.revokeObjectURL(image.previewUrl);
+      } else {
+        next.images = [...next.images, image];
+      }
+    } else {
+      next.imageError = result.error;
+    }
+    drafts.setState({ [key]: next });
+  }
+}
 function draftKey(environmentId: EnvironmentId, room: GroupChatRoom) {
   return JSON.stringify([environmentId, groupChatKey(room)]);
 }
@@ -106,7 +151,19 @@ export function GroupComposer({
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const key = draftKey(environmentId, room);
   const draft = drafts((s) => s[key] ?? blank);
-  const { reply, text, targets, member } = draft;
+  const { reply, text, targets, member, images, preparing } = draft;
+  const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
+  const hasImages = images.length + preparing.length > 0;
+  const uploaded = useAttachmentUploadStore(({ uploadsByImageId }) =>
+    images.every(({ id }) => {
+      const upload = uploadsByImageId[id];
+      return upload?.status === "ready" && upload.environmentId === environmentId;
+    }),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the upload queue survives navigation between rooms
+  useEffect(() => {
+    for (const image of images) startAttachmentUpload({ environmentId, image });
+  }, [environmentId, images]);
   const post = resolveGroupMentions(text.trim(), targets, names);
   const hasMentions = post.inlineMentions.length > 0;
   const [busy, setBusy] = useState(false);
@@ -118,11 +175,17 @@ export function GroupComposer({
   const group = "groupId" in room ? members[0]?.group : null;
   const startMember = useStartGroupMember();
   const template = member && members.find((t) => t.id === member.source);
-  const canCreate = !!group && !member && !reply && !hasMentions;
+  const canCreate = !!group && !member && !reply && !hasMentions && !hasImages;
   const listId = useId();
   const position = Math.min(cursor ?? text.length, text.length);
   const lengthWarning = getComposerLengthWarning(post.text.length, GROUP_CHAT_MESSAGE_MAX_CHARS, m);
-  const canSend = !busy && !lengthWarning && !!post.text && (!member || (!!template && !!group));
+  const canSend =
+    !busy &&
+    !lengthWarning &&
+    preparing.length === 0 &&
+    uploaded &&
+    (!!post.text || images.length > 0) &&
+    (!member || (!!template && !!group));
   const prefix = text.slice(0, position);
   const trigger =
     !dismissed && canCreate && text.startsWith("/") ? detectComposerTrigger(text, position) : null;
@@ -176,7 +239,24 @@ export function GroupComposer({
     setSelected(null);
     setDismissed(false);
     setError(null);
-    drafts.setState({ [key]: { ...draft, ...change } });
+    drafts.setState((state) => ({ [key]: { ...(state[key] ?? blank), ...change } }));
+  };
+  const paste = (event: ClipboardEvent<HTMLElement>) => {
+    const current = drafts.getState()[key] ?? blank;
+    if (busy || current.member) return;
+    const result = groupImagePaste(event, current.images.length + current.preparing.length);
+    if (!result) return;
+    edit({ preparing: [...current.preparing, ...result.pending], imageError: result.error });
+    void prepareImages(key, result.pending);
+  };
+  const removeImage = (id: string) => {
+    const image = images.find((item) => item.id === id);
+    if (image) releaseImage(image);
+    edit({
+      images: images.filter((item) => item.id !== id),
+      preparing: preparing.filter((item) => item.id !== id),
+      imageError: null,
+    });
   };
   const beginMember = (prompt: string, returnText: string) => {
     if (!canCreate || !members[0]) return;
@@ -208,7 +288,19 @@ export function GroupComposer({
     mention(text, position, item.type === "thread" ? item.thread.threadId : null);
   };
   const clear = (sent: Draft) => {
-    if (drafts.getState()[key] !== sent) return;
+    for (const image of sent.images) releaseImage(image);
+    const current = drafts.getState()[key];
+    if (current !== sent) {
+      if (current && sent.images.length) {
+        drafts.setState({
+          [key]: {
+            ...current,
+            images: current.images.filter((image) => !sent.images.includes(image)),
+          },
+        });
+      }
+      return;
+    }
     drafts.setState({ [key]: undefined });
     setCursor(null);
     setSelected(null);
@@ -222,7 +314,7 @@ export function GroupComposer({
     }
     if (!member && group && /^\/member(?:\s|$)/iu.test(text)) {
       if (canCreate) beginMember(text.slice(7).trimStart(), "");
-      else setError(gt`Clear the reply and mentions before starting a thread.`);
+      else setError(gt`Clear the reply, images and mentions before starting a thread.`);
       return;
     }
     setBusy(true);
@@ -236,10 +328,13 @@ export function GroupComposer({
           return;
         }
       } else {
+        const attachments = getUploadedAttachments({ environmentId, images });
+        if (!attachments) return;
         await send({
           type: "post",
           id: randomUUID(),
           text: post.text,
+          ...(attachments.length ? { attachments: attachments.filter(isImageAttachment) } : {}),
           mentions: post.all ? "all" : [...post.recipients],
           ...(hasMentions ? { inlineMentions: post.inlineMentions } : {}),
           ...(reply ? { reply: { id: reply.message.id, room: reply.room } } : {}),
@@ -310,7 +405,7 @@ export function GroupComposer({
         <span
           contentEditable={false}
           className={cn(
-            "inline-block max-w-56 truncate rounded bg-foreground/5 px-0.5 align-text-bottom text-xs/5 font-medium",
+            "inline rounded bg-foreground/5 box-decoration-clone px-0.5 text-xs font-medium wrap-anywhere",
             senderTone(threadId),
           )}
         >
@@ -395,6 +490,19 @@ export function GroupComposer({
             <ComposerSurface.Frame>
               <ComposerSurface.Panel>
                 <ComposerSurface.Body ref={setAnchor}>
+                  {hasImages && (
+                    <div inert={busy}>
+                      <ComposerAttachmentMediaRow
+                        images={images}
+                        preparingImages={preparing}
+                        supportsAttachmentUploads
+                        environmentId={environmentId}
+                        canOperateThread={!busy}
+                        onExpandImage={setPreview}
+                        onRemoveImage={removeImage}
+                      />
+                    </div>
+                  )}
                   <DeferredComposerCommandMenuLayer open={items.length > 0} anchor={anchor}>
                     <ComposerCommandMenu
                       listId={listId}
@@ -427,7 +535,12 @@ export function GroupComposer({
                         active ? composerSuggestionOptionId(listId, active.id) : undefined
                       }
                       onChange={(value, _cursor, expanded, _adjacent, _ids, changed) => {
-                        if (changed && canCreate && /^\/member\s/iu.test(value)) {
+                        if (
+                          changed &&
+                          canCreate &&
+                          !drafts.getState()[key]?.preparing.length &&
+                          /^\/member\s/iu.test(value)
+                        ) {
                           beginMember(value.slice(7).trimStart(), "");
                           return;
                         }
@@ -445,11 +558,13 @@ export function GroupComposer({
                         if (changed) edit({ text: value });
                       }}
                       onCommandKeyDown={commandKey}
-                      onPaste={() => undefined}
+                      onPaste={paste}
                     />
                   </ComposerInlineReferences>
                 </ComposerSurface.Body>
-                <ComposerPromptLengthValidation message={lengthWarning ?? error} />
+                <ComposerPromptLengthValidation
+                  message={lengthWarning ?? error ?? draft.imageError ?? null}
+                />
                 <ComposerSurface.Footer leading={memberSource} controls={controls}>
                   <ComposerSendButton
                     label={member ? gt`Start thread` : gt`Send message`}
@@ -463,6 +578,7 @@ export function GroupComposer({
         </ComposerSurface.Host>
       </ComposerSurface.Shell>
       <ComposerSurface.BottomInset />
+      {preview && <ExpandedImageDialog preview={preview} onClose={() => setPreview(null)} />}
     </div>
   );
 }

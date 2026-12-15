@@ -2,11 +2,51 @@ import { ThreadId, type GroupChatInput } from "@t3tools/contracts";
 import { createRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { makeThreadFixture } from "../../test-fixtures";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { ConversationMessage } from "./ConversationMessage";
 import { GroupComposer } from "./GroupComposer";
+
+it("prevents sending a caption without its pending screenshot until the image is removed", async () => {
+  const member = makeThreadFixture();
+  const environmentId = member.environmentId;
+  const send = vi.fn<(_action: GroupChatInput["action"]) => Promise<void>>(async () => {});
+  await using screen = await render(
+    <GroupComposer
+      room={{ threadId: member.id }}
+      environmentId={environmentId}
+      names={new Map()}
+      members={[member]}
+      editorRef={createRef<ComposerPromptEditorHandle>()}
+      send={send}
+    />,
+  );
+  const editor = screen.getByRole("textbox", { name: "Message" });
+  const button = screen.getByRole("button", { name: "Send message" });
+  const clipboardData = new DataTransfer();
+  const canvas = new OffscreenCanvas(4, 4);
+  canvas.getContext("2d")?.fillRect(0, 0, 4, 4);
+  const png = await canvas.convertToBlob();
+  clipboardData.items.add(new File([png], "screen.png", { type: "image/png" }));
+  await userEvent.type(editor, "Check this");
+  await expect.element(button).toBeEnabled();
+  await act(async () => {
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData });
+    editor.element().dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+  });
+  const preview = screen.getByRole("button", { name: "Preview screen.png" });
+  await expect.element(preview).toBeEnabled();
+  await expect.element(button).toBeDisabled();
+  await userEvent.keyboard("{Enter}");
+  expect(send).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Remove screen.png" }));
+  await expect.element(preview).not.toBeInTheDocument();
+  await expect.element(button).toBeEnabled();
+  await userEvent.click(button);
+  expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "post", text: "Check this" }));
+});
 
 it("sends only the inline mentions still in the editor after editing mid-sentence", async () => {
   const group = { id: "demo", name: "Demo" };
@@ -54,6 +94,7 @@ it("sends only the inline mentions still in the editor after editing mid-sentenc
   const open = vi.fn();
   await screen.rerender(
     <ConversationMessage
+      environmentId={reviewer.environmentId}
       message={{
         id: sent.id,
         text: sent.text,

@@ -152,16 +152,16 @@ function SnapShotAttachmentFrame({
 /** Image, SnapShot and video tiles above the composer editor. */
 export function ComposerAttachmentMediaRow({
   images,
-  expandedImages,
+  expandedImages = images,
   preparingImages,
-  videos,
-  pendingSnapShotAnimations,
-  pendingSnapShotIds,
-  uncommittedSnapShotIds,
-  nonPersistedImageIds,
-  snapShotAnimations,
+  videos = [],
+  pendingSnapShotAnimations = [],
+  pendingSnapShotIds = [],
+  uncommittedSnapShotIds = [],
+  nonPersistedImageIds = [],
+  snapShotAnimations = false,
   supportsAttachmentUploads,
-  maxFileAttachmentBytes,
+  maxFileAttachmentBytes = null,
   environmentId,
   attachmentDraftTarget,
   canOperateThread,
@@ -173,25 +173,25 @@ export function ComposerAttachmentMediaRow({
   onRemoveFile,
 }: {
   readonly images: ReadonlyArray<ComposerImageAttachment>;
-  readonly expandedImages: ReadonlyArray<ComposerImageAttachment>;
+  readonly expandedImages?: ReadonlyArray<ComposerImageAttachment>;
   readonly preparingImages: ReadonlyArray<PreparingComposerImage>;
-  readonly videos: ReadonlyArray<ComposerFileAttachment>;
-  readonly pendingSnapShotAnimations: ReadonlyArray<PendingSnapShotAnimation>;
-  readonly pendingSnapShotIds: ReadonlyArray<string>;
-  readonly uncommittedSnapShotIds: ReadonlyArray<string>;
-  readonly nonPersistedImageIds: ReadonlyArray<string>;
-  readonly snapShotAnimations: boolean;
+  readonly videos?: ReadonlyArray<ComposerFileAttachment>;
+  readonly pendingSnapShotAnimations?: ReadonlyArray<PendingSnapShotAnimation>;
+  readonly pendingSnapShotIds?: ReadonlyArray<string>;
+  readonly uncommittedSnapShotIds?: ReadonlyArray<string>;
+  readonly nonPersistedImageIds?: ReadonlyArray<string>;
+  readonly snapShotAnimations?: boolean;
   readonly supportsAttachmentUploads: boolean;
-  readonly maxFileAttachmentBytes: number | null;
+  readonly maxFileAttachmentBytes?: number | null;
   readonly environmentId: EnvironmentId;
-  readonly attachmentDraftTarget: ScopedThreadRef | DraftId;
+  readonly attachmentDraftTarget?: ScopedThreadRef | DraftId;
   readonly canOperateThread: boolean;
-  readonly onCopySnapshot: (imageId: string) => Promise<void>;
-  readonly onSaveImageEdit: (imageId: string, file: File) => Promise<EditedImage | null>;
+  readonly onCopySnapshot?: (imageId: string) => Promise<void>;
+  readonly onSaveImageEdit?: (imageId: string, file: File) => Promise<EditedImage | null>;
   readonly onExpandImage: (preview: ExpandedImagePreview) => void;
-  readonly onFileOpen: (attachment: ChatFileAttachment) => void;
+  readonly onFileOpen?: (attachment: ChatFileAttachment) => void;
   readonly onRemoveImage: (imageId: string) => void;
-  readonly onRemoveFile: (fileId: string) => void;
+  readonly onRemoveFile?: (fileId: string) => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -282,7 +282,9 @@ export function ComposerAttachmentMediaRow({
               {source?.kind === "snap-shot" ? (
                 <SnapShotAttachmentDetails
                   source={source}
-                  onCopySnapshot={ready ? () => onCopySnapshot(ready.id) : undefined}
+                  onCopySnapshot={
+                    ready && onCopySnapshot ? () => onCopySnapshot(ready.id) : undefined
+                  }
                   className={cn(
                     upload?.status === "uploading" && "bottom-4",
                     upload?.status === "failed" && "bottom-8",
@@ -331,7 +333,9 @@ export function ComposerAttachmentMediaRow({
                         retryAttachmentUpload({
                           environmentId,
                           image: ready,
-                          draftTarget: attachmentDraftTarget,
+                          ...(attachmentDraftTarget !== undefined
+                            ? { draftTarget: attachmentDraftTarget }
+                            : {}),
                         })
                       }
                       disabled={!canOperateThread}
@@ -399,7 +403,7 @@ export function ComposerAttachmentMediaRow({
                   return;
                 }
                 if (!file.uploadedAttachmentId) return;
-                onFileOpen({ ...file, id: file.uploadedAttachmentId });
+                onFileOpen?.({ ...file, id: file.uploadedAttachmentId });
               }}
             >
               {file.file && (
@@ -426,7 +430,9 @@ export function ComposerAttachmentMediaRow({
                       retryAttachmentUpload({
                         environmentId,
                         image: file,
-                        draftTarget: attachmentDraftTarget,
+                        ...(attachmentDraftTarget !== undefined
+                          ? { draftTarget: attachmentDraftTarget }
+                          : {}),
                       })
                     }
                     disabled={!canOperateThread}
@@ -442,7 +448,7 @@ export function ComposerAttachmentMediaRow({
               variant="media-close"
               size="icon-xs"
               className="absolute right-1 top-1"
-              onClick={() => onRemoveFile(file.id)}
+              onClick={() => onRemoveFile?.(file.id)}
               aria-label={gt`Remove ${{ name: file.name }}`}
             >
               <XIcon />

@@ -272,6 +272,7 @@ export function GroupChatPage({
                       </time>
                     )}
                     <ConversationMessage
+                      environmentId={environmentId}
                       message={message}
                       sender={
                         groupId && message.author.threadId
