@@ -2,15 +2,53 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { EnvironmentId, ScheduledTaskId, ThreadId } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
-import { browserThreadEnabled, openBrowserAccessHost } from "./CodexBrowserAccess.ts";
+import { browserGrant, browserTurnAllowed, openBrowserAccessHost } from "./CodexBrowserAccess.ts";
 
-it("requires an exact local thread grant on Windows", () => {
-  const host = { T3_CODEX_BROWSER_THREAD_ID: "thread-a" };
-  assert.isTrue(browserThreadEnabled("win32", host, "thread-a"));
-  assert.isFalse(browserThreadEnabled("win32", {}, "thread-a"));
-  assert.isFalse(browserThreadEnabled("win32", host, "thread-b"));
-  assert.isFalse(browserThreadEnabled("linux", host, "thread-a"));
+const threadId = ThreadId.make("thread-a");
+const lineage = { parentThreadId: null, rootThreadId: threadId, relationshipToParent: null };
+const turn = {
+  threadId,
+  appThread: { lineage },
+  message: { createdBy: "user", creationSource: "web" },
+} as const;
+const interactive = { T3_CODEX_BROWSER_ACCESS: "interactive" };
+
+it("shares the local opt-in across interactive threads but respects a narrower legacy grant", () => {
+  const other = { ...turn, threadId: ThreadId.make("thread-b") };
+  const grant = browserGrant("win32", interactive);
+  assert.isTrue(browserTurnAllowed(grant, turn));
+  assert.isTrue(browserTurnAllowed(grant, other));
+  const single = browserGrant("win32", { ...interactive, T3_CODEX_BROWSER_THREAD_ID: threadId });
+  assert.isTrue(browserTurnAllowed(single, turn));
+  assert.isFalse(browserTurnAllowed(single, other));
+  assert.isUndefined(browserGrant("win32", {}));
+  assert.isUndefined(browserGrant("win32", { T3_CODEX_BROWSER_ACCESS: "*" }));
+  assert.isUndefined(browserGrant("linux", interactive));
+});
+
+it("rejects automation even when the next message reuses a previously allowed thread", () => {
+  const grant = browserGrant("win32", interactive);
+  for (const message of [
+    { ...turn.message, scheduledTaskId: ScheduledTaskId.make("scheduled") },
+    { ...turn.message, senderThreadId: ThreadId.make("agent") },
+    { ...turn.message, creationSource: "server" },
+    { ...turn.message, createdBy: "agent" },
+  ] as const) {
+    assert.isFalse(browserTurnAllowed(grant, { ...turn, message }));
+  }
+  for (const appThread of [
+    { lineage: { ...lineage, relationshipToParent: "subagent" } },
+    { lineage: { ...lineage, workflowStep: true } },
+    {
+      lineage,
+      delegatedFrom: { environmentId: EnvironmentId.make("remote"), threadId, title: "task" },
+    },
+  ] as const) {
+    assert.isFalse(browserTurnAllowed(grant, { ...turn, appThread }));
+  }
+  assert.isTrue(browserTurnAllowed(grant, turn));
 });
 
 it.runIf(HostProcess.Platform.defaultValue() === "win32")(

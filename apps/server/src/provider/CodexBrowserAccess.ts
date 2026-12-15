@@ -1,6 +1,8 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect Crypto doesn't expose Ed25519 key generation and signing.
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
+import { isDelegatedAppThread } from "@t3tools/contracts";
+import type { ProviderAdapterV2TurnMessage } from "@t3tools/provider-core/server/ProviderAdapter";
 
 const maxFrame = 4096;
 
@@ -8,13 +10,35 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function browserThreadEnabled(
-  platform: NodeJS.Platform,
-  host: NodeJS.ProcessEnv,
-  threadId: string,
+export function browserGrant(platform: NodeJS.Platform, host: NodeJS.ProcessEnv) {
+  if (platform !== "win32") return undefined;
+  if (host.T3_CODEX_BROWSER_THREAD_ID) return { onlyThread: host.T3_CODEX_BROWSER_THREAD_ID };
+  return host.T3_CODEX_BROWSER_ACCESS === "interactive" ? { onlyThread: null } : undefined;
+}
+
+// Codex multiplexes app threads. A scheduled run can also reuse a human's thread.
+export function browserTurnAllowed(
+  grant: ReturnType<typeof browserGrant>,
+  turn: {
+    readonly threadId: string;
+    readonly appThread: Parameters<typeof isDelegatedAppThread>[0];
+    readonly message: Pick<
+      ProviderAdapterV2TurnMessage,
+      "createdBy" | "creationSource" | "scheduledTaskId" | "senderThreadId"
+    >;
+  },
 ) {
+  const { message } = turn;
   return (
-    platform === "win32" && threadId.length > 0 && host.T3_CODEX_BROWSER_THREAD_ID === threadId
+    grant !== undefined &&
+    turn.threadId.length > 0 &&
+    (grant.onlyThread === null || grant.onlyThread === turn.threadId) &&
+    !isDelegatedAppThread(turn.appThread) &&
+    !turn.appThread.lineage.workflowStep &&
+    message.createdBy === "user" &&
+    (message.creationSource === "web" || message.creationSource === "mobile") &&
+    message.scheduledTaskId === undefined &&
+    message.senderThreadId === undefined
   );
 }
 

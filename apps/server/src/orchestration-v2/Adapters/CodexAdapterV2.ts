@@ -1,5 +1,9 @@
 import { pipe } from "effect/Function";
-import { openBrowserAccessHost, browserThreadEnabled } from "../../provider/CodexBrowserAccess.ts";
+import {
+  browserGrant,
+  browserTurnAllowed,
+  openBrowserAccessHost,
+} from "../../provider/CodexBrowserAccess.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
 import {
@@ -2445,24 +2449,22 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     }),
                 ),
               );
-        const browserHost = browserThreadEnabled(
-          yield* HostProcess.Platform,
-          yield* HostProcess.Environment,
-          input.threadId,
-        )
-          ? yield* Effect.acquireRelease(
-              Effect.tryPromise({
-                try: openBrowserAccessHost,
-                catch: (cause) =>
-                  new ProviderAdapter.ProviderAdapterOpenSessionError({
-                    driver: CODEX_PROVIDER,
-                    providerSessionId: input.providerSessionId,
-                    cause,
-                  }),
-              }),
-              (host) => Effect.sync(host.close),
-            )
-          : undefined;
+        const grant = browserGrant(yield* HostProcess.Platform, yield* HostProcess.Environment);
+        const browserHost =
+          grant !== undefined
+            ? yield* Effect.acquireRelease(
+                Effect.tryPromise({
+                  try: openBrowserAccessHost,
+                  catch: (cause) =>
+                    new ProviderAdapter.ProviderAdapterOpenSessionError({
+                      driver: CODEX_PROVIDER,
+                      providerSessionId: input.providerSessionId,
+                      cause,
+                    }),
+                }),
+                (host) => Effect.sync(host.close),
+              )
+            : undefined;
         const client = yield* clientFactory.open({
           instanceId: adapterOptions.instanceId,
           threadId: input.threadId,
@@ -6449,8 +6451,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               payload.item.server === "cua_repl" &&
               payload.item.tool === "js" &&
               context.subagent === null &&
-              context.input.threadId === input.threadId &&
-              !isDelegatedAppThread(context.input.appThread) &&
+              browserTurnAllowed(grant, context.input) &&
               context.providerThread.nativeThreadRef?.nativeId === payload.threadId &&
               !(yield* Ref.get(interruptingNativeTurns)).has(payload.turnId)
             ) {

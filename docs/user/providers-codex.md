@@ -59,12 +59,12 @@ T3 Code can also run its own Codex runtime on a ChatGPT account connection. Open
 
 This fork has an experimental Windows host for the [ChatGPT browser extension](https://learn.chatgpt.com/docs/chrome-extension). It requires a working extension and an existing Codex installation with the unified computer-use plugin enabled, using the four-field browser access v1 handshake. T3 Code's built-in preview uses a separate browser session.
 
-Access is off by default. Copy the T3 thread link and take the thread ID after the environment ID. In PowerShell, before launching the updated desktop app or server, set:
+Access is off by default. To let regular Codex chats request browser access, set this in your local desktop launcher before starting T3 Code:
 
 ```powershell
-$env:T3_CODEX_BROWSER_THREAD_ID = "<one T3 thread ID>"
+$env:T3_CODEX_BROWSER_ACCESS = "interactive"
 ```
 
-Launch from that shell with no previous instance running. Use a thread you trust: anyone who can run that thread, including through a remote client, can request access to the Windows host's browser. The grant does not follow delegated threads. Browser approval requests from the unified plugin still appear in chat, even in Full access. Test first with a public page such as example.com.
+Fully quit the previous instance first. Anyone who can send messages from a connected client, including a remote client, can request access to the Windows host's browser. Delegated agents, scheduled prompts (even in an existing chat), and automated continuations are excluded. Browser approval requests from the unified plugin still appear in chat, even in Full access.
 
-To revoke, stop the instance, run `Remove-Item Env:T3_CODEX_BROWSER_THREAD_ID`, and relaunch. This does not remove previously saved site permissions in the browser or plugin.
+To limit access to one thread instead, set `T3_CODEX_BROWSER_THREAD_ID` to the thread ID from its link. This takes precedence over interactive mode. To revoke access, remove both settings from the launch environment and restart. This does not remove previously saved site permissions in the browser or plugin.
