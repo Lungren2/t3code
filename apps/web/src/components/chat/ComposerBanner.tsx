@@ -98,10 +98,10 @@ function DrawerPanel({ children }: { children: ReactNode }) {
   return (
     <MovingAttachment
       inert={!present}
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
       transition={spring.slow}
-      exit={{ opacity: 0, y: 5, transition: spring.slow.exit }}
+      exit={{ opacity: 0, y: 10, transition: spring.slow.exit }}
     >
       {children}
     </MovingAttachment>

@@ -1,5 +1,5 @@
 import { spring } from "~/lib/springs";
-import { sidebarTiming } from "../Sidebar.motion";
+import { springTiming } from "~/lib/springTiming";
 
 // Project onto the common surface only during travel. At rest the fill belongs
 // to the row again, so sticky scrolling, content-visibility and drag transforms
@@ -8,8 +8,8 @@ function trackHighlights(surface: HTMLDivElement) {
   const group = surface.parentElement;
   if (!group || !surface.animate) return;
   const reduce = surface.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)");
-  function layer(fill: HTMLElement, tier: "fast" | "moderate") {
-    const timing = sidebarTiming(surface, tier);
+  function layer(fill: HTMLElement, tier: "moderate" | "slow") {
+    const timing = springTiming(surface, tier);
     let animation: Animation | null = null;
     let target: HTMLElement | null = null;
     const clear = () => {
@@ -47,8 +47,8 @@ function trackHighlights(surface: HTMLDivElement) {
     };
     return { clear, move };
   }
-  const hover = layer(surface.children[0] as HTMLElement, "fast");
-  const selection = layer(surface.children[1] as HTMLElement, "moderate");
+  const hover = layer(surface.children[0] as HTMLElement, "moderate");
+  const selection = layer(surface.children[1] as HTMLElement, "slow");
   let hovered: HTMLElement | null = null;
   function onPointer(event: PointerEvent) {
     if (

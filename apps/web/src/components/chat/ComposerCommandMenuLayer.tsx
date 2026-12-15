@@ -108,11 +108,11 @@ export function ComposerCommandMenuLayer(props: {
     // An open modal (such as a sheet at z-(--z-sheet)) marks the page aria-hidden; hide with it so z-50 can't paint over.
     <motion.div
       inert={!present}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={spring.moderate}
-      exit={{ opacity: 0, y: 4, transition: spring.moderate.exit }}
-      className="pointer-events-auto fixed z-50 flex flex-col aria-hidden:hidden inert:pointer-events-none"
+      initial={{ opacity: 0, y: 18, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={spring.slow}
+      exit={{ opacity: 0, y: 10, scale: 0.985, transition: spring.slow.exit }}
+      className="pointer-events-auto fixed z-50 flex origin-bottom flex-col aria-hidden:hidden inert:pointer-events-none"
       data-composer-drawer-layer="true"
       style={{
         bottom: position.bottom,

@@ -15,7 +15,7 @@ function Revision({
   title: TitleFit;
 }) {
   const present = useIsPresent();
-  const hidden = icon ? { opacity: 0, scale: 0.65 } : { opacity: 0 };
+  const hidden = icon ? { opacity: 0, scale: 0.55 } : { opacity: 0, y: 6 };
   return (
     <motion.span
       aria-hidden={!present || undefined}
@@ -26,9 +26,13 @@ function Revision({
         icon && "grid place-items-center",
       )}
       initial={hidden}
-      animate={{ opacity: 1, ...(icon ? { scale: 1 } : {}) }}
-      transition={icon ? spring.fast : spring.moderate}
-      exit={{ ...hidden, transition: icon ? spring.fast.exit : spring.moderate.exit }}
+      animate={{ opacity: 1, ...(icon ? { scale: 1 } : { y: 0 }) }}
+      transition={spring.moderate}
+      exit={{
+        opacity: 0,
+        ...(icon ? { scale: 0.55 } : { y: -6 }),
+        transition: spring.moderate.exit,
+      }}
     >
       {children}
     </motion.span>

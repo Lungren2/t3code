@@ -146,10 +146,10 @@ function ReactionChip({
       onClick={onToggle}
       aria-expanded={expanded}
       aria-label={emoji + " " + people.join(", ")}
-      initial={{ opacity: 0, scale: 0.8 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={spring.moderate}
-      exit={{ opacity: 0, scale: 0.8, transition: spring.moderate.exit }}
+      initial={{ opacity: 0, scale: 0.55, y: 7 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={spring.slow}
+      exit={{ opacity: 0, scale: 0.65, y: 4, transition: spring.slow.exit }}
       className={cn(
         "flex origin-top cursor-pointer items-center rounded-full border bg-popover px-2 text-sm leading-6 text-popover-foreground shadow-sm",
         selected && "border-info",
@@ -231,9 +231,9 @@ export function ConversationMessage({
     >
       <GroupAvatar id={id} />
       <motion.div
-        initial={animateArrival ? { opacity: 0, y: 8, scale: 0.96 } : false}
+        initial={animateArrival ? { opacity: 0, y: 22, scale: 0.92 } : false}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={spring.moderate}
+        transition={spring.slow}
         className={cn(
           "flex min-w-0 max-w-[calc(100%-8.5rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
           mine

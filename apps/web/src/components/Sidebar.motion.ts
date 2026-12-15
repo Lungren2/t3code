@@ -1,17 +1,10 @@
 import { spring } from "~/lib/springs";
+import { springTiming } from "~/lib/springTiming";
 
 export const sidebarSortTransition = {
   duration: spring.moderate.duration * 1000,
   easing: "var(--spring-moderate-curve)",
 };
-
-export function sidebarTiming(node: HTMLElement, tier: keyof typeof spring) {
-  const curve = node.ownerDocument.defaultView
-    ?.getComputedStyle(node)
-    .getPropertyValue(`--spring-${tier}-curve`)
-    .trim();
-  return { duration: spring[tier].duration * 1000, easing: curve || "ease-out" };
-}
 
 const exitTiming = { duration: spring.moderate.exit.duration * 1000, easing: "ease-in" };
 const rowTravel = (height: number) => Math.min(height, 40);
@@ -39,7 +32,7 @@ function progress(animation: Animation) {
 
 /** Position the list so all direct children's offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
-  const motionTiming = sidebarTiming(parent, "moderate");
+  const motionTiming = springTiming(parent, "moderate");
   let positions: Map<HTMLElement, RowPosition> | null = null;
   let disposed = false;
   const reducedMotion = parent.ownerDocument.defaultView?.matchMedia(

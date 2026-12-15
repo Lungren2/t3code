@@ -153,10 +153,10 @@ function ActionGlyph({ state, children }: { state: string; children: ReactNode }
         <motion.span
           key={state}
           className="col-start-1 row-start-1 flex"
-          initial={{ opacity: 0, scale: 0.65 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={spring.fast}
-          exit={{ opacity: 0, scale: 0.65, transition: spring.fast.exit }}
+          initial={{ opacity: 0, scale: 0.55, y: 7 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={spring.moderate}
+          exit={{ opacity: 0, scale: 0.65, y: -7, transition: spring.moderate.exit }}
         >
           {children}
         </motion.span>
@@ -586,7 +586,7 @@ export function ComposerSendButton({
           aria-label={label}
           aria-busy={busy || undefined}
           className={cn(
-            "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-[color,background-color,opacity,scale,box-shadow] spring-fast starting:opacity-0 motion-safe:starting:scale-90 enabled:cursor-pointer enabled:inset-shadow-control-highlight motion-safe:hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
+            "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-[color,background-color,opacity,scale,box-shadow] spring-fast starting:opacity-0 motion-safe:starting:scale-90 enabled:cursor-pointer enabled:inset-shadow-control-highlight motion-safe:hover:scale-110 motion-safe:active:scale-90 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
             stageBackdropVariant
               ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
               : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",

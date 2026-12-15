@@ -357,7 +357,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           aria-hidden
           layoutId={props.highlightId}
           className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-accent forced-colors:hidden"
-          transition={spring.fast}
+          transition={spring.moderate}
         />
       )}
       {props.item.type === "path" ? (

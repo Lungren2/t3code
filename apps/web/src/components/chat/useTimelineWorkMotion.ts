@@ -9,6 +9,7 @@ interface ActivitySnapshot {
   running: boolean;
   runId: string | undefined;
   entryId: string | undefined;
+  createdAt: string | undefined;
   status: string | undefined;
   approvals: ReadonlySet<string>;
   expanded: ReadonlySet<string>;
@@ -39,13 +40,14 @@ export function useTimelineWorkMotion({
   const running = isWorking && !latestRun?.turnEnded;
   const runId = latestRun?.runId;
   const entryId = lastEntry?.id;
+  const createdAt = lastEntry?.createdAt;
   const status = lastEntry?.kind === "work" ? lastEntry.entry.toolLifecycleStatus : undefined;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- play changes on the committed rows after LegendList positions its recycled containers
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = viewport
-      ? { identity, running, runId, entryId, status, approvals, expanded }
+      ? { identity, running, runId, entryId, createdAt, status, approvals, expanded }
       : null;
     const view = viewport?.ownerDocument.defaultView;
     if (!view || !viewport || !before || before.identity !== identity) return;
@@ -60,9 +62,17 @@ export function useTimelineWorkMotion({
         (lastEntry?.kind === "event" && lastEntry.projectedItem.item.type === "subagent"));
     const activity =
       resolved || (running && (newStep || settled || !before.running || runId !== before.runId));
-    if (!finished && !activity && expanded === before.expanded) return;
+    const arrival =
+      lastEntry?.kind === "message" &&
+      lastEntry.message.role !== "system" &&
+      entryId !== before.entryId &&
+      (!before.createdAt || lastEntry.createdAt >= before.createdAt);
+    if (!arrival && !finished && !activity && expanded === before.expanded) return;
 
-    const targets = new Map<string, "step" | "settle" | "reveal" | "close" | "footer">();
+    const targets = new Map<
+      string,
+      "message" | "step" | "settle" | "reveal" | "close" | "footer"
+    >();
     if (expanded !== before.expanded) {
       for (const id of expanded) {
         if (!before.expanded.has(id)) targets.set(`${id}:details`, "reveal");
@@ -92,6 +102,7 @@ export function useTimelineWorkMotion({
       );
       if (row) targets.set(row.id, settled || resolved ? "settle" : "step");
     }
+    if (arrival) targets.set(lastEntry.id, "message");
     if (!targets.size) return;
     view.requestAnimationFrame(() => {
       if (
@@ -107,6 +118,10 @@ export function useTimelineWorkMotion({
           change === "footer" ? `${selector} [data-assistant-meta]` : selector,
         );
         if (!node) continue;
+        if (change === "message") {
+          void animate(node, { opacity: [0, 1], ...(reduced ? {} : { y: [20, 0] }) }, spring.slow);
+          continue;
+        }
         const reveal = change === "reveal";
         const transition = reveal
           ? spring.slow
@@ -118,12 +133,24 @@ export function useTimelineWorkMotion({
         void animate(
           node,
           {
-            opacity: [reveal ? 0 : 0.55, 1],
-            ...(reduced ? {} : { y: [reveal ? -5 : change === "step" ? 4 : 1, 0] }),
+            opacity: [reveal ? 0 : 0.35, 1],
+            ...(reduced ? {} : { y: [reveal ? -14 : change === "step" ? 10 : 2, 0] }),
           },
           transition,
         );
       }
     });
-  }, [viewport, identity, running, runId, entryId, status, approvals, expanded, rows, lastEntry]);
+  }, [
+    viewport,
+    identity,
+    running,
+    runId,
+    entryId,
+    createdAt,
+    status,
+    approvals,
+    expanded,
+    rows,
+    lastEntry,
+  ]);
 }

@@ -24,6 +24,8 @@ import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useChatCommand, useChatHead, useOpenConversation } from "./useGroupChat";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
+import { revealConversation } from "../conversationMotion";
+import { springTiming } from "~/lib/springTiming";
 import { ConversationMessage } from "./ConversationMessage";
 import { ForwardDialog } from "./ChatActions";
 import { GroupComposer, replyIn } from "./GroupComposer";
@@ -51,12 +53,9 @@ function shiftVisibleRows(viewport: HTMLElement, previous: Element, distance: nu
   ) {
     rows.push(row);
   }
-  const easing = view.getComputedStyle(viewport).getPropertyValue("--spring-moderate-curve").trim();
+  const timing = springTiming(viewport, "slow");
   for (const row of rows) {
-    row.animate([{ translate: `0 ${Math.min(distance, 40)}px` }, { translate: "0 0" }], {
-      duration: spring.moderate.duration * 1000,
-      easing: easing || "ease-out",
-    });
+    row.animate([{ translate: `0 ${Math.min(distance, 64)}px` }, { translate: "0 0" }], timing);
   }
 }
 
@@ -150,6 +149,13 @@ export function GroupChatPage({
       active = false;
     };
   }, [enabled, version]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reveal a room once when its initial history arrives, never on subsequent reads.
+  useLayoutEffect(() => {
+    if (historyEnd === null || !viewport.current) return;
+    const reveal = revealConversation(viewport.current);
+    return () => reveal?.cancel();
+  }, [historyEnd]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserve scroll position when older messages are prepended
   useLayoutEffect(() => {

@@ -164,6 +164,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
+import { revealConversation } from "../conversationMotion";
 import { useTimelineWorkMotion } from "./useTimelineWorkMotion";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
@@ -882,6 +883,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const [timelineViewportElement, setTimelineViewportElement] = useState<HTMLDivElement | null>(
     null,
   );
+  const previousList = useRef(listIdentityKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reveal a switched list, not the route shell, which can still contain the previous thread during navigation.
+  useLayoutEffect(() => {
+    if (!timelineViewportElement || previousList.current === listIdentityKey) return;
+    previousList.current = listIdentityKey;
+    const list = timelineViewportElement.querySelector<HTMLElement>(".messages-timeline-scroll");
+    if (!list) return;
+    const reveal = revealConversation(list);
+    return () => reveal?.cancel();
+  }, [timelineViewportElement, listIdentityKey]);
+
   useTimelineWorkMotion({
     viewport:
       syncing || findActive || settlingListIdentity !== null ? null : timelineViewportElement,

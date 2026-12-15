@@ -133,10 +133,10 @@ function AttachmentTile(props: ComponentProps<typeof motion.div>) {
       {...props}
       inert={!present}
       layout="position"
-      initial={{ opacity: 0, scale: 0.94, y: 4 }}
+      initial={{ opacity: 0, scale: 0.82, y: 12 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
-      transition={spring.moderate}
-      exit={{ opacity: 0, scale: 0.94, transition: spring.moderate.exit }}
+      transition={spring.slow}
+      exit={{ opacity: 0, scale: 0.85, y: 6, transition: spring.slow.exit }}
     />
   );
 }
