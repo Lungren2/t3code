@@ -60,8 +60,19 @@ const CodexWindow = Schema.Struct({
   reset_at: Schema.optional(Schema.NullOr(Schema.Number)),
   limit_window_seconds: Schema.optional(Schema.Number),
 });
+// An unknown spend unit must not invalidate the account's regular rate limits.
+const CodexIndividualLimit = Schema.NullOr(
+  Schema.Struct({
+    unit: Schema.optional(Schema.NullOr(Schema.Literals(["credit", "usd"]))),
+    remaining_percent: Schema.Number,
+    reset_at: Schema.Number,
+  }),
+).pipe(Schema.catchDecoding(() => Effect.succeedSome(null)));
 const CodexUsage = Schema.Struct({
   plan_type: Schema.optional(Schema.String),
+  spend_control: Schema.optional(
+    Schema.NullOr(Schema.Struct({ individual_limit: Schema.optional(CodexIndividualLimit) })),
+  ),
   rate_limit: Schema.NullOr(
     Schema.Struct({
       primary_window: Schema.optional(Schema.NullOr(CodexWindow)),
@@ -330,6 +341,7 @@ const CODEX_HUB: HubProvider = {
     const next = available?.[0];
     const planType =
       usage.plan_type ?? account.id_token?.plan_type ?? account.id_token?.chatgpt_plan_type;
+    const individual = usage.spend_control?.individual_limit;
     return {
       ...listedIdentity(account),
       plan: codexPlanLabel(planType),
@@ -340,6 +352,9 @@ const CODEX_HUB: HubProvider = {
             planType: planType ?? null,
             primary: toWindow(usage.rate_limit?.primary_window),
             secondary: toWindow(usage.rate_limit?.secondary_window),
+            individualLimit: individual
+              ? { remainingPercent: individual.remaining_percent, resetsAt: individual.reset_at }
+              : null,
           },
         }),
         ...(available

@@ -103,16 +103,28 @@ function fixture(
                   { ...credit("used"), status: "redeemed" },
                 ],
               }
-            : {
-                plan_type: "pro",
-                rate_limit: {
-                  secondary_window: {
-                    used_percent: 78,
-                    reset_at: 4070908800,
-                    limit_window_seconds: 604800,
+            : body?.auth_index === "b"
+              ? {
+                  plan_type: "business",
+                  rate_limit: null,
+                  spend_control: {
+                    individual_limit: {
+                      unit: "credit",
+                      remaining_percent: 87,
+                      reset_at: 4070908800,
+                    },
+                  },
+                }
+              : {
+                  plan_type: "pro",
+                  rate_limit: {
+                    secondary_window: {
+                      used_percent: 78,
+                      reset_at: 4070908800,
+                      limit_window_seconds: 604800,
+                    },
                   },
                 },
-              },
       };
       return HttpClientResponse.fromWeb(
         request,
@@ -165,6 +177,14 @@ describe("CLIProxyAPI built-in management API", () => {
         ]);
         expect(result[0]?.usageLimits.windows).toMatchObject([
           { id: "secondary", usedPercent: 78, kind: "weekly" },
+        ]);
+        expect(result[1]?.usageLimits.windows).toMatchObject([
+          {
+            id: "individual",
+            usedPercent: 13,
+            kind: "monthly",
+            resetsAt: "2099-01-01T00:00:00.000Z",
+          },
         ]);
         const calls = test.requests.filter((request) => request.body?.url);
         expect(calls.map((request) => request.body?.auth_index).sort()).toEqual([
