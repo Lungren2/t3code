@@ -1939,11 +1939,12 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   );
 
   it.effect.each([
-    { runtimeMode: "full-access", turnIdKind: "present" },
-    { runtimeMode: "auto-accept-edits", turnIdKind: "null" },
+    { runtimeMode: "full-access", turnIdKind: "present", serverName: "browser" },
+    { runtimeMode: "auto-accept-edits", turnIdKind: "null", serverName: "browser" },
+    { runtimeMode: "full-access", turnIdKind: "present", serverName: "cua_repl" },
   ] as const)(
-    "handles MCP access approvals in $runtimeMode with a $turnIdKind turn id",
-    ({ runtimeMode, turnIdKind }) =>
+    "handles MCP access approvals for $serverName in $runtimeMode with a $turnIdKind turn id",
+    ({ runtimeMode, turnIdKind, serverName }) =>
       Effect.gen(function* () {
         const nativeThreadId = "mcp-approval-thread";
         const nativeTurnId = "mcp-approval-turn";
@@ -1974,7 +1975,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                   params: {
                     threadId: nativeThreadId,
                     turnId: turnIdKind === "null" ? null : nativeTurnId,
-                    serverName: "browser",
+                    serverName,
                     mode: "form",
                     message: "Allow ChatGPT to use Google Chrome?",
                     requestedSchema: {
@@ -1987,7 +1988,13 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               },
               {
                 type: "expect_outbound",
-                frame: { id: 0, result: { action: "accept", content: { approval: "once" } } },
+                frame: {
+                  id: 0,
+                  result:
+                    serverName === "cua_repl"
+                      ? { action: "decline" }
+                      : { action: "accept", content: { approval: "once" } },
+                },
               },
               {
                 type: "emit_inbound",
@@ -2017,7 +2024,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           ...turnInput,
           runtimePolicy: { ...turnInput.runtimePolicy, runtimeMode },
         });
-        if (runtimeMode === "full-access") {
+        if (runtimeMode === "full-access" && serverName !== "cua_repl") {
           const request = yield* Effect.raceFirst(
             harness.firstTerminal.pipe(Effect.as(undefined)),
             Queue.take(pending),
@@ -2047,7 +2054,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         );
         yield* harness.runtime.respondToRuntimeRequest({
           requestId: request.id,
-          decision: "accept",
+          decision: serverName === "cua_repl" ? "decline" : "accept",
         });
         yield* harness.firstTerminal;
         assert.deepEqual(

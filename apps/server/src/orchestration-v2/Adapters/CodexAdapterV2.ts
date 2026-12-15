@@ -1,4 +1,5 @@
 import { pipe } from "effect/Function";
+import { openBrowserAccessHost, browserThreadEnabled } from "../../provider/CodexBrowserAccess.ts";
 import * as DocumentText from "../../provider/DocumentText.ts";
 import { brokenRuntimeError } from "../../provider/providerCompatibility.ts";
 import {
@@ -2444,13 +2445,34 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     }),
                 ),
               );
+        const browserHost = browserThreadEnabled(
+          yield* HostProcess.Platform,
+          yield* HostProcess.Environment,
+          input.threadId,
+        )
+          ? yield* Effect.acquireRelease(
+              Effect.tryPromise({
+                try: openBrowserAccessHost,
+                catch: (cause) =>
+                  new ProviderAdapter.ProviderAdapterOpenSessionError({
+                    driver: CODEX_PROVIDER,
+                    providerSessionId: input.providerSessionId,
+                    cause,
+                  }),
+              }),
+              (host) => Effect.sync(host.close),
+            )
+          : undefined;
         const client = yield* clientFactory.open({
           instanceId: adapterOptions.instanceId,
           threadId: input.threadId,
           providerSessionId: input.providerSessionId,
           runtimePolicy: input.runtimePolicy,
           settings: resolvedRuntime?.config ?? adapterOptions.settings,
-          environment: resolvedRuntime?.environment ?? adapterOptions.environment,
+          environment: {
+            ...(resolvedRuntime?.environment ?? adapterOptions.environment),
+            ...browserHost?.environment,
+          },
         });
         const backgroundCompactionEnabled = input.backgroundCompaction ?? Effect.succeed(false);
         const codexZone = codexTimeZone(resolvedRuntime?.environment ?? adapterOptions.environment);
@@ -6421,6 +6443,19 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             if (context === undefined) {
               return;
             }
+            if (
+              browserHost !== undefined &&
+              payload.item.type === "mcpToolCall" &&
+              payload.item.server === "cua_repl" &&
+              payload.item.tool === "js" &&
+              context.subagent === null &&
+              context.input.threadId === input.threadId &&
+              !isDelegatedAppThread(context.input.appThread) &&
+              context.providerThread.nativeThreadRef?.nativeId === payload.threadId &&
+              !(yield* Ref.get(interruptingNativeTurns)).has(payload.turnId)
+            ) {
+              browserHost.start(payload.threadId, payload.turnId, payload.item.id);
+            }
 
             if (payload.item.type === "contextCompaction") {
               yield* emitCompactionItem(
@@ -6576,6 +6611,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerNotification("item/completed", (payload) =>
           Effect.gen(function* () {
+            if (payload.item.type === "mcpToolCall") {
+              browserHost?.finish(payload.turnId, payload.item.id);
+            }
             if (payload.item.type === "contextCompaction")
               yield* Ref.update(threadsAwaitingContextRestore, (current) =>
                 new Set(current).add(payload.threadId),
@@ -7212,6 +7250,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             // answered here: a turn's runtime mode alone does not say the thread is in Full access.
             if (
               ownRequest === undefined &&
+              payload.serverName !== "cua_repl" &&
               context.input.runtimePolicy.runtimeMode === "full-access"
             ) {
               return acceptance;
@@ -8283,6 +8322,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   );
                 }
               }
+              browserHost?.endTurn(input.nativeTurnId);
               yield* Ref.update(activeTurns, (current) => {
                 const updated = new Map(current);
                 updated.delete(input.nativeTurnId);
@@ -8525,6 +8565,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
 
         yield* client.handleServerNotification("turn/completed", (payload) =>
           Effect.gen(function* () {
+            browserHost?.endTurn(payload.turn.id);
             const compacted = yield* Ref.modify(threadsAwaitingContextRestore, (current) => {
               if (!current.has(payload.threadId)) return [false, current] as const;
               const next = new Set(current);
@@ -10052,6 +10093,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                     : [pending, current];
                 });
                 joinedPendingStop ||= completion !== fresh;
+                browserHost?.endTurn(context.nativeTurnId);
                 yield* Ref.update(interruptingNativeTurns, (current) =>
                   new Set(current).add(context.nativeTurnId),
                 );

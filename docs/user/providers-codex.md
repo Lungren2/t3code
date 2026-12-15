@@ -55,6 +55,16 @@ T3 Code can also run its own Codex runtime on a ChatGPT account connection. Open
 - **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment.
 - **Feedback to OpenAI**: Send `/feedback <description>` in an existing Codex thread to upload conversation and Codex logs to OpenAI.
 
-## OpenAI Chrome extension
+## Edge and Chrome extensions on Windows
 
-Using your signed-in Chrome profile via [OpenAI's Chrome extension](https://learn.chatgpt.com/docs/chrome-extension) requires a browser connection for the Codex thread. For remote environments, forward the remote page's port or use a reachable URL—T3 Code's built-in preview browser uses its own separate session.
+This fork has an experimental Windows host for the [ChatGPT browser extension](https://learn.chatgpt.com/docs/chrome-extension). It requires a working extension and an existing Codex installation with the unified computer-use plugin enabled, using the four-field browser access v1 handshake. T3 Code's built-in preview uses a separate browser session.
+
+Access is off by default. Copy the T3 thread link and take the thread ID after the environment ID. In PowerShell, before launching the updated desktop app or server, set:
+
+```powershell
+$env:T3_CODEX_BROWSER_THREAD_ID = "<one T3 thread ID>"
+```
+
+Launch from that shell with no previous instance running. Use a thread you trust: anyone who can run that thread, including through a remote client, can request access to the Windows host's browser. The grant does not follow delegated threads. Browser approval requests from the unified plugin still appear in chat, even in Full access. Test first with a public page such as example.com.
+
+To revoke, stop the instance, run `Remove-Item Env:T3_CODEX_BROWSER_THREAD_ID`, and relaunch. This does not remove previously saved site permissions in the browser or plugin.
