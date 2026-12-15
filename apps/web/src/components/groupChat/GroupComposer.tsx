@@ -12,7 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT, useMessages } from "gt-react";
-import { ReplyIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { SquarePenIcon, XIcon } from "lucide-react";
 import { useId, useState, type RefObject } from "react";
 import { create } from "zustand";
 import { randomUUID } from "../../lib/utils";
@@ -49,6 +49,7 @@ import {
   MemberModel,
   useStartGroupMember,
 } from "./NewGroupMember";
+import { ReplyPreview } from "./ReplyPreview";
 
 interface Draft {
   text: string;
@@ -325,9 +326,11 @@ export function GroupComposer({
                   <ComposerBanner.Attachment>
                     <ComposerBanner.Root variant="info">
                       <ComposerBanner.Row>
-                        <ComposerBanner.Icon>
-                          {member ? <SquarePenIcon /> : <ReplyIcon />}
-                        </ComposerBanner.Icon>
+                        {member && (
+                          <ComposerBanner.Icon>
+                            <SquarePenIcon />
+                          </ComposerBanner.Icon>
+                        )}
                         <ComposerBanner.Content>
                           {member ? (
                             <>
@@ -340,17 +343,7 @@ export function GroupComposer({
                               </span>
                             </>
                           ) : (
-                            reply && (
-                              <>
-                                <strong>
-                                  {reply.message.author.threadId
-                                    ? reply.message.author.title
-                                    : gt`You`}
-                                </strong>
-                                <ComposerBanner.Separator />
-                                <span className="truncate">{reply.message.text}</span>
-                              </>
-                            )
+                            reply && <ReplyPreview message={reply.message} names={names} />
                           )}
                         </ComposerBanner.Content>
                         <ComposerBanner.Actions>

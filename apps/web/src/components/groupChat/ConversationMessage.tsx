@@ -6,6 +6,7 @@ import { projectColor } from "../../projectIdentity";
 import { projectIconColorClassName } from "../../projectIconColors";
 import { ProjectMonogram } from "../ProjectMonogram";
 import { GroupSender } from "./GroupSender";
+import { ReplyPreview } from "./ReplyPreview";
 import ChatMarkdown from "../ChatMarkdown";
 import {
   MESSAGE_BUBBLE_CLASS,
@@ -21,7 +22,7 @@ import {
   ForwardIcon,
   ReplyIcon,
   SmilePlusIcon,
-  CornerUpRightIcon,
+  ChevronDownIcon,
   LockKeyholeIcon,
   ArrowUpRightIcon,
   UserRoundIcon,
@@ -97,7 +98,7 @@ export function ConversationMessage({
       tabIndex={-1}
       data-chat-message={message.id}
       className={cn(
-        "group/msg group/timeline-row @container/message relative flex scroll-m-5 items-end gap-2 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
+        "relative flex scroll-m-5 items-start gap-2 rounded-xl focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring",
         mine && "flex-row-reverse",
       )}
     >
@@ -110,16 +111,21 @@ export function ConversationMessage({
       ) : (
         <UserAvatar />
       )}
-      <div className={cn("flex min-w-0 max-w-[80%] flex-col", mine ? "items-end" : "items-start")}>
+      <div
+        className={cn(
+          "flex min-w-0 max-w-[min(80%,calc(100%-4.5rem))] flex-col sm:max-w-[min(80%,calc(100%-6rem))]",
+          mine ? "items-end" : "items-start",
+        )}
+      >
         <div
-          className={
+          className={cn(
+            mine ? userMessageBubbleClass({ padded: false }) : MESSAGE_BUBBLE_CLASS,
+            "group/msg max-w-full px-3 pt-2.5",
+            emojis.length ? "pb-3" : "pb-2",
             mine
-              ? cn(userMessageBubbleClass(), "max-w-full rounded-se-md")
-              : cn(
-                  MESSAGE_BUBBLE_CLASS,
-                  "max-w-full rounded-ss-md bg-card p-3 text-foreground ring-1 ring-inset ring-border/70",
-                )
-          }
+              ? "rounded-se-md"
+              : "rounded-ss-md bg-card text-foreground ring-1 ring-inset ring-border/70",
+          )}
         >
           {mine && <MessageAuthorHeading>{gt`You`}</MessageAuthorHeading>}
           {sender ? (
@@ -147,39 +153,131 @@ export function ConversationMessage({
           {message.reply && (
             <button
               type="button"
-              className="mb-1.5 block w-full max-w-full cursor-pointer rounded-md border-s-2 border-info bg-foreground/5 px-2 py-1 text-start text-xs hover:bg-foreground/10"
+              className="mb-1.5 block w-full min-w-0 cursor-pointer rounded-lg hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
               onClick={() => onJump(message.reply!.id)}
             >
-              <strong className="block truncate">{display(message.reply.author)}</strong>
-              <span className="line-clamp-2 opacity-75 wrap-anywhere">{message.reply.text}</span>
+              <ReplyPreview message={message.reply} names={names} />
             </button>
           )}
-          {message.mentionAll && (
-            <span className="me-1 font-semibold text-info-foreground">@all</span>
-          )}
-          {message.mentions.map((t) => (
-            <button
-              key={t}
-              className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-info-foreground hover:underline"
-              onClick={() => onOpen(t)}
-            >
-              @{names.get(t) ?? t}
-            </button>
-          ))}
-          {!message.mentionOnly && (
-            <ChatMarkdown
-              text={message.text}
-              cwd={undefined}
-              lineBreaks
-              parseRawHtml={false}
-              className={mine ? "text-message-foreground user-message-markdown" : ""}
-              extensions={mine ? USER_MESSAGE_MARKDOWN : undefined}
-              headingLevelOffset={MESSAGE_HEADING_LEVEL}
+          <div className="flex min-w-0 flex-wrap items-end gap-x-2">
+            <div className="min-w-0 max-w-full">
+              {message.mentionAll && (
+                <span className="me-1 font-semibold text-info-foreground">@all</span>
+              )}
+              {message.mentions.map((t) => (
+                <button
+                  key={t}
+                  className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-info-foreground hover:underline"
+                  onClick={() => onOpen(t)}
+                >
+                  @{names.get(t) ?? t}
+                </button>
+              ))}
+              {!message.mentionOnly && (
+                <ChatMarkdown
+                  text={message.text}
+                  cwd={undefined}
+                  lineBreaks
+                  parseRawHtml={false}
+                  className={mine ? "text-message-foreground user-message-markdown" : ""}
+                  extensions={mine ? USER_MESSAGE_MARKDOWN : undefined}
+                  headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                />
+              )}
+              {message.undelivered.length > 0 && (
+                <div className="clear-both pt-1 text-xs font-medium">{gt`Not notified: ${{ titles: message.undelivered.map((t) => names.get(t) ?? t).join(", ") }}`}</div>
+              )}
+            </div>
+            <TimelineRowTimestamp
+              createdAt={new Date(message.at).toISOString()}
+              timestampFormat={timestampFormat}
+              className="ms-auto me-0 text-3xs leading-4 select-none"
+              alwaysVisible
+              timeOnly
             />
-          )}
-          {message.undelivered.length > 0 && (
-            <div className="clear-both pt-1 text-xs font-medium">{gt`Not notified: ${{ titles: message.undelivered.map((t) => names.get(t) ?? t).join(", ") }}`}</div>
-          )}
+          </div>
+          <div
+            role="group"
+            aria-label={gt`React, reply or forward`}
+            className="transition-opacity sm:pointer-fine:pointer-events-none sm:pointer-fine:opacity-0 sm:pointer-fine:group-hover/msg:pointer-events-auto sm:pointer-fine:group-hover/msg:opacity-100 sm:pointer-fine:focus-within:pointer-events-auto sm:pointer-fine:focus-within:opacity-100 sm:pointer-fine:has-data-[popup-open]:opacity-100"
+          >
+            <div className="absolute -top-2 end-1 rounded-full bg-popover shadow-sm ring-1 ring-border/60">
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      size="icon-xs-pill"
+                      variant="ghost-muted"
+                      aria-label={gt`More actions for ${{ name: display(message.author) }}`}
+                    />
+                  }
+                >
+                  <ChevronDownIcon />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem onClick={onReply}>
+                    <ReplyIcon />
+                    <T>Reply</T>
+                  </MenuItem>
+                  {id && group && (
+                    <MenuItem onClick={() => onPrivate(id)}>
+                      <LockKeyholeIcon />
+                      <T>Reply privately</T>
+                    </MenuItem>
+                  )}
+                  <MenuItem onClick={onForward}>
+                    <ForwardIcon />
+                    <T>Forward</T>
+                  </MenuItem>
+                  {id && (
+                    <MenuItem onClick={() => onOpen(id)}>
+                      <ArrowUpRightIcon />
+                      <T>Open thread</T>
+                    </MenuItem>
+                  )}
+                </MenuPopup>
+              </Menu>
+            </div>
+            <div
+              className={cn(
+                "absolute top-1/2 flex -translate-y-1/2 items-center",
+                mine ? "end-full flex-row-reverse pe-1" : "start-full ps-1",
+              )}
+            >
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      size="icon-sm-pill"
+                      variant="ghost-muted"
+                      aria-label={gt`Add a reaction`}
+                    />
+                  }
+                >
+                  <SmilePlusIcon />
+                </MenuTrigger>
+                <MenuPopup side="top" className="w-56">
+                  <div className="grid grid-cols-5 p-1">
+                    {quickEmoji.map((e) => (
+                      <MenuItem key={e} onClick={() => choose(e)} className="justify-center">
+                        {e}
+                      </MenuItem>
+                    ))}
+                  </div>
+                </MenuPopup>
+              </Menu>
+              <Button
+                size="icon-sm-pill"
+                className="max-sm:hidden"
+                variant="ghost-muted"
+                aria-label={gt`Reply`}
+                title={gt`Reply`}
+                onClick={onReply}
+              >
+                <ReplyIcon />
+              </Button>
+            </div>
+          </div>
         </div>
         {emojis.length > 0 && (
           <div
@@ -220,70 +318,6 @@ export function ConversationMessage({
             ))}
           </div>
         )}
-      </div>
-      <div
-        className={cn(
-          "flex shrink-0 items-center pb-1 transition-opacity @max-[28rem]/message:flex-col-reverse sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover/msg:opacity-100 sm:pointer-coarse:opacity-100",
-          mine && "flex-row-reverse",
-        )}
-      >
-        <TimelineRowTimestamp
-          createdAt={new Date(message.at).toISOString()}
-          timestampFormat={timestampFormat}
-          alwaysVisible
-        />
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={gt`React, reply or forward`}
-              />
-            }
-          >
-            <SmilePlusIcon />
-          </MenuTrigger>
-          <MenuPopup align={mine ? "end" : "start"} className="w-56">
-            <div className="grid grid-cols-5 p-1">
-              {quickEmoji.map((e) => (
-                <MenuItem key={e} onClick={() => choose(e)} className="justify-center">
-                  {e}
-                </MenuItem>
-              ))}
-            </div>
-            <MenuItem onClick={onReply}>
-              <ReplyIcon />
-              <T>Reply</T>
-            </MenuItem>
-            {id && group && (
-              <MenuItem onClick={() => onPrivate(id)}>
-                <LockKeyholeIcon />
-                <T>Reply privately</T>
-              </MenuItem>
-            )}
-            <MenuItem onClick={onForward}>
-              <ForwardIcon />
-              <T>Forward</T>
-            </MenuItem>
-            {id && (
-              <MenuItem onClick={() => onOpen(id)}>
-                <ArrowUpRightIcon />
-                <T>Open thread</T>
-              </MenuItem>
-            )}
-          </MenuPopup>
-        </Menu>
-        <Button
-          size="icon-xs"
-          className="max-sm:hidden"
-          variant="ghost-muted"
-          aria-label={gt`Reply`}
-          title={gt`Reply`}
-          onClick={onReply}
-        >
-          <CornerUpRightIcon />
-        </Button>
       </div>
     </article>
   );
