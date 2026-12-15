@@ -1,6 +1,7 @@
 import { DEFAULT_USAGE_WORK_SCHEDULE } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
 import { useGT } from "gt-react";
+import { useState } from "react";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -14,6 +15,7 @@ export function UsageWorkScheduleRow() {
   const setting = useSearchableSetting();
   const { usageWorkSchedule: schedule } = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
+  const [draft, setDraft] = useState<{ key: "start" | "end"; value: string } | null>(null);
   const locale = useFormattingLocale();
   const short = new Intl.DateTimeFormat(locale, { weekday: "short" });
   const long = new Intl.DateTimeFormat(locale, { weekday: "long" });
@@ -79,10 +81,25 @@ export function UsageWorkScheduleRow() {
                   size="sm"
                   type="time"
                   className="w-32"
-                  value={schedule[key]}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (value) change({ [key]: value });
+                  value={draft?.key === key ? draft.value : schedule[key]}
+                  onChange={(event) => setDraft({ key, value: event.target.value })}
+                  onBlur={() => {
+                    if (draft?.key !== key) return;
+                    setDraft(null);
+                    if (draft.value && draft.value !== schedule[key]) {
+                      change({ [key]: draft.value });
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                    if (event.key === "Escape" && draft?.key === key) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setDraft(null);
+                    } else if (event.key === "Enter") {
+                      event.preventDefault();
+                      event.currentTarget.blur();
+                    }
                   }}
                 />
               </label>
