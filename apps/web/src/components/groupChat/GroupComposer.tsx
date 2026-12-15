@@ -18,8 +18,7 @@ import { SquarePenIcon } from "lucide-react";
 import { useId, useState, type RefObject } from "react";
 import { create } from "zustand";
 import { cn, randomUUID } from "../../lib/utils";
-import { projectColor } from "../../projectIdentity";
-import { projectIconColorClassName } from "../../projectIconColors";
+import { senderTone } from "./GroupAvatar";
 import {
   collapseExpandedComposerCursor,
   composerSubmissionIntentForKey,
@@ -311,10 +310,8 @@ export function GroupComposer({
         <span
           contentEditable={false}
           className={cn(
-            "max-w-64 truncate rounded-md bg-foreground/5 px-1 font-medium",
-            threadId === null
-              ? "text-info-foreground"
-              : projectIconColorClassName(projectColor(threadId)),
+            "inline-block max-w-56 truncate rounded bg-foreground/5 px-0.5 align-text-bottom text-xs/5 font-medium",
+            senderTone(threadId),
           )}
         >
           {threadId === null ? "@all" : `@${names.get(threadId) ?? threadId}`}
