@@ -11,7 +11,7 @@ function normalizeProjectName(projectName: string): string {
   return projectName.normalize("NFKC").trim();
 }
 
-export function projectColor(projectName: string): ProjectIconColor {
+function projectColor(projectName: string): ProjectIconColor {
   const seed = normalizeProjectName(projectName).toLocaleLowerCase("en-US") || "project";
   let index = 0;
   for (const glyph of seed) {

@@ -77,12 +77,10 @@ const decodeMcpAttachmentInput = Schema.decodeUnknownEffect(McpAttachmentInput);
 const decodeThreadReadResult = Schema.decodeUnknownEffect(OrchestratorMcpThreadReadResult);
 
 const layerThreadToolkit = McpHttpServer.layerThreadToolkit.pipe(
-  Layer.provide(
-    NodeSqliteClient.layer({ filename: ":memory:" }).pipe(
-      Layer.provide(NodeServices.layer),
-      Layer.orDie,
-    ),
-  ),
+  Layer.provide(NodeSqliteClient.layer({ filename: ":memory:" }).pipe(Layer.orDie)),
+  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-thread-" })),
+  Layer.provide(DocumentText.layer),
+  Layer.provide(NodeServices.layer),
   Layer.provide(Layer.mock(ThreadSearch.ThreadSearch)({})),
   Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
   Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
