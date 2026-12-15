@@ -4,18 +4,22 @@ import {
   ThreadId,
   GroupChatError,
   GroupChatMessage,
+  ChatImageAttachment,
   type GroupChatInlineMention,
   type GroupChatInput,
   type GroupChatRoom,
   groupChatKey,
+  isProviderSendTurnSupportedImageMimeType,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import type { ServerSettingsService } from "../serverSettings.ts";
+import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { noteGroupActivity, recordAttention } from "./GroupChatAttention.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
@@ -26,6 +30,7 @@ type Author = GroupChatMessage["author"];
 const owner = { threadId: null, title: "You" } as const;
 const error = (message: string) => new GroupChatError({ message });
 const isChatError = Schema.is(GroupChatError);
+const areImages = Schema.is(Schema.Array(ChatImageAttachment));
 const fail = (cause: unknown) =>
   isChatError(cause) ? cause : error("Could not access the conversation.");
 const decode = Schema.decodeUnknownSync(Schema.fromJsonString(GroupChatMessage));
@@ -235,7 +240,7 @@ const deliver = Effect.fn("GroupChat.deliver")(function* (
     commandId: CommandId.make(requestId),
     messageId: MessageId.make(requestId),
     text: source + message.text,
-    attachments: [],
+    attachments: message.attachments ?? [],
     mode: "auto",
     ...(message.author.threadId === null
       ? { createdBy: "user" as const, creationSource: "web" as const }
@@ -294,8 +299,8 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       members: members.map(({ id, title }) => ({ id, title })),
     };
   }
-  const result = yield* sql.withTransaction(
-    Effect.gen(function* () {
+  const save = Effect.fn("GroupChat.save")(
+    function* (images: readonly ChatImageAttachment[]) {
       if (action.type === "react") {
         const message = yield* findMessage(sql, room, action.id);
         const prior = message.reactions.find((r) => r.author.threadId === author.threadId);
@@ -338,7 +343,7 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       if (kind === "invalid")
         return yield* error("Mention no longer matches the message or the group. Select it again.");
       const bare = action.type === "post" && !action.text.trim();
-      const mentionOnly = bare || kind === "ping";
+      const mentionOnly = !images.length && (bare || kind === "ping");
       if (mentionOnly && !targets.length)
         return yield* error("Write a message or mention a thread.");
       const labels: string[] = all ? ["@all"] : [];
@@ -359,6 +364,10 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
             : undefined;
       if (ref && !maySee(ref.room)) return yield* error("Cannot read that source.");
       const source = ref ? yield* findMessage(sql, ref.room, ref.id) : undefined;
+      const attachments =
+        action.type === "forward" && action.includeImages && !actor ? source?.attachments : images;
+      if (action.type === "forward" && source?.imageOnly && !attachments?.length)
+        return yield* error("Forward this image from the group chat.");
       if (action.type === "share" && actor)
         return yield* error("Only a user can share a private transcript.");
       const shared =
@@ -369,14 +378,18 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
         author,
         at: yield* Clock.currentTimeMillis,
         mentions,
+        ...(attachments?.length ? { attachments } : {}),
         ...(inline?.length ? { inlineMentions: inline } : {}),
         ...(all ? { mentionAll: true as const } : {}),
-        // A quote or forward must have readable text without copying live notification targets.
+        // Older desktops require nonempty text. Quotes and sidebar previews use it too.
         text: bare
-          ? labels.join(" ")
+          ? labels.join(" ") || "📷"
           : action.type === "forward"
             ? (source?.text ?? "")
             : action.text,
+        ...(attachments?.length && (bare || (action.type === "forward" && source?.imageOnly))
+          ? { imageOnly: true as const }
+          : {}),
         ...(mentionOnly ? { mentionOnly: true as const } : {}),
         ...(source && action.type === "post"
           ? { reply: { id: source.id, author: source.author, text: source.text.slice(0, 512) } }
@@ -401,9 +414,13 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
      VALUES(${key},${action.id},${encode(payload)},${actor ? 0 : 1}) ON CONFLICT(id) DO NOTHING RETURNING seq`;
       if (!row) {
         const prior = yield* findMessage(sql, room, action.id);
-        if (prior.author.threadId !== author.threadId || prior.text !== payload.text)
+        if (
+          prior.author.threadId !== author.threadId ||
+          prior.text !== payload.text ||
+          prior.attachments?.length !== payload.attachments?.length
+        )
           return yield* error("Message id already in use.");
-        return { message: prior, deliver: false };
+        return { message: prior, deliver: false, duplicate: true };
       }
       yield* mark(sql, key, row.seq);
       const recipient = payload.reply?.author.threadId;
@@ -417,8 +434,38 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       )
         yield* recordAttention(sql, key, recipient, row.seq, author.threadId, "reply");
       return { message: { ...payload, seq: row.seq }, deliver: targets.length > 0 };
-    }),
+    },
+    (operation) => sql.withTransaction(operation),
   );
+  // Claim once for the conversation, not once per recipient. Persist only durable image
+  // references; a duplicate send or failed transaction must not leave a second copy.
+  const uploads = action.type === "post" ? action.attachments : undefined;
+  if (
+    uploads?.length &&
+    (actor ||
+      uploads.some(
+        (image) =>
+          !AttachmentClaims.attachmentIsPendingUpload(image) ||
+          !isProviderSendTurnSupportedImageMimeType(image.mimeType),
+      ))
+  )
+    return yield* error("Attach a new image from the composer.");
+  const result = yield* uploads?.length
+    ? Effect.acquireUseRelease(
+        AttachmentClaims.claimPendingAttachments({
+          threadId: "group-chat",
+          attachments: uploads,
+        }).pipe(Effect.mapError((cause) => error(cause.message))),
+        ({ attachments }) =>
+          areImages(attachments)
+            ? save(attachments)
+            : Effect.fail(error("Only images can be attached to a group message.")),
+        (claimed, exit) =>
+          Exit.isFailure(exit) || "duplicate" in exit.value
+            ? AttachmentClaims.releaseClaimedAttachments(claimed.claimedPaths)
+            : Effect.void,
+      )
+    : save([]);
   let message = result.message;
   if (result.deliver) {
     const missed: ThreadId[] = [];

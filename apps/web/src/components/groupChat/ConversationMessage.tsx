@@ -48,6 +48,7 @@ function ThreadMention({
   text: string;
   onOpen: (id: ThreadId) => void;
 }) {
+  const prefix = text.split(" ", 1)[0]!;
   return (
     <span
       role="button"
@@ -65,7 +66,8 @@ function ThreadMention({
       }}
       data-markdown-copy={text}
     >
-      {text}
+      <span className="inline-block max-w-full">{prefix}</span>
+      {text.slice(prefix.length)}
     </span>
   );
 }
@@ -251,7 +253,7 @@ export function ConversationMessage({
                     @{names.get(t) ?? t}
                   </button>
                 ))}
-              {message.text && (inline || !message.mentionOnly) && (
+              {!message.imageOnly && (inline || !message.mentionOnly) && (
                 <ChatMarkdown
                   text={inline ? groupMentionMarkdown(message.text, spans) : message.text}
                   renderContextReference={

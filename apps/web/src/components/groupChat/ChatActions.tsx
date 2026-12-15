@@ -120,6 +120,7 @@ export function ForwardDialog({
   ].filter((choice) => groupChatKey(choice.room) !== skip);
   const chosen = choices.find((c) => groupChatKey(c.room) === target);
   const body = "room" in source ? source.message.text : source.text;
+  const images = "room" in source ? source.message.attachments : undefined;
   const [excerpt, setExcerpt] = useState(body);
   const send = async () => {
     if (!chosen || busy) return;
@@ -133,6 +134,7 @@ export function ForwardDialog({
                 type: "forward",
                 id: requestId,
                 source: { room: source.room, id: source.message.id },
+                ...(images?.length ? { includeImages: true as const } : {}),
               }
             : {
                 type: "share",
@@ -163,10 +165,16 @@ export function ForwardDialog({
             <T>Forward message</T>
           </DialogTitle>
           <DialogDescription>
-            <T>
-              Only this text and its author. No attachments, surrounding messages or notifications
-              to mentioned threads.
-            </T>
+            {images?.length ? (
+              <>
+                {gt`Attached images`}: {images.length}
+              </>
+            ) : (
+              <T>
+                Only this text and its author. No attachments, surrounding messages or notifications
+                to mentioned threads.
+              </T>
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -175,7 +183,12 @@ export function ForwardDialog({
               dir="auto"
               className="mb-3 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm wrap-anywhere"
             >
-              {body}
+              {!source.message.imageOnly && body}
+              {images?.map((image) => (
+                <div key={image.id}>
+                  📷 <bdi>{image.name}</bdi>
+                </div>
+              ))}
             </div>
           ) : (
             <>
@@ -236,7 +249,9 @@ export function ForwardDialog({
             <T>Cancel</T>
           </Button>
           <Button
-            disabled={busy || !chosen || !excerpt.trim() || excerpt.length > 8000}
+            disabled={
+              busy || !chosen || (!excerpt.trim() && !images?.length) || excerpt.length > 8000
+            }
             onClick={() => void send()}
           >
             {chosen ? gt`Forward to ${{ name: chosen.title.slice(0, 22) }}` : gt`Forward`}

@@ -23504,7 +23504,7 @@
   "0b21132d8c11cc86": "Start the conversation",
   "951a2bfbbb8b48f9": "Mit @ benachrichtigst du einen Thread, mit @all alle und mit /member startest du einen neuen Thread.",
   "cb0be9eab45ec734": ["Alle benachrichtigen (", ["count"], ")"],
-  "7783eeec9bf8848a": "Entferne vor dem Starten eines Threads die Antwort und die Erwähnungen.",
+  "1f7515b8b987b2e8": "Entferne die Antwort, Bilder und Erwähnungen, bevor du einen Thread startest.",
   "9271f6464e102e5a": "Thread starten",
   "fe151df9e0c3fa36": "Die erste Nachricht geht nur an den neuen Thread",
   "286958da24f2bc67": "Projekt, Modell und Berechtigungen eines Mitglieds übernehmen",

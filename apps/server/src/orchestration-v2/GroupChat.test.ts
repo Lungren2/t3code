@@ -1,13 +1,25 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { MessageId, RunAttemptId, ThreadId, type GroupChatInput } from "@t3tools/contracts";
+import {
+  ChatAttachmentId,
+  MessageId,
+  RunAttemptId,
+  ThreadId,
+  type ChatAttachment,
+  type GroupChatInput,
+} from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Layer from "effect/Layer";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
+import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
+import * as ServerConfig from "../config.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
 import migration from "../persistence/Migrations/136_GroupChat.ts";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import {
@@ -72,6 +84,7 @@ it.effect(
         outside = ThreadId.make("other");
       const wakes: ThreadId[] = [];
       const saved: string[] = [];
+      const deliveredImages: (readonly ChatAttachment[])[] = [];
       const notices: string[] = [];
       let waiting = false;
       const modes = { runtimeMode: "full-access", interactionMode: "default" } as const;
@@ -91,14 +104,17 @@ it.effect(
           threadId,
           messageId,
           text,
+          attachments,
         }: {
           threadId: ThreadId;
           messageId: MessageId;
           text: string;
+          attachments: readonly ChatAttachment[];
         }) =>
           Effect.gen(function* () {
             wakes.push(threadId);
             saved.push(text);
+            if (attachments.length) deliveredImages.push(attachments);
             notices.push(yield* receive(threadId, messageId, text));
           }),
       } as unknown as Parameters<typeof groupChat>[1];
@@ -434,14 +450,76 @@ it.effect(
       expect(wakes.slice(priorWakes + 3).toSorted()).toEqual(everyone.toSorted());
       expect(notices[wakes.lastIndexOf(a)]).toContain('addressed you as "@a"');
       expect(notices[wakes.lastIndexOf(b)]).toContain("included you via @all");
+
+      const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const bytes = new Uint8Array([137, 80, 78, 71]);
+      const pending = ChatAttachmentId.make(createPendingAttachmentId());
+      yield* fs.makeDirectory(attachmentsDir, { recursive: true });
+      yield* fs.writeFile(path.join(attachmentsDir, pending + ".png"), bytes);
+      const image = {
+        type: "image",
+        id: pending,
+        name: "paste.png",
+        mimeType: "image/png",
+        sizeBytes: bytes.length,
+      } as const;
+      const post = {
+        type: "post",
+        id: "photo",
+        text: "",
+        attachments: [image],
+        mentions: [],
+      } as const;
+      const priorImages = wakes.length;
+      expect(yield* Effect.isFailure(act(post, a))).toBe(true);
+      expect(
+        yield* Effect.isFailure(act({ ...post, attachments: [{ ...image, sizeBytes: 99 }] })),
+      ).toBe(true);
+      const photo = (yield* act(post)).messages[0]!;
+      expect(photo).toMatchObject({ text: "📷", imageOnly: true });
+      expect(wakes).toHaveLength(priorImages);
+      expect(photo.attachments?.[0]?.id).not.toEqual(pending);
+      expect((yield* act({ type: "read", messageId: post.id })).messages).toEqual([photo]);
+      const forward = { type: "forward", id: "photo-copy", source: { room, id: post.id } } as const;
+      expect(
+        yield* Effect.isFailure(groupChat(sql, threads, { room: inbox, action: forward })),
+      ).toBe(true);
+      const forwardedPhoto = yield* groupChat(sql, threads, {
+        room: inbox,
+        action: { ...forward, includeImages: true },
+      });
+      expect(forwardedPhoto.messages[0]?.attachments).toEqual(photo.attachments);
+      expect(
+        yield* Effect.isFailure(act({ ...post, id: "reuse", attachments: photo.attachments! })),
+      ).toBe(true);
+      const tagged = {
+        ...post,
+        id: "image-mention",
+        text: "@a",
+        mentions: [a],
+        inlineMentions: [{ threadId: a, start: 0, end: 2 }],
+        reply: { room, id: post.id },
+      };
+      const sent = (yield* act(tagged)).messages[0]!;
+      expect(sent.reply?.text).toBe("📷");
+      expect(sent.mentionOnly).toBeUndefined();
+      expect(yield* act(tagged)).toMatchObject({ messages: [sent] });
+      expect(deliveredImages).toEqual([sent.attachments]);
+      const claimed = resolveAttachmentPath({ attachmentsDir, attachment: sent.attachments![0]! });
+      expect(Array.from(yield* fs.readFile(claimed!))).toEqual(Array.from(bytes));
+      expect(
+        (yield* fs.readDirectory(attachmentsDir)).filter((name) => name.endsWith(".png")),
+      ).toHaveLength(3);
     }).pipe(
       Effect.provide(
-        Layer.merge(
+        Layer.mergeAll(
           ServerSettings.layerTest({ threadGroupsEnabled: true, groupChatCatchUpTokens: 4096 }),
-          NodeSqliteClient.layer({ filename: ":memory:" }).pipe(
-            Layer.provideMerge(NodeServices.layer),
-          ),
-        ),
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-group-chat-" }),
+          DocumentText.layer,
+          NodeSqliteClient.layer({ filename: ":memory:" }),
+        ).pipe(Layer.provideMerge(NodeServices.layer)),
       ),
     ),
 );

@@ -32,6 +32,7 @@ const lineFor = (payload: string) => {
       m.id,
       author,
       m.text,
+      ...(m.attachments?.length ? [{ images: m.attachments.length }] : []),
       ...(m.reply ? [{ replyTo: m.reply.id }] : []),
       ...(m.forwarded ? [{ forwardedFrom: m.forwarded.author.title.slice(0, 80) }] : []),
       ...(m.mentionAll

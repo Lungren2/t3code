@@ -238,6 +238,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
                 id: m.id,
                 author: m.author.title.slice(0, 80),
                 text: input.messageId ? m.text : m.text.slice(0, 480),
+                ...(m.attachments?.length ? { images: m.attachments.length } : {}),
                 ...(m.text.length > 480 && !input.messageId ? { truncated: true } : {}),
                 replyTo: m.reply?.id,
                 forwarded: m.forwarded?.author.title,

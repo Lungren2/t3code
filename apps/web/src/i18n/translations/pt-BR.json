@@ -23445,7 +23445,7 @@
   "0b21132d8c11cc86": "Start the conversation",
   "951a2bfbbb8b48f9": "Use @ para notificar uma conversa, @all para notificar todos ou /member para iniciar uma conversa.",
   "cb0be9eab45ec734": ["Notificar todos (", ["count"], ")"],
-  "7783eeec9bf8848a": "Remova a resposta e as menções antes de iniciar uma conversa.",
+  "1f7515b8b987b2e8": "Remova a resposta, as imagens e as menções antes de iniciar uma conversa.",
   "9271f6464e102e5a": "Iniciar conversa",
   "fe151df9e0c3fa36": "A primeira mensagem vai apenas para a nova conversa",
   "286958da24f2bc67": "Usar o projeto, o modelo e as permissões de um membro",

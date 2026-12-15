@@ -23437,7 +23437,7 @@
   "0b21132d8c11cc86": "Start the conversation",
   "951a2bfbbb8b48f9": "Usa @ para avisar a un hilo, @all para avisar a todos o /member para iniciar un hilo.",
   "cb0be9eab45ec734": ["Avisar a todos (", ["count"], ")"],
-  "7783eeec9bf8848a": "Quita la respuesta y las menciones antes de iniciar un hilo.",
+  "1f7515b8b987b2e8": "Quita la respuesta, las imágenes y las menciones antes de iniciar un hilo.",
   "9271f6464e102e5a": "Iniciar hilo",
   "fe151df9e0c3fa36": "El primer mensaje solo se envía al nuevo hilo",
   "286958da24f2bc67": "Usar el proyecto, el modelo y los permisos de un miembro",

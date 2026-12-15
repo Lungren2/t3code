@@ -1,9 +1,13 @@
 import * as Schema from "effect/Schema";
 import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ChatImageAttachment, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "./chatAttachment.ts";
 
 const Id = TrimmedNonEmptyString.check(Schema.isMaxLength(160));
 export const GROUP_CHAT_MESSAGE_MAX_CHARS = 8000;
 const Text = TrimmedNonEmptyString.check(Schema.isMaxLength(GROUP_CHAT_MESSAGE_MAX_CHARS));
+const Images = Schema.Array(ChatImageAttachment).check(
+  Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_ATTACHMENTS),
+);
 export const GroupChatRoom = Schema.Union([
   Schema.Struct({ groupId: Id }),
   Schema.Struct({ threadId: ThreadId }),
@@ -33,6 +37,8 @@ export const GroupChatMessage = Schema.Struct({
   seq: Schema.Number,
   author: Author,
   text: Text,
+  attachments: Schema.optional(Images),
+  imageOnly: Schema.optional(Schema.Literal(true)),
   at: Schema.Number,
   mentions: GroupChatMentions,
   inlineMentions: Schema.optional(InlineMentions),
@@ -56,11 +62,18 @@ export const GroupChatInput = Schema.Struct({
       type: Schema.Literal("post"),
       id: Id,
       text: Schema.Union([Text, Schema.Literal("")]),
+      attachments: Schema.optional(Images),
       reply: Schema.optional(Reference),
       mentions: Schema.Union([GroupChatMentions, Schema.Literal("all")]),
       inlineMentions: Schema.optional(InlineMentions),
     }),
-    Schema.Struct({ type: Schema.Literal("forward"), id: Id, source: Reference }),
+    Schema.Struct({
+      type: Schema.Literal("forward"),
+      id: Id,
+      source: Reference,
+      // Older clients explicitly promise a text-only forward.
+      includeImages: Schema.optional(Schema.Literal(true)),
+    }),
     Schema.Struct({
       type: Schema.Literal("share"),
       id: Id,

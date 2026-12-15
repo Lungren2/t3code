@@ -25,11 +25,14 @@ import {
   clampedPositiveInt,
 } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as FileSystem from "effect/FileSystem";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
+import * as ServerConfig from "../../../config.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
+import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -113,7 +116,13 @@ const GroupChatTool = Tool.make("t3_group_chat", {
     before: Schema.optional(NonNegativeInt),
   }),
   success: Schema.Struct({ message: Schema.String }),
-  dependencies: [...commandTool.dependencies, SqlClient.SqlClient],
+  dependencies: [
+    ...commandTool.dependencies,
+    SqlClient.SqlClient,
+    ServerConfig.ServerConfig,
+    FileSystem.FileSystem,
+    DocumentText.DocumentText,
+  ],
 })
   .annotate(Tool.Destructive, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileThreadGroupsOff);

@@ -23138,7 +23138,7 @@
   "0b21132d8c11cc86": "Start the conversation",
   "951a2bfbbb8b48f9": "Use @ to notify a thread, @all for everyone or /member to start a thread.",
   "cb0be9eab45ec734": ["Notify everyone (", ["count"], ")"],
-  "7783eeec9bf8848a": "Clear the reply and mentions before starting a thread.",
+  "1f7515b8b987b2e8": "Clear the reply, images and mentions before starting a thread.",
   "9271f6464e102e5a": "Start thread",
   "fe151df9e0c3fa36": "First message goes to the new thread only",
   "286958da24f2bc67": "Use a member’s project, model and permissions",
