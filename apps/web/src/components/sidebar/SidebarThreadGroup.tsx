@@ -14,6 +14,12 @@ import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState, type Ref } from "react";
 import { useSidebar } from "../ui/sidebar";
 import { useMatch } from "@tanstack/react-router";
+import { GroupPicture, useGroupPictureMenu } from "../groupChat/GroupPicture";
+import {
+  conversationPresence,
+  typingMembers,
+  TypingSummary,
+} from "../groupChat/ConversationPresence";
 import { useChatHead, useOpenConversation } from "../groupChat/useGroupChat";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import {
@@ -214,6 +220,13 @@ export function SidebarThreadGroup(props: {
   const [destinations, setDestinations] = useState<readonly ThreadGroupDestination[]>([]);
   const { environmentId } = members[0]!;
   const chat = useChatHead(environmentId, { groupId: group.id });
+  const picture = useGroupPictureMenu(group.id);
+  const working =
+    chat.enabled && !chat.error && chat.head?.responding?.length
+      ? typingMembers(
+          conversationPresence(new Map(members.map((t) => [t.id, t])), chat.head.responding),
+        )
+      : [];
   const preview = chat.enabled ? chat.head?.preview : undefined;
   const route = useMatch({ from: "/_chat/group-chat", shouldThrow: false });
   const selected =
@@ -262,7 +275,7 @@ export function SidebarThreadGroup(props: {
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
         "group/thread-group relative flex shrink-0 list-none items-center pt-1 motion-reduce:transition-none!",
-        preview ? "h-14" : "h-9",
+        preview || working.length ? "h-14" : "h-11",
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
       )}
       style={{
@@ -288,6 +301,7 @@ export function SidebarThreadGroup(props: {
         setMenuOpen(true);
       }}
     >
+      {picture.picker}
       {chat.enabled && (
         <button
           type="button"
@@ -349,25 +363,30 @@ export function SidebarThreadGroup(props: {
             )}
           />
         )}
+        <GroupPicture id={group.id} name={group.name} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-start">
           <span className="truncate" dir={textDirection(group.name)}>
             {group.name}
           </span>
-          {preview && (
-            <span
-              className={cn(
-                "flex min-w-0 items-baseline text-xs font-normal",
-                chat.unread ? "text-sidebar-foreground" : "text-secondary-label",
-              )}
-            >
-              <span dir="auto" className="max-w-[35%] shrink-0 truncate">
-                {preview.sender ?? gt`You`}
+          {working.length ? (
+            <TypingSummary working={working} compact />
+          ) : (
+            preview && (
+              <span
+                className={cn(
+                  "flex min-w-0 items-baseline text-xs font-normal",
+                  chat.unread ? "text-sidebar-foreground" : "text-secondary-label",
+                )}
+              >
+                <span dir="auto" className="max-w-[35%] shrink-0 truncate">
+                  {preview.sender ?? gt`You`}
+                </span>
+                <span className="me-1 shrink-0">:</span>
+                <span dir="auto" className="truncate">
+                  {preview.text}
+                </span>
               </span>
-              <span className="me-1 shrink-0">:</span>
-              <span dir="auto" className="truncate">
-                {preview.text}
-              </span>
-            </span>
+            )
           )}
         </span>
         <AnimatePresence initial={false} mode="popLayout">
@@ -560,6 +579,7 @@ export function SidebarThreadGroup(props: {
             </MenuSub>
           )}
           <MenuSeparator />
+          {picture.items}
           <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
             <PencilIcon />
             <T>Rename group</T>

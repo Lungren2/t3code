@@ -23194,5 +23194,11 @@
   "ad77744b31cfcf4f": "Only working hours count toward usage pace. The catch-up wait includes downtime. Times follow your system time zone.",
   "b72e8f72cbb9e9b3": "Start",
   "65ae1d201eebbc6c": "End",
-  "67f1ff59e09feb3b": "usage limits pace catch-up working hours downtime quota"
+  "67f1ff59e09feb3b": "usage limits pace catch-up working hours downtime quota",
+  "ffa1003090a50bff": "typing",
+  "5b87e28172356c68": "Change group picture",
+  "0fa8048af9d3482c": "Choose a PNG, JPEG or WebP image up to 10 MB.",
+  "1fc4d4b27180ef59": "Change group picture",
+  "8c4ea68b8df2862e": "Remove group picture",
+  "b66cb20471f4c86f": "Profile badge"
 }

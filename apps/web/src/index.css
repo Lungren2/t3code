@@ -207,6 +207,62 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   );
 }
 
+/* Keep the shell's native title bar hit area and the resize rail intact. Only the
+   painted surfaces move inwards. The mobile sidebar is already a sheet. */
+@media (width >= 48rem) {
+  [data-slot="sidebar-container"][data-app-sidebar] {
+    padding: 6px 0 6px 6px;
+  }
+
+  [data-app-sidebar] > [data-slot="sidebar-inner"] {
+    border: 0;
+    border-radius: 16px;
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--sidebar-foreground) 12%, transparent),
+      0 4px 14px rgb(0 0 0 / 9%);
+  }
+
+  [data-app-sidebar] [data-sidebar-brand-bar] {
+    height: calc(var(--workspace-topbar-height) - 12px);
+    margin-bottom: 6px;
+    border-radius: 16px 16px 0 0;
+    overflow: clip;
+  }
+
+  [data-slot="sidebar-wrapper"] :is([data-chat-header], [data-workspace-header]) {
+    margin-inline: 6px;
+    border-block: 5px solid transparent;
+    border-radius: 17px;
+    background-color: color-mix(
+      in srgb,
+      var(--toolbar-background, var(--background)) 94%,
+      var(--foreground)
+    );
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent);
+  }
+
+  [data-slot="sidebar-wrapper"]
+    :is([data-chat-header], [data-workspace-header])
+    :is([data-slot="button"], [data-slot="menu-trigger"]) {
+    border-radius: 9px;
+  }
+
+  /* The real Electron caption buttons stay on top, including Windows Snap Layouts. */
+  .wco [data-slot="sidebar-wrapper"]::after {
+    content: "";
+    pointer-events: none;
+    position: fixed;
+    z-index: 40;
+    top: calc(var(--workspace-controls-top) + 6px);
+    right: 7px;
+    width: max(0px, calc(var(--workspace-native-controls-inset) - 0.75rem - 7px));
+    height: calc(var(--workspace-topbar-height) - 12px);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  }
+}
+
 /* The font tokens are declared outside the inline theme so utilities reference
    the variables and Settings -> Appearance can override them at runtime. The
    default stacks are mirrored in `appearanceFonts.ts`. */

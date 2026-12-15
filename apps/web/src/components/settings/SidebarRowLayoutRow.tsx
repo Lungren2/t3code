@@ -19,7 +19,7 @@ import {
   PlusIcon,
   ShuffleIcon,
   CpuIcon,
-  SquareDashedIcon,
+  CircleUserRoundIcon,
   TerminalIcon,
   TypeIcon,
 } from "lucide-react";
@@ -112,9 +112,12 @@ function saveLayout(layout: SidebarRowLayout) {
 }
 
 function useItemLabel() {
+  const gt = useGT();
   const m = useMessages();
   return (id: SidebarRowItemId) =>
-    m(SIDEBAR_ROW_ITEMS.find((item) => item.id === id)?.label ?? SIDEBAR_ROW_ITEMS[0].label);
+    id === "projectIcon"
+      ? gt`Profile badge`
+      : m(SIDEBAR_ROW_ITEMS.find((item) => item.id === id)?.label ?? SIDEBAR_ROW_ITEMS[0].label);
 }
 
 export function SidebarRowLayoutRow() {
@@ -845,7 +848,7 @@ function PreviewSidebar(props: { layout: SidebarRowLayout }) {
 
 const ITEM_ICONS: Record<Exclude<SidebarRowItemId, "spacer">, typeof TypeIcon> = {
   title: TypeIcon,
-  projectIcon: SquareDashedIcon,
+  projectIcon: CircleUserRoundIcon,
   projectName: FolderIcon,
   environment: LaptopIcon,
   branch: GitBranchIcon,

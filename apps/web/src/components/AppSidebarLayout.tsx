@@ -402,6 +402,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
               variant={isSidebarVisible && stageBackdropVariant ? "media-navigation" : "ghost"}
               className={cn(
                 "pointer-events-auto",
+                isSidebarVisible && "md:translate-x-1.5",
                 isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
               )}
               aria-label={gt`Toggle main sidebar`}
@@ -486,6 +487,7 @@ export function AppSidebarLayout({
             <SidebarBrandWidthProbe isElectron={isElectron} onWidthChange={setBrandWidth} />
             <Sidebar
               side="left"
+              variant="floating"
               collapsible="offcanvas"
               data-app-sidebar=""
               {...sidebarArea}

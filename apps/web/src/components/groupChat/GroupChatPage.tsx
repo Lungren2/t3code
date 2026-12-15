@@ -30,7 +30,13 @@ import { ConversationMessage } from "./ConversationMessage";
 import { ForwardDialog } from "./ChatActions";
 import { GroupComposer, replyIn } from "./GroupComposer";
 import { GroupProfile } from "./GroupProfile";
-import { ConversationPresence, conversationPresence, MemberActivity } from "./ConversationPresence";
+import { GroupPicture, useGroupPictureMenu } from "./GroupPicture";
+import {
+  ConversationPresence,
+  conversationPresence,
+  MemberActivity,
+  typingMembers,
+} from "./ConversationPresence";
 import { spring } from "~/lib/springs";
 
 function merge(old: readonly GroupChatMessage[], incoming: readonly GroupChatMessage[]) {
@@ -89,6 +95,8 @@ export function GroupChatPage({
     membersById,
     enabled && !streamError ? head?.responding : undefined,
   );
+  const working = typingMembers(responding);
+  const picture = useGroupPictureMenu(groupId ?? "");
   const group = groupId ? members[0]?.group : null;
   const title = group?.name ?? members[0]?.title ?? (groupId ? gt`Group chat` : gt`Thread inbox`);
   const [messages, setMessages] = useState<GroupChatMessage[]>([]);
@@ -160,7 +168,7 @@ export function GroupChatPage({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserve scroll position when older messages are prepended
   useLayoutEffect(() => {
     const el = viewport.current;
-    if (!el || !messages.length) return;
+    if (!el || (!messages.length && !working.length)) return;
     const tail = el.firstElementChild?.lastElementChild ?? null;
     const previous = previousTail.current;
     previousTail.current = tail;
@@ -175,7 +183,7 @@ export function GroupChatPage({
         shiftVisibleRows(el, previous, distance);
       }
     }
-  }, [messages]);
+  }, [messages, working.length]);
   const earlier = async () => {
     const before = messages[0]?.seq;
     if (!before || moreBusy) return;
@@ -231,19 +239,24 @@ export function GroupChatPage({
         role="main"
         className="flex h-dvh min-h-0 flex-col overflow-hidden overscroll-y-none"
       >
-        <WorkspacePageHeader
-          data-chat-header
-          electron={isElectron}
-          className="border-b border-border"
-        >
+        <WorkspacePageHeader data-chat-header electron={isElectron} className="gap-2.5">
           {groupId ? (
-            <UsersIcon className="size-4 shrink-0 text-muted-foreground" />
+            <Menu>
+              <MenuTrigger
+                render={<Button variant="ghost" size="icon" />}
+                className="shrink-0 [-webkit-app-region:no-drag]"
+                aria-label={gt`Change group picture`}
+              >
+                <GroupPicture id={groupId} name={title} />
+              </MenuTrigger>
+              <MenuPopup align="start">{picture.items}</MenuPopup>
+            </Menu>
           ) : (
             <InboxIcon className="size-4 shrink-0 text-muted-foreground" />
           )}
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <h1 className="truncate text-sm font-semibold">{title}</h1>
-            <ConversationPresence active={responding} members={membersById} />
+            {groupId && picture.picker}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
             {groupId ? (
@@ -368,6 +381,7 @@ export function GroupChatPage({
                   </Fragment>
                 );
               })}
+              <ConversationPresence ordered={working} members={membersById} />
             </div>
           </div>
           {(error || streamError) && (

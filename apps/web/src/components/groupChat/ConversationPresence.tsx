@@ -4,7 +4,7 @@ import {
 } from "@t3tools/client-runtime/state/models";
 import { THREAD_STATUS_TEXT } from "@t3tools/client-runtime/state/thread-activity-announcement";
 import type { RunId, ThreadId } from "@t3tools/contracts";
-import { msg, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { CheckIcon, CircleHelpIcon, ClockIcon, ShieldAlertIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, usePresenceData } from "motion/react";
 import { spring } from "~/lib/springs";
@@ -162,17 +162,51 @@ function ResponderAvatar({ responder }: { responder: Presence }) {
   );
 }
 
+export function TypingSummary({
+  working,
+  compact = false,
+}: {
+  working: readonly Presence[];
+  compact?: boolean;
+}) {
+  const gt = useGT();
+  const names = working.map((item) => item.name).join(", ");
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span />}
+        className="flex min-w-0 items-center gap-1.5 text-xs font-medium"
+      >
+        <span dir="auto" className="truncate">
+          {working[0]?.name}
+        </span>
+        <span className="shrink-0 tabular-nums">
+          {working.length > 1 && "+" + (working.length - 1)}
+          <span className={compact ? "sr-only" : undefined}>
+            {working.length > 1 ? " · " : ""}
+            {gt`typing`}
+          </span>
+        </span>
+        <ResponseDots />
+      </TooltipTrigger>
+      <TooltipPopup>{names}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+export function typingMembers(active: ReadonlyMap<ThreadId, Presence>) {
+  return Array.from(active.values()).filter((item) => item.status === "working");
+}
+
 export function ConversationPresence({
-  active,
+  ordered,
   members,
 }: {
-  active: ReadonlyMap<ThreadId, Presence>;
+  ordered: readonly Presence[];
   members: Members;
 }) {
   const m = useMessages();
-  const ordered = Array.from(active.values()).sort(
-    (a, b) => states[a.status].priority - states[b.status].priority,
-  );
+
   const activity = ordered
     .map(({ name, status }) => `${name}: ${m(states[status].label)}`)
     .join(", ");
@@ -181,30 +215,24 @@ export function ConversationPresence({
       <div role="status" aria-atomic="true" className="sr-only">
         {activity}
       </div>
-      <div
-        aria-hidden="true"
-        className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]"
-      >
-        <div className="flex -space-x-2">
-          <AnimatePresence initial={false} custom={members}>
-            {ordered.slice(0, 3).map((responder) => (
-              <ResponderAvatar key={responder.runId} responder={responder} />
-            ))}
-          </AnimatePresence>
-          {ordered.length > 3 && (
-            <motion.span
-              key={ordered.length}
-              className="flex size-8 items-center justify-center rounded-full bg-group-count text-xs font-medium text-foreground tabular-nums ring-2 ring-background"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={spring.fast}
-            >
-              +{ordered.length - 3}
-            </motion.span>
-          )}
-        </div>
-        {ordered.some((item) => item.status === "working") && <ResponseDots />}
-      </div>
+      {ordered.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={spring.moderate}
+          aria-hidden="true"
+          className="mt-auto flex w-fit max-w-full items-center gap-3 self-start rounded-3xl rounded-ss-lg bg-group-incoming p-1.5 pe-4 text-group-ink shadow-sm"
+        >
+          <div className="flex -space-x-2">
+            <AnimatePresence initial={false} custom={members}>
+              {ordered.slice(0, 3).map((responder) => (
+                <ResponderAvatar key={responder.runId} responder={responder} />
+              ))}
+            </AnimatePresence>
+          </div>
+          <TypingSummary working={ordered} />
+        </motion.div>
+      )}
     </>
   );
 }

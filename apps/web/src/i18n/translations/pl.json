@@ -25138,5 +25138,11 @@
   "ad77744b31cfcf4f": "Tempo zużycia uwzględnia tylko godziny pracy. Czas oczekiwania na wyrównanie tempa obejmuje też przerwy. Obowiązuje systemowa strefa czasowa.",
   "b72e8f72cbb9e9b3": "Początek",
   "65ae1d201eebbc6c": "Koniec",
-  "67f1ff59e09feb3b": "zużycie limity tempo wyrównanie godziny pracy przerwy przydział"
+  "67f1ff59e09feb3b": "zużycie limity tempo wyrównanie godziny pracy przerwy przydział",
+  "ffa1003090a50bff": "pisze",
+  "5b87e28172356c68": "Zmień zdjęcie grupy",
+  "0fa8048af9d3482c": "Wybierz obraz PNG, JPEG lub WebP o rozmiarze do 10 MB.",
+  "1fc4d4b27180ef59": "Zmień zdjęcie grupy",
+  "8c4ea68b8df2862e": "Usuń zdjęcie grupy",
+  "b66cb20471f4c86f": "Odznaka profilu"
 }
