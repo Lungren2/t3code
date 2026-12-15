@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   GROUP_CHAT_MESSAGE_MAX_CHARS,
+  GROUP_CHAT_MAX_INLINE_MENTIONS,
   type EnvironmentId,
   type GroupChatRoom,
   type GroupChatInput,
@@ -11,11 +12,14 @@ import {
   groupChatKey,
 } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { isInsideMarkdownCode } from "@t3tools/shared/composerContextReferences";
 import { T, useGT, useMessages } from "gt-react";
-import { SquarePenIcon, XIcon } from "lucide-react";
+import { SquarePenIcon } from "lucide-react";
 import { useId, useState, type RefObject } from "react";
 import { create } from "zustand";
-import { randomUUID } from "../../lib/utils";
+import { cn, randomUUID } from "../../lib/utils";
+import { projectColor } from "../../projectIdentity";
+import { projectIconColorClassName } from "../../projectIconColors";
 import {
   collapseExpandedComposerCursor,
   composerSubmissionIntentForKey,
@@ -27,6 +31,7 @@ import { useTheme } from "../../hooks/useTheme";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
 import {
+  ComposerInlineReferences,
   ComposerPromptEditorTiptap,
   type ComposerPromptEditorHandle,
 } from "../ComposerPromptEditorTiptap";
@@ -50,15 +55,20 @@ import {
   useStartGroupMember,
 } from "./NewGroupMember";
 import { ReplyPreview } from "./ReplyPreview";
+import {
+  GROUP_MENTION_KIND,
+  insertGroupMention,
+  resolveGroupMentions,
+  type MentionTargets,
+} from "./inlineMentions";
 
 interface Draft {
   text: string;
-  mentions: readonly ThreadId[];
-  all?: boolean;
+  targets: MentionTargets;
   member?: MemberDraft | undefined;
   reply?: { room: GroupChatRoom; message: GroupChatMessage } | undefined;
 }
-const blank: Draft = { text: "", mentions: [] };
+const blank: Draft = { text: "", targets: new Map() };
 const drafts = create<Record<string, Draft | undefined>>(() => ({}));
 function draftKey(environmentId: EnvironmentId, room: GroupChatRoom) {
   return JSON.stringify([environmentId, groupChatKey(room)]);
@@ -97,7 +107,9 @@ export function GroupComposer({
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const key = draftKey(environmentId, room);
   const draft = drafts((s) => s[key] ?? blank);
-  const { reply, text, mentions, member, all } = draft;
+  const { reply, text, targets, member } = draft;
+  const post = resolveGroupMentions(text.trim(), targets, names);
+  const hasMentions = post.inlineMentions.length > 0;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -107,20 +119,11 @@ export function GroupComposer({
   const group = "groupId" in room ? members[0]?.group : null;
   const startMember = useStartGroupMember();
   const template = member && members.find((t) => t.id === member.source);
-  const canCreate = !!group && !member && !reply && !all && !mentions.length;
+  const canCreate = !!group && !member && !reply && !hasMentions;
   const listId = useId();
   const position = Math.min(cursor ?? text.length, text.length);
-  const lengthWarning = getComposerLengthWarning(
-    text.trim().length,
-    GROUP_CHAT_MESSAGE_MAX_CHARS,
-    m,
-  );
-  const canSend =
-    !busy &&
-    !lengthWarning &&
-    (member
-      ? !!template && !!group && !!text.trim()
-      : !!all || mentions.length > 0 || text.trim() !== "");
+  const lengthWarning = getComposerLengthWarning(post.text.length, GROUP_CHAT_MESSAGE_MAX_CHARS, m);
+  const canSend = !busy && !lengthWarning && !!post.text && (!member || (!!template && !!group));
   const prefix = text.slice(0, position);
   const trigger =
     !dismissed && canCreate && text.startsWith("/") ? detectComposerTrigger(text, position) : null;
@@ -130,15 +133,16 @@ export function GroupComposer({
     "member".startsWith(trigger.query.toLowerCase())
       ? trigger
       : null;
-  const match =
-    dismissed || member || all || mentions.length >= 8
+  const query =
+    dismissed || member || post.inlineMentions.length >= GROUP_CHAT_MAX_INLINE_MENTIONS
       ? null
       : prefix.match(/(?:^|\s)@([^@\n]*)$/u);
+  const match = query && !isInsideMarkdownCode(text, position) ? query : null;
   const items: ComposerCommandItem[] = match
     ? Array.from(names)
         .filter(
           ([id, title]) =>
-            !mentions.includes(id) &&
+            (post.recipients.size < 8 || post.recipients.has(id)) &&
             title.toLocaleLowerCase().includes((match[1] ?? "").toLocaleLowerCase()),
         )
         .slice(0, 10)
@@ -187,20 +191,22 @@ export function GroupComposer({
     setCursor(member.returnText.length);
     editorRef.current?.focus();
   };
+  const mention = (source: string, end: number, threadId: ThreadId | null) => {
+    const contextId = randomUUID();
+    const label = threadId === null ? "@all" : `@${names.get(threadId) ?? threadId}`;
+    const start = source.lastIndexOf("@", end - 1);
+    const inserted = insertGroupMention(source, start, end, contextId, label);
+    edit({ text: inserted.text, targets: new Map(targets).set(contextId, threadId) });
+    setCursor(inserted.cursor);
+    editorRef.current?.focus();
+  };
   const select = (item: ComposerCommandItem) => {
     if (item.type === "action" && item.id === "/member" && command) {
       beginMember(text.slice(command.rangeEnd).trimStart(), "");
       return;
     }
     if (!match || (item.type !== "thread" && item.type !== "action")) return;
-    const start = prefix.lastIndexOf("@");
-    edit({
-      text: text.slice(0, start) + text.slice(position),
-      mentions: item.type === "thread" ? [...mentions, item.thread.threadId] : [],
-      all: item.type === "action",
-    });
-    setCursor(start);
-    editorRef.current?.focus();
+    mention(text, position, item.type === "thread" ? item.thread.threadId : null);
   };
   const clear = (sent: Draft) => {
     if (drafts.getState()[key] !== sent) return;
@@ -234,8 +240,9 @@ export function GroupComposer({
         await send({
           type: "post",
           id: randomUUID(),
-          text: text.trim(),
-          mentions: all ? "all" : mentions,
+          text: post.text,
+          mentions: post.all ? "all" : [...post.recipients],
+          ...(hasMentions ? { inlineMentions: post.inlineMentions } : {}),
           ...(reply ? { reply: { id: reply.message.id, room: reply.room } } : {}),
         });
       }
@@ -287,7 +294,35 @@ export function GroupComposer({
   const changeMember = (next: MemberDraft) => edit({ member: next });
   const memberSource = member ? (
     <MemberSource draft={member} busy={busy} members={members} change={changeMember} />
+  ) : hasMentions ? (
+    <span className="text-xs text-muted-foreground">
+      {post.all ? (
+        gt`Notify everyone (${{ count: names.size }})`
+      ) : (
+        <T>Notifies now · can start a turn</T>
+      )}
+    </span>
   ) : null;
+  const inlineReferences = {
+    render: (kind: string, contextId: string) => {
+      const threadId = targets.get(contextId);
+      if (kind !== GROUP_MENTION_KIND || threadId === undefined) return null;
+      return (
+        <span
+          contentEditable={false}
+          className={cn(
+            "max-w-64 truncate rounded-md bg-foreground/5 px-1 font-medium",
+            threadId === null
+              ? "text-info-foreground"
+              : projectIconColorClassName(projectColor(threadId)),
+          )}
+        >
+          {threadId === null ? "@all" : `@${names.get(threadId) ?? threadId}`}
+        </span>
+      );
+    },
+    clipboardText: (value: string) => resolveGroupMentions(value, targets, names).text,
+  };
   const controls =
     member && template ? (
       <MemberModel draft={member} busy={busy} template={template} change={changeMember} />
@@ -376,73 +411,46 @@ export function GroupComposer({
                       onSelect={select}
                     />
                   </DeferredComposerCommandMenuLayer>
-                  {(all || mentions.length > 0) && (
-                    <div className="mb-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-                      {all && (
-                        <ComposerControl
-                          size="xs"
-                          disabled={busy}
-                          className="bg-accent"
-                          onClick={() => edit({ all: false })}
-                        >
-                          {"@all"} · {names.size}
-                          <ComposerControlIcon size="xs" icon={XIcon} />
-                        </ComposerControl>
-                      )}
-                      {mentions.map((id) => (
-                        <ComposerControl
-                          size="xs"
-                          key={id}
-                          disabled={busy}
-                          className="max-w-full bg-accent"
-                          onClick={() => edit({ mentions: mentions.filter((x) => x !== id) })}
-                        >
-                          <span className="truncate">@{names.get(id) ?? id}</span>
-                          <ComposerControlIcon size="xs" icon={XIcon} />
-                        </ComposerControl>
-                      ))}
-                      <T>Notifies now · can start a turn</T>
-                    </div>
-                  )}
-                  <ComposerPromptEditorTiptap
-                    editorRef={editorRef}
-                    draftKey={key}
-                    value={text}
-                    cursor={collapseExpandedComposerCursor(text, position)}
-                    contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
-                    skills={[]}
-                    richTextEnabled={richText}
-                    disabled={busy}
-                    ariaLabel={member ? gt`First message` : gt`Message`}
-                    placeholder={
-                      member ? gt`What should this thread work on?` : gt`Message · @ to notify`
-                    }
-                    suggestionListId={listId}
-                    activeSuggestionId={
-                      active ? composerSuggestionOptionId(listId, active.id) : undefined
-                    }
-                    onChange={(value, _cursor, expanded, _adjacent, _ids, changed) => {
-                      if (changed && canCreate && /^\/member\s/iu.test(value)) {
-                        beginMember(value.slice(7).trimStart(), "");
-                        return;
+                  <ComposerInlineReferences value={inlineReferences}>
+                    <ComposerPromptEditorTiptap
+                      editorRef={editorRef}
+                      draftKey={key}
+                      value={text}
+                      cursor={collapseExpandedComposerCursor(text, position)}
+                      contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
+                      skills={[]}
+                      richTextEnabled={richText}
+                      disabled={busy}
+                      ariaLabel={member ? gt`First message` : gt`Message`}
+                      placeholder={
+                        member ? gt`What should this thread work on?` : gt`Message · @ to notify`
                       }
-                      const before = value.slice(0, expanded);
-                      if (changed && group && !member && !all && /(?:^|\s)@all\s$/iu.test(before)) {
-                        const start = before.lastIndexOf("@");
-                        edit({
-                          text: value.slice(0, start) + value.slice(expanded),
-                          mentions: [],
-                          all: true,
-                        });
-                        setCursor(start);
-                        return;
+                      suggestionListId={listId}
+                      activeSuggestionId={
+                        active ? composerSuggestionOptionId(listId, active.id) : undefined
                       }
-                      setCursor(expanded);
-                      if (changed) edit({ text: value });
-                    }}
-                    onCommandKeyDown={commandKey}
-                    onPaste={() => undefined}
-                  />
+                      onChange={(value, _cursor, expanded, _adjacent, _ids, changed) => {
+                        if (changed && canCreate && /^\/member\s/iu.test(value)) {
+                          beginMember(value.slice(7).trimStart(), "");
+                          return;
+                        }
+                        const before = value.slice(0, expanded);
+                        if (
+                          changed &&
+                          group &&
+                          match?.[1]?.toLowerCase() === "all" &&
+                          before === prefix + " "
+                        ) {
+                          mention(value, expanded, null);
+                          return;
+                        }
+                        setCursor(expanded);
+                        if (changed) edit({ text: value });
+                      }}
+                      onCommandKeyDown={commandKey}
+                      onPaste={() => undefined}
+                    />
+                  </ComposerInlineReferences>
                 </ComposerSurface.Body>
                 <ComposerPromptLengthValidation message={lengthWarning ?? error} />
                 <ComposerSurface.Footer leading={memberSource} controls={controls}>

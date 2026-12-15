@@ -7,6 +7,7 @@ import { projectIconColorClassName } from "../../projectIconColors";
 import { ProjectMonogram } from "../ProjectMonogram";
 import { GroupSender } from "./GroupSender";
 import { ReplyPreview } from "./ReplyPreview";
+import { GROUP_MENTION_KIND, groupMentionMarkdown } from "./inlineMentions";
 import ChatMarkdown from "../ChatMarkdown";
 import {
   MESSAGE_BUBBLE_CLASS,
@@ -93,6 +94,8 @@ export function ConversationMessage({
     setShow(false);
   };
   const emojis = [...new Set(message.reactions.map((r) => r.emoji))];
+  const spans = message.inlineMentions;
+  const inline = spans && spans.length > 0;
   return (
     <article
       tabIndex={-1}
@@ -161,21 +164,50 @@ export function ConversationMessage({
           )}
           <div className="flex min-w-0 flex-wrap items-end gap-x-2">
             <div className="min-w-0 max-w-full">
-              {message.mentionAll && (
+              {!inline && message.mentionAll && (
                 <span className="me-1 font-semibold text-info-foreground">@all</span>
               )}
-              {message.mentions.map((t) => (
-                <button
-                  key={t}
-                  className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-info-foreground hover:underline"
-                  onClick={() => onOpen(t)}
-                >
-                  @{names.get(t) ?? t}
-                </button>
-              ))}
-              {!message.mentionOnly && (
+              {!inline &&
+                message.mentions.map((t) => (
+                  <button
+                    key={t}
+                    className="me-1 max-w-full cursor-pointer truncate align-bottom font-semibold text-info-foreground hover:underline"
+                    onClick={() => onOpen(t)}
+                  >
+                    @{names.get(t) ?? t}
+                  </button>
+                ))}
+              {(inline || !message.mentionOnly) && (
                 <ChatMarkdown
-                  text={message.text}
+                  text={inline ? groupMentionMarkdown(message.text, spans) : message.text}
+                  renderContextReference={
+                    inline
+                      ? ({ kind, contextId, label }) => {
+                          const tag =
+                            kind === GROUP_MENTION_KIND ? spans[Number(contextId)] : undefined;
+                          if (!tag) return <span>{label}</span>;
+                          const text = message.text.slice(tag.start, tag.end);
+                          const target = tag.threadId;
+                          if (target === null)
+                            return (
+                              <span className="font-semibold text-info-foreground">{text}</span>
+                            );
+                          return (
+                            <button
+                              type="button"
+                              className={cn(
+                                "cursor-pointer text-start font-semibold wrap-anywhere hover:underline",
+                                projectIconColorClassName(projectColor(target)),
+                              )}
+                              onClick={() => onOpen(target)}
+                              data-markdown-copy={text}
+                            >
+                              {text}
+                            </button>
+                          );
+                        }
+                      : undefined
+                  }
                   cwd={undefined}
                   lineBreaks
                   parseRawHtml={false}

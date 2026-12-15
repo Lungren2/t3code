@@ -733,6 +733,11 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
   );
 }
 
+export const ComposerInlineReferences = createContext<{
+  render: (kind: string, contextId: string) => ReactNode;
+  clipboardText: (source: string) => string;
+} | null>(null);
+
 const ComposerContextReferenceExtension = Node.create({
   name: "composer-context-reference",
   group: "inline",
@@ -759,6 +764,9 @@ const ComposerContextReferenceExtension = Node.create({
 });
 
 function ComposerContextReferenceNodeView({ node, editor, getPos }: NodeViewProps) {
+  const references = use(ComposerInlineReferences);
+  const kind = (node.attrs.kind as string) ?? "";
+  const contextId = (node.attrs.contextId as string) ?? "";
   return (
     <NodeViewWrapper
       as="span"
@@ -779,11 +787,13 @@ function ComposerContextReferenceNodeView({ node, editor, getPos }: NodeViewProp
         editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
       }}
     >
-      <ComposerContextReferenceChip
-        kind={(node.attrs.kind as string) ?? ""}
-        contextId={(node.attrs.contextId as string) ?? ""}
-        label={(node.attrs.label as string) ?? ""}
-      />
+      {references?.render(kind, contextId) ?? (
+        <ComposerContextReferenceChip
+          kind={kind}
+          contextId={contextId}
+          label={(node.attrs.label as string) ?? ""}
+        />
+      )}
     </NodeViewWrapper>
   );
 }
@@ -2434,6 +2444,7 @@ function ComposerPromptEditorTiptapInner(
     [editor, focusAt, literalText, readSnapshot],
   );
 
+  const inlineReferences = use(ComposerInlineReferences);
   const handleCopyCut = (event: React.ClipboardEvent, cut: boolean) => {
     const build = buildContextClipboardFragment;
     if (!editor || (cut && !editor.isEditable)) return;
@@ -2444,7 +2455,7 @@ function ComposerPromptEditorTiptapInner(
     const contextIds = literalText ? [] : Array.from(new Set(collectInlineContextIds(text)));
     const fragment = contextIds.length > 0 ? build?.(contextIds) : null;
     event.preventDefault();
-    clipboardData.setData("text/plain", text);
+    clipboardData.setData("text/plain", inlineReferences?.clipboardText(text) ?? text);
     if (fragment) {
       clipboardData.setData(COMPOSER_CONTEXT_CLIPBOARD_MIME, fragment);
       clipboardData.setData("text/html", encodeComposerContextClipboardHtml(text, fragment));
