@@ -77,7 +77,8 @@ function Toggle({
 
   const resolvedVariant = variant ?? context.variant;
   const resolvedSize = size ?? context.size;
-  const segmented = resolvedVariant === "segmented" && context.highlightId !== undefined;
+  const highlightId = resolvedVariant === "segmented" ? context.highlightId : undefined;
+  const segmented = highlightId !== undefined;
 
   return (
     <ToggleComponent
@@ -102,7 +103,7 @@ function Toggle({
             <motion.span
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-background/55 group-data-pressed/segment:hidden dark:bg-input/32"
-              layoutId={context.highlightId}
+              layoutId={highlightId}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={spring.fast}

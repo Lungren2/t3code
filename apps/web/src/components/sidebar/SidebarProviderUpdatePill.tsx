@@ -1,4 +1,5 @@
 import { Spinner } from "~/components/ui/spinner";
+import { exitFallbackMs, spring } from "~/lib/springs";
 import { useNavigate } from "@tanstack/react-router";
 import { useAtomValue } from "@effect/atom-react";
 import type { ServerProvider } from "@t3tools/contracts";
@@ -12,9 +13,6 @@ import {
   type ProviderUpdateSidebarPillView,
 } from "../ProviderUpdateLaunchNotification.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-
-// Matches the pill's `duration-180` class.
-const PROVIDER_UPDATE_PILL_EXIT_MS = 180;
 
 const PROVIDER_UPDATE_PILL_STYLES = {
   loading:
@@ -110,7 +108,7 @@ export function SidebarProviderUpdatePill() {
     startExit(key, null, displayedView?.dismissKeys),
   );
 
-  const finishExit = useEffectEvent(() => {
+  const finishExit = () => {
     if (dismissAfterExitKeys.length > 0) {
       setDismissedKeys((previous) => new Set([...previous, ...dismissAfterExitKeys]));
     }
@@ -118,13 +116,14 @@ export function SidebarProviderUpdatePill() {
     setPendingView(null);
     setExitingKey(null);
     setDismissAfterExitKeys([]);
-  });
+  };
+  const finishSkippedExit = useEffectEvent(finishExit);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fallback timer that finishes the exit if the CSS transition never ends
   useEffect(() => {
     if (exitingKey === null) return;
     // A cancelled or skipped CSS transition must not keep a hidden spinner mounted.
-    const timeoutId = window.setTimeout(finishExit, PROVIDER_UPDATE_PILL_EXIT_MS);
+    const timeoutId = window.setTimeout(finishSkippedExit, exitFallbackMs(spring.fast));
     return () => window.clearTimeout(timeoutId);
   }, [exitingKey]);
 
@@ -149,11 +148,21 @@ export function SidebarProviderUpdatePill() {
 
   return (
     <div
-      className={`group/provider-update relative mx-(--sidebar-row-content-inset) flex min-h-7 shrink-0 items-center overflow-hidden rounded-lg text-2xs leading-4 font-medium transform-gpu transition-all duration-180 ease-drawer will-change-transform ${
+      data-ending-style={exitingKey === displayedView.key ? "" : undefined}
+      onTransitionEnd={(event) => {
+        if (
+          exitingKey === displayedView.key &&
+          event.target === event.currentTarget &&
+          event.propertyName === "opacity"
+        ) {
+          finishExit();
+        }
+      }}
+      className={`group/provider-update relative mx-(--sidebar-row-content-inset) flex min-h-7 shrink-0 items-center overflow-hidden rounded-lg text-2xs leading-4 font-medium transition-[opacity,translate] spring-fast motion-reduce:transition-opacity ${
         PROVIDER_UPDATE_PILL_STYLES[displayedView.tone]
       } ${
         exitingKey === displayedView.key
-          ? "pointer-events-none translate-y-1.5 opacity-0"
+          ? "pointer-events-none motion-safe:translate-y-1.5 opacity-0"
           : "translate-y-0 opacity-100"
       }`}
     >

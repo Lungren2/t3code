@@ -27,6 +27,8 @@ function trackHighlights(surface: HTMLDivElement) {
       const rect = next ?? previous;
       if (!rect?.height || !rect.width) return;
       const origin = surface.getBoundingClientRect();
+      // Until the absolute overlay has layout, sizing a fill would move the rows under the pointer.
+      if (!origin.height || !origin.width) return;
       const transform = (box: DOMRect) =>
         `translate3d(${box.left - origin.left}px,${box.top - origin.top}px,0) scale(${box.width / rect.width},${box.height / rect.height})`;
       fill.style.width = `${rect.width}px`;
