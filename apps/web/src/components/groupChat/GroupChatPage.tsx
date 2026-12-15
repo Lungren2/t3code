@@ -13,6 +13,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { UsersIcon, InboxIcon, ArrowUpRightIcon } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { isElectron } from "../../env";
+import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useThreadShells } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -26,6 +27,7 @@ import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { ConversationMessage } from "./ConversationMessage";
 import { ForwardDialog } from "./ChatActions";
 import { GroupComposer, replyIn } from "./GroupComposer";
+import { GroupProfile } from "./GroupProfile";
 
 function merge(old: readonly GroupChatMessage[], incoming: readonly GroupChatMessage[]) {
   const map = new Map(old.map((m) => [m.seq, m]));
@@ -162,151 +164,171 @@ export function GroupChatPage({
       });
   };
   return (
-    <SidebarInset
-      role="main"
-      className="flex h-dvh min-h-0 flex-col overflow-hidden overscroll-y-none"
-    >
-      <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
-        {groupId ? (
-          <UsersIcon className="size-4 shrink-0 text-muted-foreground" />
-        ) : (
-          <InboxIcon className="size-4 shrink-0 text-muted-foreground" />
-        )}
-        <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
-        <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
-          {groupId ? (
-            <Menu>
-              <MenuTrigger
-                render={<Button variant="ghost-muted" size="sm" aria-label={gt`Group members`} />}
-              >
-                <UsersIcon />
-                {names.size}
-              </MenuTrigger>
-              <MenuPopup align="end" className="max-h-72 max-w-80 overflow-auto">
-                {Array.from(names, ([id, name]) => (
-                  <MenuItem key={id} onClick={() => openThread(id)}>
-                    <span className="truncate">{name}</span>
-                    <ArrowUpRightIcon />
-                  </MenuItem>
-                ))}
-              </MenuPopup>
-            </Menu>
-          ) : threadId ? (
-            <Button variant="outline" size="sm" onClick={() => openThread(threadId)}>
-              <T>Open thread</T>
-              <ArrowUpRightIcon />
-            </Button>
-          ) : null}
-        </div>
-      </WorkspacePageHeader>
-      <div
-        className="chat-composer-lane min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both"
-        ref={viewport}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          sticky.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-          if (sticky.current && head && head.last > seen) setSeen(head.last);
-        }}
+    <GroupProfile>
+      <SidebarInset
+        role="main"
+        className="flex h-dvh min-h-0 flex-col overflow-hidden overscroll-y-none"
       >
-        <div
-          className="mx-auto flex min-h-full w-full max-w-(--chat-content-max-width) flex-col gap-4 py-5"
-          role="log"
-          aria-label={title}
+        <WorkspacePageHeader
+          data-chat-header
+          electron={isElectron}
+          className="border-b border-border"
         >
-          {older && (
-            <Button
-              className="self-center"
-              size="xs"
-              variant="ghost-muted"
-              onClick={() => void earlier()}
-              disabled={moreBusy}
-            >
-              <T>Earlier messages</T>
-            </Button>
+          {groupId ? (
+            <UsersIcon className="size-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <InboxIcon className="size-4 shrink-0 text-muted-foreground" />
           )}
-          {!enabled ? (
-            <p className="m-auto text-sm text-muted-foreground">
-              <T>
-                Connect to a server with group chat and enable Thread groups in Settings → Labs.
-              </T>
-            </p>
-          ) : loading ? (
-            <p className="m-auto text-sm text-muted-foreground">
-              <T>Loading messages…</T>
-            </p>
-          ) : !messages.length && !error ? (
-            <div className="m-auto max-w-sm text-center">
-              <h2 className="mb-2 text-base font-semibold">
-                {groupId ? gt`Start the conversation` : gt`Thread inbox`}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {groupId
-                  ? gt`Use @ to notify a thread, @all for everyone or /member to start a thread.`
-                  : gt`Forwarded messages and private replies stay here. Mention the thread to notify it.`}
-              </p>
+          <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
+          <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
+            {groupId ? (
+              <Menu>
+                <MenuTrigger
+                  render={<Button variant="ghost-muted" size="sm" aria-label={gt`Group members`} />}
+                >
+                  <UsersIcon />
+                  {names.size}
+                </MenuTrigger>
+                <MenuPopup align="end" className="max-h-72 max-w-80 overflow-auto">
+                  {Array.from(names, ([id, name]) => (
+                    <MenuItem key={id} onClick={() => openThread(id)}>
+                      <span className="truncate">{name}</span>
+                      <ArrowUpRightIcon />
+                    </MenuItem>
+                  ))}
+                </MenuPopup>
+              </Menu>
+            ) : threadId ? (
+              <Button variant="outline" size="sm" onClick={() => openThread(threadId)}>
+                <T>Open thread</T>
+                <ArrowUpRightIcon />
+              </Button>
+            ) : null}
+          </div>
+        </WorkspacePageHeader>
+        <div
+          {...workspaceAreaProps("conversation", 1, gt`Conversation`)}
+          className="relative flex min-h-0 flex-1 flex-col bg-background [--chat-content-max-width:var(--container-6xl)] [[data-chat-width=full]_&]:[--chat-content-max-width:100%]"
+        >
+          <div
+            className="chat-composer-lane messages-timeline-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both"
+            ref={viewport}
+            tabIndex={-1}
+            data-workspace-focus-default
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              sticky.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+              if (sticky.current && head && head.last > seen) setSeen(head.last);
+            }}
+          >
+            <div
+              className="chat-content-lane flex min-h-full flex-col gap-3 py-4"
+              role="log"
+              aria-label={title}
+            >
+              {older && (
+                <Button
+                  className="self-center"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void earlier()}
+                  disabled={moreBusy}
+                >
+                  <T>Earlier messages</T>
+                </Button>
+              )}
+              {!enabled ? (
+                <p className="m-auto max-w-sm text-center text-sm text-foreground">
+                  <T>
+                    Connect to a server with group chat and enable Thread groups in Settings → Labs.
+                  </T>
+                </p>
+              ) : loading ? (
+                <p className="m-auto text-sm text-foreground">
+                  <T>Loading messages…</T>
+                </p>
+              ) : !messages.length && !error ? (
+                <div className="m-auto max-w-sm text-center">
+                  <h2 className="mb-2 text-base font-semibold">
+                    {groupId ? gt`Start the conversation` : gt`Thread inbox`}
+                  </h2>
+                  <p className="text-sm text-foreground/90">
+                    {groupId
+                      ? gt`Use @ to notify a thread, @all for everyone or /member to start a thread.`
+                      : gt`Forwarded messages and private replies stay here. Mention the thread to notify it.`}
+                  </p>
+                </div>
+              ) : null}
+              {messages.map((message, index) => {
+                const date = shortDate.format(message.at);
+                return (
+                  <Fragment key={message.id}>
+                    {(index === 0 || shortDate.format(messages[index - 1]!.at) !== date) && (
+                      <time
+                        dateTime={new Date(message.at).toISOString()}
+                        className="self-center rounded-full bg-card px-3 py-1 text-xs font-medium text-foreground/90 shadow-xs ring-1 ring-inset ring-foreground/10"
+                      >
+                        {date}
+                      </time>
+                    )}
+                    <ConversationMessage
+                      message={message}
+                      sender={
+                        groupId && message.author.threadId
+                          ? membersById.get(message.author.threadId)
+                          : undefined
+                      }
+                      names={names}
+                      group={groupId !== null}
+                      onOpen={openThread}
+                      onJump={jump}
+                      onReply={() => {
+                        replyIn(environmentId, room, { room, message });
+                        editorRef.current?.focusAtEnd();
+                      }}
+                      onPrivate={(id) => {
+                        replyIn(environmentId, { threadId: id }, { room, message });
+                        open(environmentId, { threadId: id });
+                      }}
+                      onForward={() => setForward(message)}
+                      react={(emoji) =>
+                        void write({ type: "react", id: message.id, emoji }).catch((cause) =>
+                          toastManager.add({ type: "error", title: failed(cause) }),
+                        )
+                      }
+                    />
+                  </Fragment>
+                );
+              })}
             </div>
-          ) : null}
-          {messages.map((message, index) => {
-            const date = shortDate.format(message.at);
-            return (
-              <Fragment key={message.id}>
-                {(index === 0 || shortDate.format(messages[index - 1]!.at) !== date) && (
-                  <span className="self-center text-xs text-muted-foreground">{date}</span>
-                )}
-                <ConversationMessage
-                  message={message}
-                  sender={
-                    groupId && message.author.threadId
-                      ? membersById.get(message.author.threadId)
-                      : undefined
-                  }
-                  names={names}
-                  group={groupId !== null}
-                  onOpen={openThread}
-                  onJump={jump}
-                  onReply={() => {
-                    replyIn(environmentId, room, { room, message });
-                    editorRef.current?.focusAtEnd();
-                  }}
-                  onPrivate={(id) => {
-                    replyIn(environmentId, { threadId: id }, { room, message });
-                    open(environmentId, { threadId: id });
-                  }}
-                  onForward={() => setForward(message)}
-                  react={(emoji) =>
-                    void write({ type: "react", id: message.id, emoji }).catch((cause) =>
-                      toastManager.add({ type: "error", title: failed(cause) }),
-                    )
-                  }
-                />
-              </Fragment>
-            );
-          })}
+          </div>
+          {(error || streamError) && (
+            <p role="alert" className="mx-auto p-2 text-sm text-destructive-foreground">
+              {error ?? streamError}
+            </p>
+          )}
+          {enabled && canPost && (
+            <div {...workspaceAreaProps("composer", 2)} className="shrink-0">
+              <GroupComposer
+                key={JSON.stringify([environmentId, room])}
+                environmentId={environmentId}
+                room={room}
+                names={names}
+                send={write}
+                editorRef={editorRef}
+                members={members}
+              />
+            </div>
+          )}
         </div>
-      </div>
-      {(error || streamError) && (
-        <p role="alert" className="mx-auto p-2 text-sm text-destructive-foreground">
-          {error ?? streamError}
-        </p>
-      )}
-      {enabled && canPost && (
-        <GroupComposer
-          key={JSON.stringify([environmentId, room])}
-          environmentId={environmentId}
-          room={room}
-          names={names}
-          send={write}
-          editorRef={editorRef}
-          members={members}
-        />
-      )}
-      {forward && (
-        <ForwardDialog
-          environmentId={environmentId}
-          source={{ room, message: forward }}
-          close={() => setForward(null)}
-        />
-      )}
-    </SidebarInset>
+        {forward && (
+          <ForwardDialog
+            environmentId={environmentId}
+            source={{ room, message: forward }}
+            close={() => setForward(null)}
+          />
+        )}
+      </SidebarInset>
+    </GroupProfile>
   );
 }
