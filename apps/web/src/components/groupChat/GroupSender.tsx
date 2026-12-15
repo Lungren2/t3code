@@ -3,7 +3,6 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ThreadId } from "@t3tools/contracts";
 import { useMessages } from "gt-react";
-import { cn } from "../../lib/utils";
 import { useProject } from "../../state/entities";
 import { useEnvironmentIdentities, useEnvironmentMachines } from "../../state/environments";
 import { useThreadRunningTerminalIds } from "../../state/terminalSessions";
@@ -50,11 +49,9 @@ function SenderDetails({
 
 export function GroupSender({
   thread,
-  className,
   onOpen,
 }: {
   thread: EnvironmentThreadShell;
-  className: string | undefined;
   onOpen: (id: ThreadId) => void;
 }) {
   const providers =
@@ -73,9 +70,7 @@ export function GroupSender({
         />
       }
     >
-      <span dir="auto" className={cn("font-semibold", className)}>
-        {thread.title}
-      </span>
+      <span dir="auto">{thread.title}</span>
     </ThreadHoverCardTrigger>
   );
 }

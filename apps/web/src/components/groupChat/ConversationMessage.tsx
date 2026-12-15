@@ -38,6 +38,38 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 
 const mentionClass = "text-xs font-medium wrap-anywhere";
 
+// Native buttons form an unbreakable inline box, leaving a long tag on its own line.
+function ThreadMention({
+  id,
+  text,
+  onOpen,
+}: {
+  id: ThreadId;
+  text: string;
+  onOpen: (id: ThreadId) => void;
+}) {
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      className={cn(
+        "cursor-pointer hover:underline focus-visible:underline",
+        mentionClass,
+        senderTone(id),
+      )}
+      onClick={() => onOpen(id)}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (!event.repeat) onOpen(id);
+      }}
+      data-markdown-copy={text}
+    >
+      {text}
+    </span>
+  );
+}
+
 function GroupImages({
   attachments,
   environmentId,
@@ -154,7 +186,7 @@ export function ConversationMessage({
           )}
         >
           {sender ? (
-            <GroupSender thread={sender} className={tone} onOpen={onOpen} />
+            <GroupSender thread={sender} onOpen={onOpen} />
           ) : id ? (
             <button
               className="block max-w-full cursor-pointer truncate text-start hover:underline"
@@ -234,20 +266,7 @@ export function ConversationMessage({
                             return (
                               <span className={cn(mentionClass, senderTone(null))}>{text}</span>
                             );
-                          return (
-                            <button
-                              type="button"
-                              className={cn(
-                                "inline cursor-pointer text-start hover:underline",
-                                mentionClass,
-                                senderTone(target),
-                              )}
-                              onClick={() => onOpen(target)}
-                              data-markdown-copy={text}
-                            >
-                              {text}
-                            </button>
-                          );
+                          return <ThreadMention id={target} text={text} onOpen={onOpen} />;
                         }
                       : undefined
                   }

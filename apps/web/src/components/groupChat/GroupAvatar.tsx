@@ -25,9 +25,9 @@ function identicon(id: ThreadId) {
   const bits = Hash.string(id);
   let path = "";
   for (let y = 0; y < 5; y++) {
+    const row = (bits >>> (3 * y)) & 7 || 2;
     for (let x = 0; x < 5; x++) {
-      const bit = y * 3 + Math.min(x, 4 - x);
-      if (bits & (1 << bit) || bit === 8) path += `M${x} ${y}h1v1h-1Z`;
+      if (row & (1 << Math.min(x, 4 - x))) path += `M${x} ${y}h1v1h-1Z`;
     }
   }
   return path;

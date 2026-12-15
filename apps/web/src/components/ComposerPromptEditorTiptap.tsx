@@ -767,10 +767,11 @@ function ComposerContextReferenceNodeView({ node, editor, getPos }: NodeViewProp
   const references = use(ComposerInlineReferences);
   const kind = (node.attrs.kind as string) ?? "";
   const contextId = (node.attrs.contextId as string) ?? "";
+  const inline = references?.render(kind, contextId);
   return (
     <NodeViewWrapper
       as="span"
-      className={CHIP_NODE_SELECTION_CLASS_NAME}
+      className={cn(CHIP_NODE_SELECTION_CLASS_NAME, inline != null && "inline")}
       onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) => {
         // Paste and drop still add chips while dictation makes the editor read-only; a focused chip removes itself.
         if (
@@ -787,7 +788,7 @@ function ComposerContextReferenceNodeView({ node, editor, getPos }: NodeViewProp
         editor.commands.deleteRange({ from: pos, to: pos + node.nodeSize });
       }}
     >
-      {references?.render(kind, contextId) ?? (
+      {inline ?? (
         <ComposerContextReferenceChip
           kind={kind}
           contextId={contextId}
