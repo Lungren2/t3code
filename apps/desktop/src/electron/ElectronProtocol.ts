@@ -217,18 +217,19 @@ export const make = Effect.gen(function* () {
         Effect.try({
           try: () => {
             Electron.protocol.handle(input.scheme, async (request) => {
-              // The profile photo belongs to this desktop, never to its server or a Vite proxy.
+              // The profile belongs to this desktop, never to its server or a Vite proxy.
               if (
                 input.avatarDirectory &&
-                request.url === `${input.scheme}://${DESKTOP_HOST}/group-avatar.jpg` &&
+                (request.url === `${input.scheme}://${DESKTOP_HOST}/group-avatar.jpg` ||
+                  request.url === `${input.scheme}://${DESKTOP_HOST}/group-name.txt`) &&
                 !isDocumentRequest(request)
               ) {
-                const avatar = await runPromise(
+                const asset = await runPromise(
                   serveDesktopAsset(request, input.avatarDirectory, true),
                 );
-                avatar.headers.set("Cross-Origin-Resource-Policy", "same-origin");
-                avatar.headers.set("X-Content-Type-Options", "nosniff");
-                return avatar;
+                asset.headers.set("Cross-Origin-Resource-Policy", "same-origin");
+                asset.headers.set("X-Content-Type-Options", "nosniff");
+                return asset;
               }
               const custom = input.custom();
               const source = custom ?? input;

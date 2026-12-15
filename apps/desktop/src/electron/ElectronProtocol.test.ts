@@ -62,6 +62,7 @@ describe("ElectronProtocol", () => {
       const directory = yield* fileSystem.makeTempDirectoryScoped();
       const avatars = yield* fileSystem.makeTempDirectoryScoped();
       yield* fileSystem.writeFileString(`${avatars}/group-avatar.jpg`, "photo");
+      yield* fileSystem.writeFileString(`${avatars}/group-name.txt`, "Local name");
       yield* fileSystem.writeFileString(`${avatars}/other.jpg`, "private");
       yield* fileSystem.writeFileString(`${directory}/index.html`, "<html>app</html>");
       yield* fileSystem.writeFileString(`${directory}/app.js`, "export default 1;");
@@ -95,6 +96,9 @@ describe("ElectronProtocol", () => {
       const avatar = yield* request("/group-avatar.jpg");
       assert.equal(yield* Effect.promise(() => avatar.text()), "photo");
       assert.equal(avatar.headers.get("cross-origin-resource-policy"), "same-origin");
+      const name = yield* request("/group-name.txt");
+      assert.equal(yield* Effect.promise(() => name.text()), "Local name");
+      assert.equal(name.headers.get("cross-origin-resource-policy"), "same-origin");
       assert.equal((yield* request("/other.jpg")).status, 404);
       assert.equal((yield* request("/missing.js")).status, 404);
       assert.equal((yield* request("/%2e%2e%2fsecret.txt")).status, 404);
