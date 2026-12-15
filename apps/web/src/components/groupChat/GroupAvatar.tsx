@@ -33,13 +33,14 @@ function identicon(id: ThreadId) {
   return path;
 }
 
-export function GroupAvatar({ id }: { id: ThreadId | null }) {
+export function GroupAvatar({ id, compact = false }: { id: ThreadId | null; compact?: boolean }) {
   const [failed, setFailed] = useState(false);
   return (
     <span
       aria-hidden
       className={cn(
-        "mt-3 inline-flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-group-label shadow-sm ring-1 ring-group-ink/40 @lg/message:mt-2 @lg/message:size-12",
+        "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-group-label shadow-sm ring-1 ring-group-ink/40",
+        compact ? "size-6" : "mt-3 size-10 @lg/message:mt-2 @lg/message:size-12",
         senderTone(id),
       )}
     >

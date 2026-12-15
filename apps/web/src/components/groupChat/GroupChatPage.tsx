@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { resolveThreadConnectionStatus } from "@t3tools/client-runtime/state/models";
 import {
   type GroupChatRoom,
   type GroupChatInput,
@@ -21,6 +22,7 @@ import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useChatCommand, useChatHead, useOpenConversation } from "./useGroupChat";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
@@ -28,6 +30,21 @@ import { ConversationMessage } from "./ConversationMessage";
 import { ForwardDialog } from "./ChatActions";
 import { GroupComposer, replyIn } from "./GroupComposer";
 import { GroupProfile } from "./GroupProfile";
+import { GroupAvatar } from "./GroupAvatar";
+
+function ResponseDots() {
+  return (
+    <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className="size-1 rounded-full bg-current motion-safe:animate-pulse"
+          style={{ animationDuration: "1.2s", animationDelay: `${i * 160}ms` }}
+        />
+      ))}
+    </span>
+  );
+}
 
 function merge(old: readonly GroupChatMessage[], incoming: readonly GroupChatMessage[]) {
   const map = new Map(old.map((m) => [m.seq, m]));
@@ -61,6 +78,26 @@ export function GroupChatPage({
   );
   const members = threads.filter((t) => (groupId ? t.group?.id === groupId : t.id === threadId));
   const membersById = new Map(members.map((thread) => [thread.id, thread] as const));
+  // A handling signal belongs to one accepted run, not every task this member starts.
+  const responding = new Map<ThreadId, string>();
+  if (enabled && !streamError) {
+    for (const { threadId: id, runId } of head?.responding ?? []) {
+      const member = membersById.get(id);
+      if (
+        member?.runtime?.status === "running" &&
+        member.runtime.activeRunId === runId &&
+        !member.blockedOnThreadWait &&
+        !member.hasPendingApprovals &&
+        !member.hasPendingUserInput &&
+        !member.pendingSubagentRequest &&
+        !resolveThreadConnectionStatus(member)
+      )
+        responding.set(id, member.title);
+    }
+  }
+  const activity = responding.size
+    ? gt`Working` + ": " + Array.from(responding.values()).join(", ")
+    : "";
   const group = groupId ? members[0]?.group : null;
   const title = group?.name ?? members[0]?.title ?? (groupId ? gt`Group chat` : gt`Thread inbox`);
   const [messages, setMessages] = useState<GroupChatMessage[]>([]);
@@ -179,7 +216,37 @@ export function GroupChatPage({
           ) : (
             <InboxIcon className="size-4 shrink-0 text-muted-foreground" />
           )}
-          <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
+          <div className="@container flex min-w-0 flex-1 items-center gap-3">
+            <h1 className="truncate text-sm font-semibold">{title}</h1>
+            <div role="status" aria-atomic="true" className="sr-only">
+              {activity}
+            </div>
+            {responding.size > 0 && (
+              <div
+                aria-hidden="true"
+                className="flex shrink-0 items-center gap-1.5 text-xs font-medium [-webkit-app-region:no-drag]"
+              >
+                {Array.from(responding)
+                  .slice(0, 6)
+                  .map(([id, name], index) => (
+                    <Tooltip key={id}>
+                      <TooltipTrigger
+                        render={<span />}
+                        className={index >= 3 ? "hidden @sm:flex" : "flex"}
+                      >
+                        <GroupAvatar id={id} compact />
+                      </TooltipTrigger>
+                      <TooltipPopup side="bottom">{name}</TooltipPopup>
+                    </Tooltip>
+                  ))}
+                {responding.size > 3 && <span className="@sm:hidden">+{responding.size - 3}</span>}
+                {responding.size > 6 && (
+                  <span className="hidden @sm:inline">+{responding.size - 6}</span>
+                )}
+                <ResponseDots />
+              </div>
+            )}
+          </div>
           <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
             {groupId ? (
               <Menu>
@@ -192,6 +259,7 @@ export function GroupChatPage({
                 <MenuPopup align="end" className="max-h-72 max-w-80 overflow-auto">
                   {Array.from(names, ([id, name]) => (
                     <MenuItem key={id} onClick={() => openThread(id)}>
+                      {responding.has(id) && <ResponseDots />}
                       <span className="truncate">{name}</span>
                       <ArrowUpRightIcon />
                     </MenuItem>

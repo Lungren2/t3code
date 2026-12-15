@@ -148,7 +148,8 @@ const flush = Effect.fn("GroupChat.flushAttention")(function* (
     .slice(0, 8)
     .reverse();
   if (lines.length) {
-    const id = "group-activity:" + through + ":" + threadId;
+    // A queued wake can arrive after the thread moved. Keep its original room for presence.
+    const id = "group-activity:" + through + ":" + room + ":" + threadId;
     // Queue rather than steer if a real turn starts between the idle check and dispatch.
     yield* threads
       .sendToThread({

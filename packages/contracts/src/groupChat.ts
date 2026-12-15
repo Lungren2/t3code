@@ -1,5 +1,11 @@
 import * as Schema from "effect/Schema";
-import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  NonNegativeInt,
+  PositiveInt,
+  RunId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 import { ChatImageAttachment, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "./chatAttachment.ts";
 
 const Id = TrimmedNonEmptyString.check(Schema.isMaxLength(160));
@@ -101,6 +107,8 @@ export const GroupChatHeads = Schema.Array(
     room: Schema.String,
     last: Schema.Number,
     version: Schema.Number,
+    // Transient provider acceptances, not messages. Match against the live thread shell.
+    responding: Schema.optional(Schema.Array(Schema.Struct({ threadId: ThreadId, runId: RunId }))),
     // Only shared rooms have previews. Older hosts still send just the counters.
     preview: Schema.optional(
       Schema.Struct({

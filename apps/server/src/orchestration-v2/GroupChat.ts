@@ -8,6 +8,8 @@ import {
   type GroupChatInlineMention,
   type GroupChatInput,
   type GroupChatRoom,
+  type RunAttemptId,
+  type RunId,
   groupChatKey,
   isProviderSendTurnSupportedImageMimeType,
 } from "@t3tools/contracts";
@@ -45,6 +47,53 @@ const decodePreviews = Schema.decodeUnknownSync(
 );
 const snippet = (text: string) => text.replace(/\s+/gu, " ").trim();
 
+// One foreground conversation per thread. Never persist presence or advance unread cursors.
+type ChatResponse = { room: string; attemptId: RunAttemptId };
+const responses = new WeakMap<Sql, Map<ThreadId, ChatResponse>>();
+const sinks = new Set<() => Effect.Effect<unknown>>();
+const notifyHeads = () => Effect.forEach(sinks, (notify) => notify(), { discard: true });
+
+export const handlingChatMessage = Effect.fn("GroupChat.handling")(function* (
+  sql: Sql,
+  room: string,
+  threadId: ThreadId,
+  attemptId: RunAttemptId,
+) {
+  const current = responses.get(sql) ?? new Map<ThreadId, ChatResponse>();
+  responses.set(sql, current);
+  current.set(threadId, { room, attemptId });
+  yield* notifyHeads();
+});
+
+// Shell events already remove finished runs on screen. On the next snapshot (including
+// reconnects), drop terminal attempts and resolve live ones without scanning chat history.
+const chatResponses = Effect.fn("GroupChat.responses")(function* (sql: Sql) {
+  const byRoom = new Map<string, { threadId: ThreadId; runId: RunId }[]>();
+  const current = responses.get(sql);
+  if (!current?.size) return byRoom;
+  const snapshot = new Map(current);
+  const live = yield* sql<{ attempt_id: RunAttemptId; run_id: RunId }>`
+    SELECT attempt_id,run_id FROM orchestration_v2_projection_run_attempts
+    WHERE ${sql.in(
+      "attempt_id",
+      Array.from(snapshot.values(), (r) => r.attemptId),
+    )}
+      AND status IN ('pending','running')`;
+  const runs = new Map(live.map((row) => [row.attempt_id, row.run_id]));
+  for (const [threadId, response] of snapshot) {
+    if (current.get(threadId) !== response) continue;
+    const runId = runs.get(response.attemptId);
+    if (!runId) {
+      current.delete(threadId);
+      continue;
+    }
+    const entries = byRoom.get(response.room) ?? [];
+    entries.push({ threadId, runId });
+    byRoom.set(response.room, entries);
+  }
+  return byRoom;
+});
+
 // One snapshot per environment, including authors who haven't posted on the latest page.
 // A private inbox or a group with no live members gets counters only, never a text preview.
 const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
@@ -71,10 +120,12 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
         AND CAST(json_extract(p.payload,'$.author.threadId') AS TEXT)=t.thread_id
       ORDER BY p.seq DESC LIMIT 1)
     GROUP BY h.room`;
+  const responding = yield* chatResponses(sql);
   return rows.map(({ room, last, version, sender, text, previews }) => ({
     room,
     last,
     version,
+    ...(responding.has(room) ? { responding: responding.get(room)! } : {}),
     ...(text === null
       ? {}
       : {
@@ -89,27 +140,28 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
   }));
 });
 
-// Only invalidations cross connections. Reconnecting reads the durable heads.
-const sinks = new Set<() => Effect.Effect<unknown>>();
+// Each invalidation reads a fresh snapshot. A burst of acceptances only needs one queued refresh.
 export const groupChatHeads = (
   sql: Sql,
   settings: ServerSettingsService["Service"]["getSettings"],
 ) =>
-  Stream.callback<void>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const notify = () => Queue.offer(queue, undefined);
-        sinks.add(notify);
-        return notify;
-      }),
-      (notify) =>
+  Stream.callback<void>(
+    (queue) =>
+      Effect.acquireRelease(
         Effect.sync(() => {
-          sinks.delete(notify);
+          const notify = () => Queue.offer(queue, undefined);
+          sinks.add(notify);
+          return notify;
         }),
-    ).pipe(
-      Effect.flatMap((notify) => notify()),
-      Effect.asVoid,
-    ),
+        (notify) =>
+          Effect.sync(() => {
+            sinks.delete(notify);
+          }),
+      ).pipe(
+        Effect.flatMap((notify) => notify()),
+        Effect.asVoid,
+      ),
+    { bufferSize: 1, strategy: "sliding" },
   ).pipe(
     Stream.mapEffect(() =>
       settings.pipe(
@@ -467,6 +519,8 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       )
     : save([]);
   let message = result.message;
+  if (actorId && !result.duplicate && responses.get(sql)?.get(actorId)?.room === key)
+    responses.get(sql)?.delete(actorId);
   if (result.deliver) {
     const missed: ThreadId[] = [];
     for (const id of message.undelivered) {
@@ -485,6 +539,6 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       }),
     );
   }
-  yield* Effect.forEach(sinks, (notify) => notify(), { discard: true });
+  yield* notifyHeads();
   return { messages: [message], more: false };
 }, Effect.mapError(fail));

@@ -125,6 +125,10 @@ it.effect(
       const room = { groupId: "room" };
       const act = (action: GroupChatInput["action"], caller?: ThreadId) =>
         groupChat(sql, threads, { room, action }, caller);
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const readHeads = Stream.runHead(groupChatHeads(sql, settings.getSettings)).pipe(
+        Effect.map(Option.getOrThrow),
+      );
       yield* act({ type: "post", id: "passive", text: "Note", mentions: [] });
       expect(wakes).toEqual([]);
       const natural = {
@@ -138,6 +142,7 @@ it.effect(
       expect(count?.text).toContain("1 new message");
       expect(count?.text).not.toContain("Note");
       yield* count!.accepted;
+      expect((yield* readHeads)[0]?.responding).toBeUndefined();
       expect(yield* catchUp(natural)).toBeUndefined();
       expect(summaries).toEqual([]);
       const ask = { type: "post", id: "ask", text: "Check this", mentions: [a, a] } as const;
@@ -214,6 +219,22 @@ it.effect(
       expect(yield* Effect.isFailure(act({ ...ping, mentions: [] }))).toBe(true);
       yield* act(ping);
       yield* act(ping);
+      // Simulate two accepted runs that have not finished. A reaction answers one;
+      // the other finishes silently. Neither should leak to the private inbox.
+      yield* sql`UPDATE orchestration_v2_projection_run_attempts SET status='running'
+        WHERE attempt_id IN ('group-chat:ping:a','group-chat:ping:b')`;
+      const responding = readHeads.pipe(
+        Effect.map((rooms) => rooms.find((h) => h.room === "group:room")?.responding),
+      );
+      expect(yield* responding).toEqual([
+        { threadId: a, runId: "group-chat:ping:a" },
+        { threadId: b, runId: "group-chat:ping:b" },
+      ]);
+      expect((yield* readHeads).find((h) => h.room === "thread:b")?.responding).toBeUndefined();
+      yield* act({ type: "react", id: "ping", emoji: "👍" }, a);
+      expect(yield* responding).toEqual([{ threadId: b, runId: "group-chat:ping:b" }]);
+      yield* sql`UPDATE orchestration_v2_projection_run_attempts SET status='completed'`;
+      expect(yield* responding).toBeUndefined();
       const reloaded = yield* act({ type: "read" });
       expect(reloaded.messages.at(-1)).toMatchObject({
         mentionOnly: true,
@@ -243,10 +264,7 @@ it.effect(
           mentions: [],
         });
       }
-      const settings = yield* ServerSettings.ServerSettingsService;
-      const heads = Option.getOrThrow(
-        yield* Stream.runHead(groupChatHeads(sql, settings.getSettings)),
-      );
+      const heads = yield* readHeads;
       expect(heads.find((h) => h.room === "group:room")?.preview).toEqual({
         sender: null,
         text: "Full body 69 of the design discussion for all members.",
@@ -379,6 +397,12 @@ it.effect(
       expect(notices.at(-1)).toContain("🚀");
       expect(notices.at(-1)).toContain("Check the launch");
       expect(notices.at(-1)).not.toContain("👍");
+      yield* sql`UPDATE orchestration_v2_projection_run_attempts SET status='running'
+        WHERE attempt_id LIKE 'group-activity:%'`;
+      expect((yield* responding)?.map((r) => r.threadId)).toEqual([a]);
+      yield* act({ type: "post", id: "handled", text: "Checked", mentions: [] }, a);
+      expect(yield* responding).toBeUndefined();
+      yield* sql`UPDATE orchestration_v2_projection_run_attempts SET status='completed'`;
 
       // Positions follow UTF-16 editor offsets, not code points. Repeating a tag
       // preserves both references but the recipient only receives this post once.
