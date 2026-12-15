@@ -157,8 +157,8 @@ function SegmentPopover({
   const m = useMessages();
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
-  const pacePause = formatPacePause(window, now, m);
+  const timeLeft = paceRemainingPercent(window, now, account.workSchedule);
+  const pacePause = formatPacePause(window, now, m, account.workSchedule);
   const resetsIn = formatResetsIn(window, now, m, "in");
   const where =
     account.environments.length > 0
@@ -393,7 +393,7 @@ function SegmentTriggers({
   const payload: SegmentPayload = { account, window, reset, redeem };
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const timeLeft = paceRemainingPercent(window, now, account.workSchedule);
   const [segmentRef, paceMark] = usePaceMark(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
   );
@@ -410,7 +410,7 @@ function SegmentTriggers({
       : gt`${{ name }}: ${{ remaining }}% left`,
     resetsIn,
     timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
-    formatPacePause(window, now, m),
+    formatPacePause(window, now, m, account.workSchedule),
     credits
       ? gt`${plural(
           { count: credits },

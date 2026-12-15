@@ -2,6 +2,7 @@ import {
   type EnvironmentId,
   type ModelSelection,
   type ServerSettings,
+  type UsageWorkSchedule,
   type ProjectId,
   resolveProjectProviderInstanceEnabled,
   type UsageLimitsReport,
@@ -178,6 +179,9 @@ export type LimitPresentations = ReadonlyMap<
   {
     readonly entry: { readonly target: { readonly label: string } };
     readonly serverConfig: {
+      readonly settings?:
+        | { readonly usageWorkSchedule?: UsageWorkSchedule | undefined }
+        | undefined;
       readonly providers: readonly ServerProvider[];
       readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
     } | null;
@@ -308,6 +312,7 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
 }
 
 export interface LimitAccount {
+  readonly workSchedule?: UsageWorkSchedule | undefined;
   readonly key: string;
   readonly driver: ServerProvider["driver"];
   readonly displayName: string | null;
@@ -408,6 +413,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     const displayName = previous.displayName ?? next.displayName;
     accounts.set(key, {
       ...previous,
+      workSchedule: winner.workSchedule,
       displayName:
         hubEmail &&
         displayName?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase()
@@ -444,6 +450,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         sourceLabel: null,
         redeem: { environmentId, input: { instanceId: provider.instanceId } },
         limits: provider.usageLimits,
+        workSchedule: presentation.serverConfig?.settings?.usageWorkSchedule,
       });
     }
   }
@@ -479,6 +486,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
               }
             : null,
           limits: account.usageLimits,
+          workSchedule: presentation.serverConfig?.settings?.usageWorkSchedule,
         });
       }
     }
@@ -799,7 +807,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       ) / totalWeight;
     // Judge pace only for windows with reset clocks; others add spend without elapsed time.
     const timed = members.flatMap((m) => {
-      const share = elapsedShare(m.window, now);
+      const share = elapsedShare(m.window, now, m.account.workSchedule);
       return share === null
         ? []
         : [{ used: m.window.usedPercent, elapsed: share, weight: weightOf.get(m)! }];
@@ -870,35 +878,92 @@ function resetMillis(window: ServerProviderUsageWindow): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
-export function elapsedShare(window: ServerProviderUsageWindow, now: number): number | null {
+function paceIntervals(window: ServerProviderUsageWindow, schedule?: UsageWorkSchedule) {
   const resetsAt = resetMillis(window);
-  if (resetsAt === null || window.windowDurationMins === undefined) return null;
-  const length = window.windowDurationMins * MINUTE;
-  if (length <= 0) return null;
-  return Math.max(0, Math.min(1, (length - (resetsAt - now)) / length));
+  if (resetsAt === null) return [];
+  // Codex monthly credit caps supply a reset but no duration. Use the prior
+  // calendar anniversary, not a fixed 30-day estimate.
+  const start =
+    window.windowDurationMins !== undefined
+      ? resetsAt - window.windowDurationMins * MINUTE
+      : window.kind === "monthly" && window.id === "individual"
+        ? DateTime.toEpochMillis(DateTime.subtract(DateTime.makeUnsafe(resetsAt), { months: 1 }))
+        : NaN;
+  if (!Number.isFinite(start) || start >= resetsAt) return [];
+  if (!schedule?.enabled) return [{ start, end: resetsAt }];
+  // Bound work on provider-supplied durations, and step by local calendar days
+  // rather than 24 hours so clock changes don't move the start of a shift.
+  if (resetsAt - start > 367 * 86_400_000) return [];
+  const intervals = [];
+  const day = DateTime.toDateUtc(DateTime.makeUnsafe(start));
+  const overnight = schedule.end <= schedule.start;
+  day.setHours(0, 0, 0, 0);
+  if (overnight) day.setDate(day.getDate() - 1);
+  const boundary = (time: string, next: boolean) => {
+    const local = DateTime.toDateUtc(DateTime.makeUnsafe(day.getTime()));
+    if (next) local.setDate(local.getDate() + 1);
+    return local.setHours(Number(time.slice(0, 2)), Number(time.slice(3)), 0, 0);
+  };
+  for (; day.getTime() < resetsAt; day.setDate(day.getDate() + 1)) {
+    if (!schedule.days.includes(day.getDay())) continue;
+    const from = Math.max(start, boundary(schedule.start, false));
+    const end = Math.min(resetsAt, boundary(schedule.end, overnight));
+    if (from < end) intervals.push({ start: from, end });
+  }
+  return intervals;
+}
+
+export function elapsedShare(
+  window: ServerProviderUsageWindow,
+  now: number,
+  schedule?: UsageWorkSchedule,
+): number | null {
+  let elapsed = 0;
+  let total = 0;
+  for (const { start, end } of paceIntervals(window, schedule)) {
+    total += end - start;
+    elapsed += Math.max(0, Math.min(now, end) - start);
+  }
+  return total > 0 ? elapsed / total : null;
 }
 
 // The remaining view places even pace at time remaining.
 export function paceRemainingPercent(
   window: ServerProviderUsageWindow,
   now: number,
+  schedule?: UsageWorkSchedule,
 ): number | null {
-  const elapsed = elapsedShare(window, now);
+  const elapsed = elapsedShare(window, now, schedule);
   return elapsed === null ? null : Math.round((1 - elapsed) * 100);
 }
 
-export function pacePauseMs(window: ServerProviderUsageWindow, now: number): number | null {
-  const resetsAt = resetMillis(window);
-  if (resetsAt === null || !window.windowDurationMins || window.usedPercent <= 0) return null;
-  const duration = window.windowDurationMins * MINUTE;
-  const onPaceAt = resetsAt - Math.round((duration * (100 - window.usedPercent)) / 100);
-  return onPaceAt > now ? onPaceAt - now : null;
+export function pacePauseMs(
+  window: ServerProviderUsageWindow,
+  now: number,
+  schedule?: UsageWorkSchedule,
+): number | null {
+  if (window.usedPercent <= 0) return null;
+  const intervals = paceIntervals(window, schedule);
+  const total = intervals.reduce((sum, { start, end }) => sum + (end - start), 0);
+  let target = Math.round((total * Math.min(100, window.usedPercent)) / 100);
+  for (const { start, end } of intervals) {
+    if (target <= end - start) {
+      const wait = start + target - now;
+      return wait > 0 ? wait : null;
+    }
+    target -= end - start;
+  }
+  return null;
 }
 
 export type LimitPace = "ahead" | "on" | "under";
 
-export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPace | null {
-  const elapsed = elapsedShare(window, now);
+export function paceOf(
+  window: ServerProviderUsageWindow,
+  now: number,
+  schedule?: UsageWorkSchedule,
+): LimitPace | null {
+  const elapsed = elapsedShare(window, now, schedule);
   return elapsed === null ? null : paceOfShares(window.usedPercent, elapsed);
 }
 

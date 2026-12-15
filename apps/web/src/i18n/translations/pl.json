@@ -25133,5 +25133,10 @@
   "f6b4a75607294dc0": "importuj mcp serwery codex kiro konfiguracja",
   "dd4c0908dbe6f4e9": "zewnętrzni agenci chatgpt codex hostowany bot oauth serwer adres kopiuj",
   "8ae97008ce8f8a49": "dodaj sparuj backend host kod ssh konfiguracja agent tunel zapisany",
-  "4c6b362ed65e2519": "Wybierz agenta programistycznego do przeglądania pull requestów. Po wyłączeniu tej opcji T3 Code użyje modelu do pisania lub dostępnego agenta programistycznego."
+  "4c6b362ed65e2519": "Wybierz agenta programistycznego do przeglądania pull requestów. Po wyłączeniu tej opcji T3 Code użyje modelu do pisania lub dostępnego agenta programistycznego.",
+  "2873a7ce7f5cad1b": "Harmonogram pracy",
+  "ad77744b31cfcf4f": "Tempo zużycia uwzględnia tylko godziny pracy. Czas oczekiwania na wyrównanie tempa obejmuje też przerwy. Obowiązuje systemowa strefa czasowa.",
+  "b72e8f72cbb9e9b3": "Początek",
+  "65ae1d201eebbc6c": "Koniec",
+  "67f1ff59e09feb3b": "zużycie limity tempo wyrównanie godziny pracy przerwy przydział"
 }

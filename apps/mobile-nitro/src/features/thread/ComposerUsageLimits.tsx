@@ -6,6 +6,7 @@ import type {
   ServerProviderUsageWindow,
   ThreadId,
   UsageLimitsReport,
+  UsageWorkSchedule,
 } from "@t3tools/contracts";
 import {
   collectProviderUsageLimits,
@@ -106,6 +107,7 @@ export function ComposerUsageLimits(props: {
           ) : null}
           {accounts.map((account, index) => (
             <AccountLimits
+              schedule={picks.config?.settings.usageWorkSchedule}
               key={account.id}
               account={account}
               environmentId={props.threadRef.environmentId}
@@ -131,6 +133,7 @@ export function ComposerUsageLimits(props: {
 }
 
 function AccountLimits(props: {
+  readonly schedule?: UsageWorkSchedule | undefined;
   readonly account: Account;
   readonly environmentId: EnvironmentId;
   readonly now: number;
@@ -180,7 +183,13 @@ function AccountLimits(props: {
         </Text>
       ) : (
         account.limits.windows.map((window) => (
-          <WindowRow key={window.id} window={window} color={color} now={now} />
+          <WindowRow
+            key={window.id}
+            window={window}
+            color={color}
+            now={now}
+            schedule={props.schedule}
+          />
         ))
       )}
       {account.limits.externalUsage ? (
@@ -216,6 +225,7 @@ function InstanceLabel(props: { readonly value: string }) {
 }
 
 function WindowRow(props: {
+  readonly schedule?: UsageWorkSchedule | undefined;
   readonly window: ServerProviderUsageWindow;
   readonly color: string;
   readonly now: number;
@@ -226,13 +236,13 @@ function WindowRow(props: {
   const m = useMessages();
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const timeLeft = paceRemainingPercent(window, now, props.schedule);
   const tick = paceTickFraction(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
   );
-  const pace = paceOf(window, now);
+  const pace = paceOf(window, now, props.schedule);
   const resetsIn = resetLabels(window, now, m)?.full;
-  const pacePause = formatPacePause(window, now, m);
+  const pacePause = formatPacePause(window, now, m, props.schedule);
   // apps/mobile's fixed bg-red-500 / bg-amber-500, the same in light and dark.
   const fill = remaining <= 10 ? "#fb2c36" : remaining <= 30 ? "#fe9a00" : props.color;
   return (

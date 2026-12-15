@@ -189,8 +189,8 @@ export function UsageAccountScreen() {
     .find((candidate) => candidate.driver === account?.driver)
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
-  const evenPace = window ? paceRemainingPercent(window, now) : null;
-  const pacePause = window ? formatPacePause(window, now, m) : null;
+  const evenPace = window ? paceRemainingPercent(window, now, account?.workSchedule) : null;
+  const pacePause = window ? formatPacePause(window, now, m, account?.workSchedule) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
 
   return (

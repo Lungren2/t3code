@@ -25,6 +25,7 @@ import { Fragment, useLayoutEffect, useState } from "react";
 
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
+import type { UsageWorkSchedule } from "@t3tools/contracts";
 import { observeResize } from "../../lib/observeResize";
 import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
@@ -127,11 +128,13 @@ export function usePaceMark(timeLeft: number | null) {
 }
 
 function WindowBar({
+  schedule,
   color,
   window,
   now,
 }: {
   readonly color: string;
+  readonly schedule?: UsageWorkSchedule | undefined;
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
 }) {
@@ -141,12 +144,12 @@ function WindowBar({
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const timeLeft = paceRemainingPercent(window, now, schedule);
   const [barRef, paceMark] = usePaceMark(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
   );
   const resetsIn = formatResetsIn(window, now, m);
-  const pacePause = formatPacePause(window, now, m);
+  const pacePause = formatPacePause(window, now, m, schedule);
   const resetsAt = window.resetsAt
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
@@ -230,6 +233,7 @@ function WindowBar({
 }
 
 export function LimitWindows({
+  schedule,
   driver,
   accentColor,
   windows,
@@ -239,6 +243,7 @@ export function LimitWindows({
   readonly driver: ServerProvider["driver"];
   readonly accentColor?: string | undefined;
   readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
+  readonly schedule?: UsageWorkSchedule | undefined;
   readonly now: number;
   readonly compact?: boolean;
 }) {
@@ -255,7 +260,7 @@ export function LimitWindows({
       }
     >
       {windows.map((window) => {
-        const pace = paceOf(window, now);
+        const pace = paceOf(window, now, schedule);
         const resetsIn = formatResetsIn(window, now, m);
         return (
           <Fragment key={window.id}>
@@ -267,7 +272,7 @@ export function LimitWindows({
                   : gt`${{ remaining: remainingPercent(window) }}% left`}
               </span>
             </span>
-            <WindowBar color={color} window={window} now={now} />
+            <WindowBar color={color} window={window} now={now} schedule={schedule} />
             <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {pace ? <PaceIcon pace={pace} /> : null}
               <span className="ms-auto shrink-0">{resetsIn ?? ""}</span>

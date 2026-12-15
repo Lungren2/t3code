@@ -4,6 +4,7 @@ import {
   type ServerProvider,
   type ServerProviderUsageLimits,
   type UsageLimitSourceSnapshots,
+  type UsageWorkSchedule,
 } from "@t3tools/contracts";
 import {
   collectLimitAccounts,
@@ -30,6 +31,7 @@ export function resolveThreadDetailsLimits(
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
   now: number,
+  schedule?: UsageWorkSchedule,
 ): ThreadDetailsLimits | null {
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
   if (!provider) return null;
@@ -49,7 +51,12 @@ export function resolveThreadDetailsLimits(
   const hubs = instanceHubs(provider, sources);
   if (limitsNotice(own) === null || hubs.length === 0) return { kind: "instance", limits: own };
   // An instance sent to a hub reads no limits of its own; its hub pools the accounts it spends.
-  return hubPool(provider.driver, model, providers, hubs, now) ?? { kind: "instance", limits: own };
+  return (
+    hubPool(provider.driver, model, providers, hubs, now, schedule) ?? {
+      kind: "instance",
+      limits: own,
+    }
+  );
 }
 
 export function resolveThreadHttpQuotas(
@@ -85,6 +92,7 @@ function hubPool(
   providers: readonly ServerProvider[],
   sources: UsageLimitSourceSnapshots,
   now: number,
+  schedule?: UsageWorkSchedule,
 ): ThreadDetailsLimits | null {
   const routes = hubRoutes(sources, driver, model);
   const routed = sources.map((source) => ({
@@ -110,7 +118,11 @@ function hubPool(
       CARD_ENVIRONMENT,
       {
         entry: { target: { label: "" } },
-        serverConfig: { providers: signedIn, usageLimitSources: routed },
+        serverConfig: {
+          providers: signedIn,
+          usageLimitSources: routed,
+          settings: { usageWorkSchedule: schedule },
+        },
       },
     ],
   ]);

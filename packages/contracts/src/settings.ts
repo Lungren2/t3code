@@ -129,6 +129,25 @@ export const SnoozePresetDay = Schema.Literals([
   "sunday",
 ]);
 export type SnoozePresetDay = typeof SnoozePresetDay.Type;
+const WorkTime = Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/));
+export const UsageWorkSchedule = Schema.Struct({
+  enabled: Schema.Boolean,
+  days: Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(7),
+    Schema.isUnique(),
+  ),
+  start: WorkTime,
+  end: WorkTime,
+});
+export type UsageWorkSchedule = typeof UsageWorkSchedule.Type;
+export const DEFAULT_USAGE_WORK_SCHEDULE: UsageWorkSchedule = {
+  enabled: true,
+  days: [1, 2, 3, 4, 5],
+  start: "07:00",
+  end: "17:00",
+};
+
 /** `after` wakes a fixed time from now. `at` wakes at a local time; a weekday is its next occurrence after today. */
 export const SnoozePresetSetting = Schema.Union([
   Schema.Struct({
@@ -1564,6 +1583,9 @@ export const ServerSettings = Schema.Struct({
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  usageWorkSchedule: UsageWorkSchedule.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_USAGE_WORK_SCHEDULE)),
+  ),
   snoozePresets: SnoozePresetSettings.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SNOOZE_PRESETS)),
   ),
@@ -2300,6 +2322,7 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoResumeLimitedThreads: Schema.optionalKey(Schema.Boolean),
+  usageWorkSchedule: Schema.optionalKey(UsageWorkSchedule),
   snoozeLimitedThreads: Schema.optionalKey(Schema.Boolean),
   snoozePresets: Schema.optionalKey(SnoozePresetSettings),
   hiddenThreadTags: Schema.optionalKey(Schema.Array(Schema.String)),

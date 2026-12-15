@@ -543,6 +543,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset wake recover continue")],
   },
   {
+    id: "usage-work-schedule",
+    title: msg("Work schedule"),
+    to: "/settings/threads",
+    searchTerms: [msg("usage limits pace catch-up working hours downtime quota")],
+  },
+  {
     id: "auto-resume-limited-threads",
     title: msg("Resume after usage limits"),
     to: "/settings/threads",

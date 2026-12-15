@@ -232,7 +232,7 @@ function PoolWindowRow(props: {
           const refillPercent = window.resetsAt
             ? Math.min(100 - remaining, member.refillPercent)
             : 0;
-          const timeLeft = paceRemainingPercent(window, now);
+          const timeLeft = paceRemainingPercent(window, now, account.workSchedule);
           const fill = (
             <>
               <View layout={{ ...FILL, flexDirection: "row" }} isUserInteractionEnabled={false}>

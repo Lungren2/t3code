@@ -20,7 +20,12 @@ import { Link } from "@tanstack/react-router";
 import { msg, useGT, useMessages } from "gt-react";
 import { useId, useState, type ReactNode } from "react";
 
-import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
+import {
+  useClientSettings,
+  useEnvironmentSettings,
+  usePrimarySettings,
+} from "../../hooks/useSettings";
+import type { UsageWorkSchedule } from "@t3tools/contracts";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
@@ -73,7 +78,15 @@ export function ThreadDetailsUsage({
   const gt = useGT();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const schedule = useEnvironmentSettings(environmentId, (settings) => settings.usageWorkSchedule);
+  const resolved = resolveThreadDetailsLimits(
+    providerInstanceId,
+    model,
+    providers,
+    sources,
+    now,
+    schedule,
+  );
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
   if (!resolved && quotas.length === 0) return null;
 
@@ -96,11 +109,17 @@ export function ThreadDetailsUsage({
         ) : (
           resolved &&
           (quotas.length === 0 || limitsNotice(resolved.limits) === null) && (
-            <InstanceRows limits={resolved.limits} now={now} />
+            <InstanceRows limits={resolved.limits} now={now} schedule={schedule} />
           )
         )}
         {quotas.map(({ key, accountLabel, window }) => (
-          <LimitRow key={key} window={window} now={now} accountLabel={accountLabel} />
+          <LimitRow
+            key={key}
+            window={window}
+            now={now}
+            accountLabel={accountLabel}
+            schedule={schedule}
+          />
         ))}
       </div>
     </ThreadDetailsSection>
@@ -108,10 +127,12 @@ export function ThreadDetailsUsage({
 }
 
 function InstanceRows({
+  schedule,
   limits,
   now,
 }: {
   readonly limits: ServerProviderUsageLimits;
+  readonly schedule: UsageWorkSchedule;
   readonly now: number;
 }) {
   const gt = useGT();
@@ -130,7 +151,9 @@ function InstanceRows({
       />
     );
   }
-  return limits.windows.map((window) => <LimitRow key={window.id} window={window} now={now} />);
+  return limits.windows.map((window) => (
+    <LimitRow key={window.id} window={window} now={now} schedule={schedule} />
+  ));
 }
 
 /** Limits that need T3 to read the agent's sign-in, which the user has not allowed yet. */
@@ -256,6 +279,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
 }
 
 function LimitRow({
+  schedule,
   window,
   now,
   accountLabel,
@@ -263,6 +287,7 @@ function LimitRow({
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
   readonly accountLabel?: string;
+  readonly schedule: UsageWorkSchedule;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const gt = useGT();
@@ -270,15 +295,15 @@ function LimitRow({
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const left = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(left, showUsed);
-  const pace = paceOf(window, now);
-  const timeLeft = paceRemainingPercent(window, now);
+  const pace = paceOf(window, now, schedule);
+  const timeLeft = paceRemainingPercent(window, now, schedule);
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
   const details = [
     accountLabel || null,
     pace && timeLeft !== null
       ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
       : null,
-    formatPacePause(window, now, m),
+    formatPacePause(window, now, m, schedule),
     window.resetsAt && resetsAt > now
       ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`
       : null,
@@ -332,7 +357,9 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
       : null;
   const details = [
     window.pace ? m(PACE_LABEL[window.pace]) : null,
-    accounts === 1 ? formatPacePause(window.members[0]!.window, now, m) : null,
+    accounts === 1
+      ? formatPacePause(window.members[0]!.window, now, m, window.members[0]!.account.workSchedule)
+      : null,
     next && reset
       ? accounts > 1
         ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`

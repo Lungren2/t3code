@@ -3,6 +3,7 @@ import type {
   ServerProviderResetCredits,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
+  UsageWorkSchedule,
 } from "@t3tools/contracts";
 import { mFallback, msg, plural, part, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
@@ -156,8 +157,9 @@ export function formatPacePause(
   window: ServerProviderUsageWindow,
   now: number,
   resolve: M = mFallback,
+  schedule?: UsageWorkSchedule,
 ): string | null {
-  const pause = pacePauseMs(window, now);
+  const pause = pacePauseMs(window, now, schedule);
   if (pause === null) return null;
   const duration = formatHoursMinutes(Math.ceil(pause / MINUTE) * MINUTE, resolve);
   return resolve(msg`Pause for ${{ duration }} to match pace`);

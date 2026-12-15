@@ -23488,5 +23488,10 @@
   "f6b4a75607294dc0": "importar mcp servidores codex kiro configuración",
   "dd4c0908dbe6f4e9": "agentes externos chatgpt codex alojado bot oauth servidor dirección copiar",
   "8ae97008ce8f8a49": "añadir emparejar backend host código ssh config agente túnel guardado",
-  "4c6b362ed65e2519": "Elige un agente de programación para revisar pull requests. Si se desactiva, T3 Code usará el modelo de redacción o un agente de programación disponible."
+  "4c6b362ed65e2519": "Elige un agente de programación para revisar pull requests. Si se desactiva, T3 Code usará el modelo de redacción o un agente de programación disponible.",
+  "2873a7ce7f5cad1b": "Horario de trabajo",
+  "ad77744b31cfcf4f": "Solo las horas de trabajo cuentan para el ritmo de uso. La espera para recuperar el ritmo incluye los descansos. Se usa la zona horaria del sistema.",
+  "b72e8f72cbb9e9b3": "Inicio",
+  "65ae1d201eebbc6c": "Fin",
+  "67f1ff59e09feb3b": "uso límites ritmo recuperar horario laboral descanso cuota"
 }

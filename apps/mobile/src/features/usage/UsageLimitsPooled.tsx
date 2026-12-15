@@ -227,7 +227,9 @@ function PoolWindowRow({
     ? refillLabel(nextRefill.member.window, now, nextRefill.restoresPercent, m)
     : null;
   const reset = refill ?? (single && resetLabels(single.window, now, m)?.full);
-  const timeLeft = single ? paceRemainingPercent(single.window, now) : null;
+  const timeLeft = single
+    ? paceRemainingPercent(single.window, now, single.account.workSchedule)
+    : null;
   const quotaLabel = showUsed
     ? gt`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
     : gt`${{ remaining: pool.remainingPercent }}% left`;
@@ -317,7 +319,7 @@ function PoolWindowRow({
         const { account, window } = member;
         const remaining = remainingPercent(window);
         const used = usageLimitDisplayPercent(remaining, true);
-        const timeLeft = paceRemainingPercent(window, now);
+        const timeLeft = paceRemainingPercent(window, now, account.workSchedule);
         const credits = account.limits.resetCredits?.availableCount ?? 0;
         const resetsIn = resetLabels(window, now, m)?.compact;
         return (
@@ -744,9 +746,9 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
     .find((candidate) => candidate.driver === account?.driver)
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
-  const evenPace = window ? paceRemainingPercent(window, now) : null;
+  const evenPace = window ? paceRemainingPercent(window, now, account?.workSchedule) : null;
   const m = useMessages();
-  const pacePause = window ? formatPacePause(window, now, m) : null;
+  const pacePause = window ? formatPacePause(window, now, m, account?.workSchedule) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const [revealed, setRevealed] = useState(false);
   const gt = useGT();

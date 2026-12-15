@@ -7,6 +7,7 @@ import {
   UsageLimitSourceId,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
+import * as DateTime from "effect/DateTime";
 
 import {
   type LimitAccount,
@@ -183,6 +184,62 @@ describe("new thread model fallback", () => {
 });
 
 describe("pace", () => {
+  const work = { enabled: true, days: [1, 2, 3, 4, 5], start: "07:00", end: "17:00" };
+  const hour = 3_600_000;
+
+  it("freezes pace overnight and returns wall time to a target after the weekend", () => {
+    const friday = Date.parse("2026-12-11T16:00:00");
+    const monday = Date.parse("2026-12-14T08:00:00");
+    const weekly = {
+      ...window,
+      kind: "weekly" as const,
+      windowDurationMins: 7 * 1440,
+      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(Date.parse("2026-12-15T07:00:00"))),
+      usedPercent: 82,
+    };
+    expect(elapsedShare(weekly, friday, work)).toBe(0.78);
+    expect(paceRemainingPercent(weekly, friday + 20 * hour, work)).toBe(20);
+    expect(pacePauseMs(weekly, friday, work)).toBe(monday - friday);
+    expect(pacePauseMs(weekly, monday, work)).toBeNull();
+    expect(pacePauseMs({ ...weekly, usedPercent: 80 }, friday, work)).toBe(hour);
+    expect(elapsedShare(weekly, friday, { ...work, enabled: false })).toBe(
+      elapsedShare(weekly, friday),
+    );
+  });
+
+  it("clips shifts to the reset window and hides pace if there is no scheduled time", () => {
+    const friday = Date.parse("2026-12-11T16:00:00");
+    const session = {
+      ...window,
+      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(friday + 4 * hour)),
+      usedPercent: 75,
+    };
+    expect(elapsedShare(session, friday, work)).toBe(0.5);
+    expect(pacePauseMs(session, friday, work)).toBe(hour / 2);
+    const night = {
+      ...session,
+      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(friday + 7 * hour)),
+    };
+    expect(pacePauseMs(night, friday, work)).toBeNull();
+    expect(paceOf(night, friday, work)).toBeNull();
+    expect(
+      elapsedShare(night, friday + 5 * hour, { ...work, start: "20:00", end: "03:00" }),
+    ).toBeCloseTo(1 / 3);
+  });
+
+  it("uses the prior calendar month for Codex credits with only a reset", () => {
+    const monthly = {
+      id: "individual",
+      kind: "monthly" as const,
+      label: "Credits",
+      usedPercent: 50,
+      resetsAt: "2026-03-01T00:00:00Z",
+    };
+    const start = Date.parse("2026-02-01T00:00:00Z");
+    expect(pacePauseMs(monthly, start, work)).toBe(Date.parse("2026-02-13T17:00:00") - start);
+    expect(elapsedShare({ ...monthly, id: "unknown" }, start, work)).toBeNull();
+  });
+
   it("shows consumed quota and elapsed pace when used display is selected", () => {
     expect(usageLimitDisplayPercent(80, false)).toBe(80);
     expect(usageLimitDisplayPercent(80, true)).toBe(20);
@@ -220,6 +277,31 @@ describe("pools", () => {
     checkedAt,
   };
   const laptop = { entry: { target: { label: "Laptop" } } };
+
+  it("uses the same scheduled clock for direct and proxy accounts and their pooled marker", () => {
+    const driver = ProviderDriverKind.make("codex");
+    const usageLimits = { checkedAt, windows: [{ ...weekly, usedPercent: 80 }] };
+    const serverConfig = {
+      settings: DEFAULT_SERVER_SETTINGS,
+      providers: [
+        provider({
+          driver,
+          usageLimits,
+          auth: { status: "authenticated", email: "personal@example.com" },
+        }),
+      ],
+      usageLimitSources: [{ ...source, accounts: [{ id: "work", driver, usageLimits }] }],
+    };
+    const accounts = collectLimitAccounts(
+      new Map([[EnvironmentId.make("env"), { ...laptop, serverConfig }]]),
+    );
+    expect(accounts).toHaveLength(2);
+    const saturday = Date.parse("2026-09-05T12:00:00");
+    const [pool] = collectLimitPools(accounts, saturday);
+    expect(pool?.windows[0]?.paceRemainingPercent).toBe(0);
+    expect(pool?.windows[0]?.pace).toBe("under");
+    expect(pool?.windows[0]?.remainingPercent).toBe(20);
+  });
 
   it("merges one account reported natively on two environments and by a hub into one entry", () => {
     const native = provider({

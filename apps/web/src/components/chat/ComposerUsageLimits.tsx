@@ -11,6 +11,7 @@ import { Button } from "../ui/button";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { LimitWindows, ResetCredits } from "../usage/UsageLimits";
+import { useEnvironmentSettings } from "../../hooks/useSettings";
 import { ComposerBanner } from "./ComposerBanner";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
@@ -138,6 +139,7 @@ function UsageLimitsBannerBody({
 }) {
   const messages = useMessages();
   const now = Date.parse(report.createdAt);
+  const schedule = useEnvironmentSettings(environmentId, (settings) => settings.usageWorkSchedule);
   return (
     <ComposerBanner.Scroll>
       <ComposerBanner.Body className="flex flex-col gap-2 pt-1 pb-1.5 pe-2">
@@ -158,6 +160,7 @@ function UsageLimitsBannerBody({
                 <span className="text-xs text-muted-foreground">{notice}</span>
               ) : (
                 <LimitWindows
+                  schedule={schedule}
                   compact
                   driver={account.driver}
                   accentColor={account.accentColor}

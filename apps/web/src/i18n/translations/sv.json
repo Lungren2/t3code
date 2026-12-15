@@ -23326,5 +23326,10 @@
   "f6b4a75607294dc0": "importera mcp servrar codex kiro konfiguration",
   "dd4c0908dbe6f4e9": "externa agenter chatgpt codex molnbaserad bot oauth server adress kopiera",
   "8ae97008ce8f8a49": "lägg till parkoppla backend värd kod ssh-konfiguration agent sparad",
-  "4c6b362ed65e2519": "Välj en kodagent för granskning av pull requests. När detta är avstängt använder T3 Code skrivmodellen eller en tillgänglig kodagent."
+  "4c6b362ed65e2519": "Välj en kodagent för granskning av pull requests. När detta är avstängt använder T3 Code skrivmodellen eller en tillgänglig kodagent.",
+  "2873a7ce7f5cad1b": "Arbetsschema",
+  "ad77744b31cfcf4f": "Endast arbetstimmar räknas in i förbrukningstakten. Väntetiden för att komma i fas omfattar även ledig tid. Systemets tidszon används.",
+  "b72e8f72cbb9e9b3": "Start",
+  "65ae1d201eebbc6c": "Slut",
+  "67f1ff59e09feb3b": "användning gränser takt komma i fas arbetstid ledighet kvot"
 }

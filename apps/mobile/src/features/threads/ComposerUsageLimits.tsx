@@ -1,4 +1,6 @@
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
+import { useAtomValue } from "@effect/atom-react";
+import { serverEnvironment } from "../../state/server";
 import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
@@ -20,6 +22,9 @@ export function ComposerUsageLimits({
 }) {
   const gt = useGT();
   const now = Date.parse(report.createdAt);
+  const schedule = useAtomValue(
+    serverEnvironment.settingsValueAtom(environmentId),
+  )?.usageWorkSchedule;
   const close = (
     <Pressable
       accessibilityLabel={gt`Dismiss usage limits`}
@@ -41,6 +46,7 @@ export function ComposerUsageLimits({
           const driverLabel = providerClients.get(account.driver)?.label ?? account.driver;
           return (
             <AccountLimits
+              schedule={schedule}
               key={account.id}
               dense
               first={index === 0}

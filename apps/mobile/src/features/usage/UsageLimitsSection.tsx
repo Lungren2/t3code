@@ -6,6 +6,7 @@ import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/prov
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
+  type UsageWorkSchedule,
   type ProviderConsumeResetCreditOutcome,
   type ProviderConsumeResetCreditInput,
   type ServerProvider,
@@ -64,6 +65,7 @@ function useBarColor(driver: Driver): string | null {
 }
 
 function WindowRow(props: {
+  readonly schedule?: UsageWorkSchedule | undefined;
   readonly window: ServerProviderUsageWindow;
   readonly color: string | null;
   readonly now: number;
@@ -72,12 +74,12 @@ function WindowRow(props: {
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const timeLeft = paceRemainingPercent(window, now, props.schedule);
   const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
-  const pace = paceOf(window, now);
+  const pace = paceOf(window, now, props.schedule);
   const m = useMessages();
   const resetsIn = resetLabels(window, now, m)?.full;
-  const pacePause = formatPacePause(window, now, m);
+  const pacePause = formatPacePause(window, now, m, props.schedule);
   const [barWidth, setBarWidth] = useState(0);
   const tickX =
     tick === null || barWidth < 6
@@ -189,6 +191,7 @@ function AccountInstanceLabel({ value }: { readonly value: string }) {
 }
 
 export function AccountLimits(props: {
+  readonly schedule?: UsageWorkSchedule | undefined;
   readonly driver: Driver;
   readonly accentColor?: string | undefined;
   readonly label: string;
@@ -235,7 +238,13 @@ export function AccountLimits(props: {
       ) : (
         <View className="gap-3">
           {limits.windows.map((window) => (
-            <WindowRow key={window.id} window={window} color={color} now={now} />
+            <WindowRow
+              key={window.id}
+              window={window}
+              color={color}
+              now={now}
+              schedule={props.schedule}
+            />
           ))}
         </View>
       )}
