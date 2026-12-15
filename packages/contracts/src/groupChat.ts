@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 const Id = TrimmedNonEmptyString.check(Schema.isMaxLength(160));
 export const GROUP_CHAT_MESSAGE_MAX_CHARS = 8000;
@@ -17,6 +17,17 @@ const Excerpt = Schema.Struct({ id: Id, author: Author, text: Schema.String });
 export const GroupChatReaction = Schema.Struct({ author: Author, emoji: Schema.String });
 const Reference = Schema.Struct({ room: GroupChatRoom, id: Id });
 export const GroupChatMentions = Schema.Array(ThreadId).check(Schema.isMaxLength(8));
+export const GROUP_CHAT_MAX_INLINE_MENTIONS = 32;
+/** UTF-16 [start, end) in the trimmed message, including @. A null target is @all. */
+export const GroupChatInlineMention = Schema.Struct({
+  start: NonNegativeInt,
+  end: PositiveInt,
+  threadId: Schema.NullOr(ThreadId),
+});
+export type GroupChatInlineMention = typeof GroupChatInlineMention.Type;
+const InlineMentions = Schema.Array(GroupChatInlineMention).check(
+  Schema.isMaxLength(GROUP_CHAT_MAX_INLINE_MENTIONS),
+);
 export const GroupChatMessage = Schema.Struct({
   id: Id,
   seq: Schema.Number,
@@ -24,6 +35,7 @@ export const GroupChatMessage = Schema.Struct({
   text: Text,
   at: Schema.Number,
   mentions: GroupChatMentions,
+  inlineMentions: Schema.optional(InlineMentions),
   mentionAll: Schema.optional(Schema.Literal(true)),
   mentionOnly: Schema.optional(Schema.Literal(true)),
   reply: Schema.optional(Excerpt),
@@ -46,6 +58,7 @@ export const GroupChatInput = Schema.Struct({
       text: Schema.Union([Text, Schema.Literal("")]),
       reply: Schema.optional(Reference),
       mentions: Schema.Union([GroupChatMentions, Schema.Literal("all")]),
+      inlineMentions: Schema.optional(InlineMentions),
     }),
     Schema.Struct({ type: Schema.Literal("forward"), id: Id, source: Reference }),
     Schema.Struct({

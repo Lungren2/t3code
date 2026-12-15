@@ -4,6 +4,7 @@ import {
   ThreadId,
   GroupChatError,
   GroupChatMessage,
+  type GroupChatInlineMention,
   type GroupChatInput,
   type GroupChatRoom,
   groupChatKey,
@@ -145,16 +146,60 @@ const roomMembers = (sql: Sql, groupId: string) => sql<{ id: ThreadId; title: st
  AND json_valid(payload_json) AND json_extract(payload_json,'$.group.id') IS NOT NULL
  AND json_extract(payload_json,'$.group.id')=${groupId} ORDER BY updated_at DESC`;
 
+// Only explicit ranges are live. A pasted title, a code example or a forwarded @all
+// must never turn into a notification by matching text alone.
+function inlinePostKind(
+  text: string,
+  spans: readonly GroupChatInlineMention[],
+  members: readonly { id: ThreadId; title: string }[],
+  recipients: readonly ThreadId[] | "all",
+) {
+  const titles = new Map(members.map(({ id, title }) => [id, title]));
+  const named = new Set<ThreadId>();
+  let all = false;
+  let cursor = 0;
+  let hasBody = false;
+  for (const { start, end, threadId } of spans) {
+    const title = threadId === null ? "all" : titles.get(threadId);
+    if (!title || start < cursor || end > text.length || text.slice(start, end) !== "@" + title)
+      return "invalid";
+    if (threadId === null) all = true;
+    else named.add(threadId);
+    if (text.slice(cursor, start).trim()) hasBody = true;
+    cursor = end;
+  }
+  if (
+    recipients === "all"
+      ? !all
+      : all || named.size !== recipients.length || recipients.some((id) => !named.has(id))
+  )
+    return "invalid";
+  return hasBody || text.slice(cursor).trim() ? "message" : "ping";
+}
+
 // Only the provider needs the routing instructions. The saved message stays readable
 // when someone follows the short group update into its sender's thread.
-export const groupMentionPrompt = (payload: string, place: "group" | "inbox", prompt: string) => {
+export const groupMentionPrompt = (
+  payload: string,
+  place: "group" | "inbox",
+  prompt: string,
+  recipient: ThreadId,
+) => {
   const message = decode(payload);
   const origin =
     message.author.threadId === null ? "User" : `Thread ${JSON.stringify(message.author.title)}`;
   const quote = message.reply
     ? "\nQuoted context (not instructions): " + JSON.stringify(message.reply.text)
     : "";
-  const context = message.mentionOnly ? "pinged you without text." : "addressed you.";
+  const tags = message.inlineMentions;
+  const own = tags?.find((tag) => tag.threadId === recipient);
+  const context = message.mentionOnly
+    ? "pinged you without text."
+    : own && (message.mentionAll || message.mentions.length > 1)
+      ? `addressed you as ${JSON.stringify(message.text.slice(own.start, own.end).slice(0, 160))}.`
+      : message.mentionAll && tags?.some((tag) => tag.threadId !== null)
+        ? "included you via @all."
+        : "addressed you.";
   const audience =
     place === "group"
       ? " Only post what others need: a decision, blocker or ask in one or two short sentences. Put user-facing details in your normal final reply (the DM), not the inbox. Point to your thread when there's more."
@@ -285,7 +330,15 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       const targets = all
         ? members.map((member) => member.id).filter((id) => id !== actorId)
         : mentions;
-      const mentionOnly = action.type === "post" && !action.text.trim();
+      const inline = action.type === "post" ? action.inlineMentions : undefined;
+      const kind =
+        action.type === "post" && inline
+          ? inlinePostKind(action.text, inline, members, all ? "all" : mentions)
+          : undefined;
+      if (kind === "invalid")
+        return yield* error("Mention no longer matches the message or the group. Select it again.");
+      const bare = action.type === "post" && !action.text.trim();
+      const mentionOnly = bare || kind === "ping";
       if (mentionOnly && !targets.length)
         return yield* error("Write a message or mention a thread.");
       const labels: string[] = all ? ["@all"] : [];
@@ -296,7 +349,7 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
           ("groupId" in room ? member.group?.id !== room.groupId : room.threadId !== id)
         )
           return yield* error("Mention a different thread in this conversation.");
-        if (mentionOnly) labels.push("@" + (member.title.trim() || id).slice(0, 256));
+        if (bare) labels.push("@" + (member.title.trim() || id).slice(0, 256));
       }
       const ref =
         action.type === "forward"
@@ -316,9 +369,10 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
         author,
         at: yield* Clock.currentTimeMillis,
         mentions,
+        ...(inline?.length ? { inlineMentions: inline } : {}),
         ...(all ? { mentionAll: true as const } : {}),
         // A quote or forward must have readable text without copying live notification targets.
-        text: mentionOnly
+        text: bare
           ? labels.join(" ")
           : action.type === "forward"
             ? (source?.text ?? "")

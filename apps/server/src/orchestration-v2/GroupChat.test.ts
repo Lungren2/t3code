@@ -363,6 +363,77 @@ it.effect(
       expect(notices.at(-1)).toContain("🚀");
       expect(notices.at(-1)).toContain("Check the launch");
       expect(notices.at(-1)).not.toContain("👍");
+
+      // Positions follow UTF-16 editor offsets, not code points. Repeating a tag
+      // preserves both references but the recipient only receives this post once.
+      const inline = {
+        type: "post",
+        id: "inline",
+        text: "🧭 @b: test; @a: ship. Thanks @b!",
+        mentions: [b, a],
+        inlineMentions: [
+          { start: 3, end: 5, threadId: b },
+          { start: 13, end: 15, threadId: a },
+          { start: 30, end: 32, threadId: b },
+        ],
+      } as const;
+      const priorWakes = wakes.length;
+      for (const invalid of [
+        { ...inline, mentions: [b] },
+        { ...inline, mentions: "all" },
+        { ...inline, text: inline.text.replace("@a", "@b") },
+        { ...inline, inlineMentions: [inline.inlineMentions[0], ...inline.inlineMentions] },
+        {
+          ...inline,
+          inlineMentions: [...inline.inlineMentions, { start: 34, end: 36, threadId: b }],
+        },
+      ] as const) {
+        expect(yield* Effect.isFailure(act(invalid))).toBe(true);
+      }
+      yield* act(inline);
+      yield* act(inline);
+      expect(wakes.slice(priorWakes)).toEqual([b, a]);
+      expect(notices.at(-2)).toContain('addressed you as "@b"');
+      expect(notices.at(-1)).toContain('addressed you as "@a"');
+      expect(saved.at(-1)).toBe("↳ Design · " + inline.text);
+      yield* act({ type: "react", id: inline.id, emoji: "👍" }, a);
+      const stored = (yield* act({ type: "read", messageId: inline.id })).messages[0]!;
+      expect(stored.inlineMentions).toEqual(inline.inlineMentions);
+      expect(stored.text).toBe(inline.text);
+      const copy = yield* groupChat(sql, threads, {
+        room: inbox,
+        action: { type: "forward", id: "inline-copy", source: { room, id: inline.id } },
+      });
+      expect(copy.messages[0]).toMatchObject({ text: inline.text, mentions: [] });
+      expect(copy.messages[0]?.inlineMentions).toBeUndefined();
+      yield* act({ type: "post", id: "literal", text: "@b and @all are examples", mentions: [] });
+      expect(wakes).toHaveLength(priorWakes + 2);
+      const tags = yield* act({
+        type: "post",
+        id: "tags-only",
+        text: "@a @a",
+        mentions: [a],
+        inlineMentions: [
+          { start: 0, end: 2, threadId: a },
+          { start: 3, end: 5, threadId: a },
+        ],
+      });
+      expect(tags.messages[0]).toMatchObject({ mentionOnly: true, text: "@a @a" });
+      expect(notices.at(-1)).toContain("pinged you without text");
+      const mixed = yield* act({
+        type: "post",
+        id: "mixed",
+        text: "@all, ask @a.",
+        mentions: "all",
+        inlineMentions: [
+          { start: 0, end: 4, threadId: null },
+          { start: 10, end: 12, threadId: a },
+        ],
+      });
+      expect(mixed.messages[0]).toMatchObject({ mentionAll: true, text: "@all, ask @a." });
+      expect(wakes.slice(priorWakes + 3).toSorted()).toEqual(everyone.toSorted());
+      expect(notices[wakes.lastIndexOf(a)]).toContain('addressed you as "@a"');
+      expect(notices[wakes.lastIndexOf(b)]).toContain("included you via @all");
     }).pipe(
       Effect.provide(
         Layer.merge(

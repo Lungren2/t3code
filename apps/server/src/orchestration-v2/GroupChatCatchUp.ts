@@ -74,7 +74,7 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
     const place = room === inbox ? "inbox" : "group";
     const prompt =
       target.payload !== null
-        ? groupMentionPrompt(target.payload, place, request.prompt)
+        ? groupMentionPrompt(target.payload, place, request.prompt, threadId)
         : request.prompt;
     // Codex can accept an unread steer and requeue it in a different run. A receipt is usable
     // only while the recorded item still belongs to that attempt's run and is actually read.
