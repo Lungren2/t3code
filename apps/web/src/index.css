@@ -228,39 +228,41 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     border-radius: 16px 16px 0 0;
     overflow: clip;
   }
+}
 
-  [data-slot="sidebar-wrapper"] :is([data-chat-header], [data-workspace-header]) {
-    margin-inline: 6px;
-    border-block: 5px solid transparent;
-    border-radius: 17px;
-    background-color: color-mix(
-      in srgb,
-      var(--toolbar-background, var(--background)) 94%,
-      var(--foreground)
-    );
-    background-clip: padding-box;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent);
-  }
+/* Equal borders keep the inner and outer curves concentric, even with the
+   shorter Windows caption area or a different interface scale. */
+[data-slot="sidebar-wrapper"] :is([data-chat-header], [data-workspace-header]) {
+  margin-inline: 2px;
+  border: clamp(3px, calc((var(--workspace-topbar-height) - 34px) / 2), 5px) solid transparent;
+  border-radius: 999px;
+  background-color: color-mix(
+    in srgb,
+    var(--toolbar-background, var(--background)) 94%,
+    var(--foreground)
+  );
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 12%, transparent);
+}
 
-  [data-slot="sidebar-wrapper"]
-    :is([data-chat-header], [data-workspace-header])
-    :is([data-slot="button"], [data-slot="menu-trigger"]) {
-    border-radius: 9px;
-  }
+[data-slot="sidebar-wrapper"]
+  :is([data-chat-header], [data-workspace-header])
+  :is([data-slot="button"], [data-slot="menu-trigger"]) {
+  border-radius: 9px;
+}
 
-  /* The real Electron caption buttons stay on top, including Windows Snap Layouts. */
-  .wco [data-slot="sidebar-wrapper"]::after {
-    content: "";
-    pointer-events: none;
-    position: fixed;
-    z-index: 40;
-    top: calc(var(--workspace-controls-top) + 6px);
-    right: 7px;
-    width: max(0px, calc(var(--workspace-native-controls-inset) - 0.75rem - 7px));
-    height: calc(var(--workspace-topbar-height) - 12px);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--foreground) 7%, transparent);
-  }
+/* The real Electron caption buttons stay on top, including Windows Snap Layouts. */
+.wco [data-slot="sidebar-wrapper"]::after {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  z-index: 40;
+  top: calc(var(--workspace-controls-top) + 6px);
+  right: 7px;
+  width: max(0px, calc(var(--workspace-native-controls-inset) - 0.75rem - 7px));
+  height: calc(var(--workspace-topbar-height) - 12px);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 
 /* The font tokens are declared outside the inline theme so utilities reference

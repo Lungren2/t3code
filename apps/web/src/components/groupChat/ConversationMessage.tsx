@@ -235,38 +235,16 @@ export function ConversationMessage({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={spring.slow}
         className={cn(
-          "flex min-w-0 max-w-[calc(100%-8.5rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
+          "flex min-w-0 max-w-[calc(100%-8rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
           mine
             ? "origin-bottom-right items-end rtl:origin-bottom-left"
             : "origin-bottom-left items-start rtl:origin-bottom-right",
         )}
       >
-        <h3
-          className={cn(
-            "mb-1 max-w-full truncate rounded-full bg-group-label/85 text-xs/6 font-semibold shadow-xs",
-            tone,
-          )}
-        >
-          {sender ? (
-            <GroupSender thread={sender} onOpen={onOpen} />
-          ) : id ? (
-            <button
-              className="block min-h-6 max-w-full min-w-6 cursor-pointer truncate rounded-full px-2 text-start hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current"
-              onClick={() => onOpen(id)}
-              aria-label={message.author.title}
-            >
-              {display(message.author)}
-            </button>
-          ) : (
-            <span className="block truncate px-2" dir="auto">
-              {name}
-            </span>
-          )}
-        </h3>
         <div
           className={cn(
             MESSAGE_BUBBLE_CLASS,
-            "group/msg w-fit max-w-full px-3.5 pt-2 text-sm text-group-ink shadow-sm",
+            "group/msg w-fit max-w-full px-3.5 pt-1.5 text-sm text-group-ink shadow-sm",
             emojis.length ? "pb-3" : "pb-2",
             mine ? "rounded-se-none bg-group-outgoing" : "rounded-ss-none bg-group-incoming",
           )}
@@ -283,6 +261,23 @@ export function ConversationMessage({
           >
             <path d="M14 0H4C1 0 .5 3 2.7 4.8C8 9 12 12 12 16H14Z" />
           </svg>
+          <h3 className={cn("max-w-full truncate text-xs/5 font-semibold", tone)}>
+            {sender ? (
+              <GroupSender thread={sender} onOpen={onOpen} />
+            ) : id ? (
+              <button
+                className="block min-h-6 max-w-full min-w-6 cursor-pointer truncate rounded-sm text-start hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current"
+                onClick={() => onOpen(id)}
+                aria-label={message.author.title}
+              >
+                {display(message.author)}
+              </button>
+            ) : (
+              <span className="block truncate text-end" dir="auto">
+                {name}
+              </span>
+            )}
+          </h3>
           {message.forwarded && (
             <div className="mb-1 flex items-center gap-1 text-xs italic opacity-90">
               <ForwardIcon className="size-3" />

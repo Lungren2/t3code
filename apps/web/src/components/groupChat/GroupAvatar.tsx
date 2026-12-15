@@ -52,7 +52,7 @@ export function GroupAvatar({
           ? "size-5 ring-1 ring-inset ring-group-ink/20"
           : compact
             ? "size-8 ring-2 ring-background"
-            : "mt-3 size-10 ring-1 ring-group-ink/40 @lg/message:mt-2 @lg/message:size-12",
+            : "size-9 ring-1 ring-group-ink/40 @lg/message:size-10",
         senderTone(id),
       )}
     >
