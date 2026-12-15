@@ -23200,5 +23200,32 @@
   "0fa8048af9d3482c": "Choose a PNG, JPEG or WebP image up to 10 MB.",
   "1fc4d4b27180ef59": "Change group picture",
   "8c4ea68b8df2862e": "Remove group picture",
-  "b66cb20471f4c86f": "Profile badge"
+  "b66cb20471f4c86f": "Profile badge",
+  "8c320bdfe549c097": [
+    "This replaces your message and removes ",
+    [
+      "later",
+      "plural",
+      {
+        "one": [["later"], " later message"],
+        "other": [["later"], " later messages"]
+      }
+    ],
+    ". Files won’t be reverted."
+  ],
+  "5487684bf2141e8a": [
+    [
+      "turnCount",
+      "plural",
+      {
+        "one": [["turnCount"], " turn"],
+        "other": [["turnCount"], " turns"]
+      }
+    ]
+  ],
+  "81d804a1392e8cc8": "Send edited message?",
+  "7c606e5410c6368d": "This replaces your message. Files won’t be reverted.",
+  "070a7325eabffb12": "DM turns to remove",
+  "059ac4fdcf745ead": "Rewind and send",
+  "b528be65e934e7b3": "Send edit"
 }

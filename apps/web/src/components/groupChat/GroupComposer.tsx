@@ -4,7 +4,9 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import {
   GROUP_CHAT_MESSAGE_MAX_CHARS,
   GROUP_CHAT_MAX_INLINE_MENTIONS,
+  type ChatImageAttachment,
   type EnvironmentId,
+  type GroupChatEditPreview,
   type GroupChatRoom,
   type GroupChatInput,
   type GroupChatMessage,
@@ -20,6 +22,7 @@ import { spring } from "~/lib/springs";
 import { useEffect, useId, useState, type ClipboardEvent, type RefObject } from "react";
 import { create } from "zustand";
 import type { ComposerImageAttachment } from "../../composerDraftStore";
+import { useAssetUrls } from "../../assets/assetUrls";
 import { isImageAttachment } from "../../types";
 import {
   getUploadedAttachments,
@@ -27,7 +30,10 @@ import {
   startAttachmentUpload,
   useAttachmentUploadStore,
 } from "../../lib/attachmentUploadQueue";
-import { ComposerAttachmentMediaRow } from "../chat/ComposerAttachmentStrip";
+import {
+  ComposerAttachmentMediaRow,
+  ComposerQueuedAttachmentRow,
+} from "../chat/ComposerAttachmentStrip";
 import { composerImageDedupKey } from "../chat/composerAttachmentFiles";
 import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
@@ -71,8 +77,10 @@ import {
   useStartGroupMember,
 } from "./NewGroupMember";
 import { ReplyPreview } from "./ReplyPreview";
+import { GroupEditConfirmation } from "./GroupEditConfirmation";
 import {
   GROUP_MENTION_KIND,
+  editableGroupMessage,
   insertGroupMention,
   resolveGroupMentions,
   type MentionTargets,
@@ -83,12 +91,14 @@ interface Draft {
   targets: MentionTargets;
   images: readonly ComposerImageAttachment[];
   preparing: readonly PreparingComposerImage[];
+  editing?: { message: GroupChatMessage; initialText: string };
+  retained?: readonly ChatImageAttachment[];
   imageError?: string | null;
   member?: MemberDraft | undefined;
   reply?: { room: GroupChatRoom; message: GroupChatMessage } | undefined;
 }
 const blank: Draft = { text: "", targets: new Map(), images: [], preparing: [] };
-const drafts = create<Record<string, Draft | undefined>>(() => ({}));
+const useGroupDrafts = create<Record<string, Draft | undefined>>(() => ({}));
 
 function releaseImage(image: ComposerImageAttachment) {
   releaseDraftAttachment(image);
@@ -97,9 +107,9 @@ function releaseImage(image: ComposerImageAttachment) {
 
 async function prepareImages(key: string, pending: readonly PreparingComposerImage[]) {
   for (const item of pending) {
-    if (!drafts.getState()[key]?.preparing.includes(item)) continue;
+    if (!useGroupDrafts.getState()[key]?.preparing.includes(item)) continue;
     const result = await prepareComposerImage(item.file);
-    const current = drafts.getState()[key];
+    const current = useGroupDrafts.getState()[key];
     if (!current?.preparing.includes(item)) continue;
     const next = { ...current, preparing: current.preparing.filter((image) => image !== item) };
     if (result.file) {
@@ -113,15 +123,41 @@ async function prepareImages(key: string, pending: readonly PreparingComposerIma
     } else {
       next.imageError = result.error;
     }
-    drafts.setState({ [key]: next });
+    useGroupDrafts.setState({ [key]: next });
   }
 }
 function draftKey(environmentId: EnvironmentId, room: GroupChatRoom) {
   return JSON.stringify([environmentId, groupChatKey(room)]);
 }
+// Keep the ordinary draft (including uploads in flight) intact through edit, cancel and send.
+function editKey(environmentId: EnvironmentId, room: GroupChatRoom) {
+  return draftKey(environmentId, room) + ":edit";
+}
+export function useEditingGroupMessage(environmentId: EnvironmentId, room: GroupChatRoom) {
+  return useGroupDrafts((s) => !!s[editKey(environmentId, room)]?.editing);
+}
+export function editIn(
+  environmentId: EnvironmentId,
+  room: GroupChatRoom,
+  message: GroupChatMessage,
+  names: ReadonlyMap<ThreadId, string>,
+) {
+  const key = editKey(environmentId, room);
+  if (message.forwarded || message.author.threadId !== null || useGroupDrafts.getState()[key])
+    return;
+  const restored = editableGroupMessage(message, names);
+  useGroupDrafts.setState({
+    [key]: {
+      ...blank,
+      ...restored,
+      editing: { message, initialText: restored.text },
+      retained: message.attachments ?? [],
+    },
+  });
+}
 export function replyIn(environmentId: EnvironmentId, room: GroupChatRoom, reply: Draft["reply"]) {
   const key = draftKey(environmentId, room);
-  drafts.setState((s) => {
+  useGroupDrafts.setState((s) => {
     const draft = s[key] ?? blank;
     return {
       [key]: { ...draft, text: draft.member?.returnText ?? draft.text, member: undefined, reply },
@@ -134,6 +170,7 @@ export function GroupComposer({
   room,
   names,
   send,
+  previewEdit,
   members,
   editorRef,
 }: {
@@ -143,6 +180,7 @@ export function GroupComposer({
   members: readonly EnvironmentThreadShell[];
   editorRef: RefObject<ComposerPromptEditorHandle | null>;
   send: (action: GroupChatInput["action"]) => Promise<void>;
+  previewEdit?: (id: string) => Promise<GroupChatEditPreview>;
 }) {
   const gt = useGT(),
     m = useMessages();
@@ -151,9 +189,22 @@ export function GroupComposer({
   const sendShortcut = useClientSettings((s) => s.sendShortcut);
   const richText = useClientSettings((s) => s.composerRichTextEnabled);
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
-  const key = draftKey(environmentId, room);
-  const draft = drafts((s) => s[key] ?? blank);
-  const { reply, text, targets, member, images, preparing } = draft;
+  const inEdit = useEditingGroupMessage(environmentId, room);
+  const key = inEdit ? editKey(environmentId, room) : draftKey(environmentId, room);
+  const draft = useGroupDrafts((s) => s[key] ?? blank);
+  const { reply, text, targets, member, images, preparing, editing, retained = [] } = draft;
+  const retainedUrls = useAssetUrls(
+    environmentId,
+    retained.map(({ id }) => ({ _tag: "attachment", attachmentId: id })),
+  );
+  const [confirmation, setConfirmation] = useState<{
+    preview: GroupChatEditPreview;
+    action: Extract<GroupChatInput["action"], { type: "post" }>;
+  } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus from the message menu to the newly loaded editor after Tiptap switches drafts.
+  useEffect(() => {
+    if (inEdit) editorRef.current?.focusAtEnd();
+  }, [inEdit, editorRef]);
   const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
   const hasImages = images.length + preparing.length > 0;
   const uploaded = useAttachmentUploadStore(({ uploadsByImageId }) =>
@@ -177,7 +228,7 @@ export function GroupComposer({
   const group = "groupId" in room ? members[0]?.group : null;
   const startMember = useStartGroupMember();
   const template = member && members.find((t) => t.id === member.source);
-  const canCreate = !!group && !member && !reply && !hasMentions && !hasImages;
+  const canCreate = !!group && !editing && !member && !reply && !hasMentions && !hasImages;
   const listId = useId();
   const position = Math.min(cursor ?? text.length, text.length);
   const lengthWarning = getComposerLengthWarning(post.text.length, GROUP_CHAT_MESSAGE_MAX_CHARS, m);
@@ -186,7 +237,12 @@ export function GroupComposer({
     !lengthWarning &&
     preparing.length === 0 &&
     uploaded &&
-    (!!post.text || images.length > 0) &&
+    (!!post.text || images.length > 0 || retained.length > 0) &&
+    (!editing ||
+      (!!previewEdit &&
+        (text.trim() !== editing.initialText.trim() ||
+          images.length > 0 ||
+          retained.length !== (editing.message.attachments?.length ?? 0)))) &&
     (!member || (!!template && !!group));
   const prefix = text.slice(0, position);
   const trigger =
@@ -241,12 +297,15 @@ export function GroupComposer({
     setSelected(null);
     setDismissed(false);
     setError(null);
-    drafts.setState((state) => ({ [key]: { ...(state[key] ?? blank), ...change } }));
+    useGroupDrafts.setState((state) => ({ [key]: { ...(state[key] ?? blank), ...change } }));
   };
   const paste = (event: ClipboardEvent<HTMLElement>) => {
-    const current = drafts.getState()[key] ?? blank;
+    const current = useGroupDrafts.getState()[key] ?? blank;
     if (busy || current.member) return;
-    const result = groupImagePaste(event, current.images.length + current.preparing.length);
+    const result = groupImagePaste(
+      event,
+      current.images.length + current.preparing.length + (current.retained?.length ?? 0),
+    );
     if (!result) return;
     edit({ preparing: [...current.preparing, ...result.pending], imageError: result.error });
     void prepareImages(key, result.pending);
@@ -291,10 +350,10 @@ export function GroupComposer({
   };
   const clear = (sent: Draft) => {
     for (const image of sent.images) releaseImage(image);
-    const current = drafts.getState()[key];
+    const current = useGroupDrafts.getState()[key];
     if (current !== sent) {
       if (current && sent.images.length) {
-        drafts.setState({
+        useGroupDrafts.setState({
           [key]: {
             ...current,
             images: current.images.filter((image) => !sent.images.includes(image)),
@@ -303,18 +362,37 @@ export function GroupComposer({
       }
       return;
     }
-    drafts.setState({ [key]: undefined });
+    useGroupDrafts.setState({ [key]: undefined });
     setCursor(null);
     setSelected(null);
     setDismissed(false);
   };
+  const cancelEdit = () => {
+    if (!editing || busy) return;
+    setError(null);
+    setConfirmation(null);
+    clear(draft);
+  };
+  const confirmEdit = async () => {
+    if (!confirmation || busy || !editing) return;
+    setBusy(true);
+    try {
+      await send(confirmation.action);
+      clear(draft);
+    } catch (cause) {
+      setError(thrownErrorMessage(cause, m) ?? gt`Message not sent.`);
+    } finally {
+      setBusy(false);
+      setConfirmation(null);
+    }
+  };
   const submit = async () => {
-    if (!canSend) return;
+    if (!canSend || confirmation) return;
     if (active) {
       select(active);
       return;
     }
-    if (!member && group && /^\/member(?:\s|$)/iu.test(text)) {
+    if (!editing && !member && group && /^\/member(?:\s|$)/iu.test(text)) {
       if (canCreate) beginMember(text.slice(7).trimStart(), "");
       else setError(gt`Clear the reply, images and mentions before starting a thread.`);
       return;
@@ -330,17 +408,29 @@ export function GroupComposer({
           return;
         }
       } else {
-        const attachments = getUploadedAttachments({ environmentId, images });
-        if (!attachments) return;
-        await send({
+        const uploadedImages = getUploadedAttachments({ environmentId, images });
+        if (!uploadedImages) return;
+        const attachments = [...retained, ...uploadedImages.filter(isImageAttachment)];
+        const action: Extract<GroupChatInput["action"], { type: "post" }> = {
           type: "post",
           id: randomUUID(),
           text: post.text,
-          ...(attachments.length ? { attachments: attachments.filter(isImageAttachment) } : {}),
+          ...(attachments.length ? { attachments } : {}),
           mentions: post.all ? "all" : [...post.recipients],
           ...(hasMentions ? { inlineMentions: post.inlineMentions } : {}),
           ...(reply ? { reply: { id: reply.message.id, room: reply.room } } : {}),
-        });
+        };
+        if (editing) {
+          if (!previewEdit) return;
+          const id = editing.message.id;
+          const impact = await previewEdit(id);
+          setConfirmation({
+            preview: impact,
+            action: { ...action, edit: { id, token: impact.token } },
+          });
+          return;
+        }
+        await send(action);
       }
       clear(draft);
     } catch (cause) {
@@ -370,6 +460,10 @@ export function GroupComposer({
     }
     if (member && key === "Escape") {
       cancelMember();
+      return true;
+    }
+    if (editing && key === "Escape") {
+      cancelEdit();
       return true;
     }
     if (
@@ -466,16 +560,26 @@ export function GroupComposer({
             <ComposerBanner.Dock>
               <ComposerBanner.Column>
                 <ComposerBanner.Drawer>
-                  {(reply || member) && (
+                  {(reply || member || editing) && (
                     <ComposerBanner.Root variant="info">
                       <ComposerBanner.Row>
-                        {member && (
+                        {(member || editing) && (
                           <ComposerBanner.Icon>
                             <SquarePenIcon />
                           </ComposerBanner.Icon>
                         )}
                         <ComposerBanner.Content>
-                          {member ? (
+                          {editing ? (
+                            <>
+                              <strong>
+                                <T>Edit from here</T>
+                              </strong>
+                              <ComposerBanner.Separator />
+                              <span className="truncate" dir="auto">
+                                {editing.message.text}
+                              </span>
+                            </>
+                          ) : member ? (
                             <>
                               <strong>
                                 <T>New member</T>
@@ -492,9 +596,15 @@ export function GroupComposer({
                         <ComposerBanner.Actions>
                           <ComposerBanner.Dismiss
                             type="button"
-                            aria-label={member ? gt`Cancel` : gt`Cancel reply`}
+                            aria-label={member || editing ? gt`Cancel` : gt`Cancel reply`}
                             disabled={busy}
-                            onClick={member ? cancelMember : () => edit({ reply: undefined })}
+                            onClick={
+                              editing
+                                ? cancelEdit
+                                : member
+                                  ? cancelMember
+                                  : () => edit({ reply: undefined })
+                            }
                           />
                         </ComposerBanner.Actions>
                       </ComposerBanner.Row>
@@ -507,6 +617,19 @@ export function GroupComposer({
               <ComposerSurface.Panel>
                 <ComposerSurface.Body ref={setAnchor}>
                   <AnimatePresence initial={false}>
+                    {retained.length > 0 && (
+                      <div key="existing" inert={busy}>
+                        <ComposerQueuedAttachmentRow
+                          attachments={retained.map((attachment, index) => ({
+                            attachment,
+                            url: retainedUrls[index] ?? null,
+                          }))}
+                          onRemove={(id) =>
+                            edit({ retained: retained.filter((image) => image.id !== id) })
+                          }
+                        />
+                      </div>
+                    )}
                     {hasImages && (
                       <div key="media" inert={busy}>
                         <ComposerAttachmentMediaRow
@@ -556,7 +679,7 @@ export function GroupComposer({
                         if (
                           changed &&
                           canCreate &&
-                          !drafts.getState()[key]?.preparing.length &&
+                          !useGroupDrafts.getState()[key]?.preparing.length &&
                           /^\/member\s/iu.test(value)
                         ) {
                           beginMember(value.slice(7).trimStart(), "");
@@ -585,7 +708,9 @@ export function GroupComposer({
                 />
                 <ComposerSurface.Footer leading={memberSource} controls={controls}>
                   <ComposerSendButton
-                    label={member ? gt`Start thread` : gt`Send message`}
+                    label={
+                      editing ? gt`Edit from here` : member ? gt`Start thread` : gt`Send message`
+                    }
                     busy={busy}
                     disabled={!canSend}
                   />
@@ -597,6 +722,12 @@ export function GroupComposer({
       </ComposerSurface.Shell>
       <ComposerSurface.BottomInset />
       {preview && <ExpandedImageDialog preview={preview} onClose={() => setPreview(null)} />}
+      <GroupEditConfirmation
+        preview={confirmation?.preview ?? null}
+        busy={busy}
+        onCancel={() => setConfirmation(null)}
+        onConfirm={() => void confirmEdit()}
+      />
     </div>
   );
 }

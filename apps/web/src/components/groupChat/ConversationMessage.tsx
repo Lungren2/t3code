@@ -25,6 +25,7 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useGT, T } from "gt-react";
 import {
   ForwardIcon,
+  PencilIcon,
   ReplyIcon,
   SmilePlusIcon,
   ChevronDownIcon,
@@ -184,6 +185,7 @@ export function ConversationMessage({
   names,
   react,
   onReply,
+  onEdit,
   onForward,
   onPrivate,
   onOpen,
@@ -196,7 +198,8 @@ export function ConversationMessage({
   sender: EnvironmentThreadShell | undefined;
   names: ReadonlyMap<ThreadId, string>;
   react: (emoji: string | null) => void;
-  onReply: () => void;
+  onReply: (() => void) | undefined;
+  onEdit?: (() => void) | undefined;
   onForward: () => void;
   onOpen: (id: ThreadId) => void;
   onPrivate: (id: ThreadId) => void;
@@ -390,7 +393,13 @@ export function ConversationMessage({
                   <ChevronDownIcon />
                 </MenuTrigger>
                 <MenuPopup align="end">
-                  <MenuItem onClick={onReply}>
+                  {mine && !message.forwarded && onEdit && (
+                    <MenuItem onClick={onEdit}>
+                      <PencilIcon />
+                      <T>Edit from here</T>
+                    </MenuItem>
+                  )}
+                  <MenuItem disabled={!onReply} onClick={onReply}>
                     <ReplyIcon />
                     <T>Reply</T>
                   </MenuItem>
@@ -436,6 +445,7 @@ export function ConversationMessage({
                 variant="ghost-muted"
                 aria-label={gt`Reply`}
                 title={gt`Reply`}
+                disabled={!onReply}
                 onClick={onReply}
               >
                 <ReplyIcon />

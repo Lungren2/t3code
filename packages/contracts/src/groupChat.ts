@@ -56,6 +56,14 @@ export const GroupChatMessage = Schema.Struct({
   undelivered: Schema.Array(ThreadId),
 });
 export type GroupChatMessage = typeof GroupChatMessage.Type;
+export const GroupChatEditPreview = Schema.Struct({
+  token: Id,
+  messageCount: PositiveInt,
+  threads: Schema.Array(
+    Schema.Struct({ threadId: ThreadId, title: Schema.String, turnCount: NonNegativeInt }),
+  ),
+});
+export type GroupChatEditPreview = typeof GroupChatEditPreview.Type;
 export const GroupChatInput = Schema.Struct({
   room: GroupChatRoom,
   action: Schema.Union([
@@ -65,7 +73,12 @@ export const GroupChatInput = Schema.Struct({
       messageId: Schema.optional(Id),
     }),
     Schema.Struct({
+      type: Schema.Literal("previewEdit"),
+      id: Id,
+    }),
+    Schema.Struct({
       type: Schema.Literal("post"),
+      edit: Schema.optional(Schema.Struct({ id: Id, token: Id })),
       id: Id,
       text: Schema.Union([Text, Schema.Literal("")]),
       attachments: Schema.optional(Images),
@@ -97,6 +110,7 @@ export const GroupChatInput = Schema.Struct({
 });
 export type GroupChatInput = typeof GroupChatInput.Type;
 export const GroupChatResult = Schema.Struct({
+  editPreview: Schema.optional(GroupChatEditPreview),
   members: Schema.optional(Schema.Array(Schema.Struct({ id: ThreadId, title: Schema.String }))),
   messages: Schema.Array(GroupChatMessage),
   more: Schema.Boolean,
@@ -107,6 +121,7 @@ export const GroupChatHeads = Schema.Array(
     room: Schema.String,
     last: Schema.Number,
     version: Schema.Number,
+    rewindSeq: Schema.optional(PositiveInt),
     // Transient provider acceptances, not messages. Match against the live thread shell.
     responding: Schema.optional(Schema.Array(Schema.Struct({ threadId: ThreadId, runId: RunId }))),
     // Only shared rooms have previews. Older hosts still send just the counters.

@@ -23566,5 +23566,33 @@
   "0fa8048af9d3482c": "Wähle ein PNG-, JPEG- oder WebP-Bild bis 10 MB.",
   "1fc4d4b27180ef59": "Gruppenbild ändern",
   "8c4ea68b8df2862e": "Gruppenbild entfernen",
-  "b66cb20471f4c86f": "Profilabzeichen"
+  "b66cb20471f4c86f": "Profilabzeichen",
+  "8c320bdfe549c097": [
+    "Nachricht ersetzen und folgende Nachrichten entfernen: ",
+    [
+      "later",
+      "plural",
+      {
+        "one": [["later"]],
+        "other": [["later"]]
+      }
+    ],
+    ". Dateien bleiben unverändert."
+  ],
+  "5487684bf2141e8a": [
+    "Züge: ",
+    [
+      "turnCount",
+      "plural",
+      {
+        "one": [["turnCount"]],
+        "other": [["turnCount"]]
+      }
+    ]
+  ],
+  "81d804a1392e8cc8": "Bearbeitete Nachricht senden?",
+  "7c606e5410c6368d": "Die Nachricht wird ersetzt. Dateien bleiben unverändert.",
+  "070a7325eabffb12": "Zu entfernende DM-Züge",
+  "059ac4fdcf745ead": "Zurücksetzen und senden",
+  "b528be65e934e7b3": "Änderung senden"
 }

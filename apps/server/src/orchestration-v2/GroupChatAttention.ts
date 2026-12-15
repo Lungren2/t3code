@@ -14,6 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
+import { ordinaryChatWrite } from "./GroupChatEdit.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
 const mode = Schema.fromJsonString(
@@ -64,6 +65,7 @@ export const recordAttention = Effect.fn("GroupChat.recordAttention")(function* 
 
 type Pending = {
   id: number;
+  seq: number;
   kind: "reaction" | "reply";
   actor: string;
   generation: number;
@@ -124,7 +126,7 @@ const flush = Effect.fn("GroupChat.flushAttention")(function* (
     FROM group_chat_mentions WHERE room=${room} AND thread_id=${threadId}`;
   const rows = yield* sql<
     Pending & { total: number }
-  >`SELECT a.id,a.kind,a.actor,a.generation,a.ceiling,m.payload,
+  >`SELECT a.id,a.seq,a.kind,a.actor,a.generation,a.ceiling,m.payload,
       COUNT(*) OVER () AS total
     FROM group_chat_attention a JOIN group_chat_messages m ON m.seq=a.seq AND m.room=a.room
     WHERE a.room=${room} AND a.thread_id=${threadId}
@@ -142,14 +144,16 @@ const flush = Effect.fn("GroupChat.flushAttention")(function* (
       !row.actor ||
       (row.ceiling !== null && !exceededDispatchModeLimit(decodeMode(row.ceiling), target)),
   );
-  const lines = eligible
-    .map(describe)
-    .filter((s) => s !== null)
+  const batch = eligible
+    .map((row) => ({ seq: row.seq, line: describe(row) }))
+    .filter(({ line }) => line !== null)
     .slice(0, 8)
     .reverse();
-  if (lines.length) {
-    // A queued wake can arrive after the thread moved. Keep its original room for presence.
-    const id = "group-activity:" + through + ":" + room + ":" + threadId;
+  if (batch.length) {
+    // The attention rows are deleted after dispatch. Keep the source range for edit previews.
+    const sources = batch.map(({ seq }) => seq);
+    const lines = batch.map(({ line }) => line);
+    const id = `group-activity:${through}:${Math.min(...sources)}-${Math.max(...sources)}:${room}:${threadId}`;
     // Queue rather than steer if a real turn starts between the idle check and dispatch.
     yield* threads
       .sendToThread({
@@ -195,7 +199,7 @@ export const sweepAttention = Effect.fn("GroupChat.sweepAttention")(function* (
     FROM group_chat_attention WHERE due_at<=${now} ORDER BY due_at LIMIT 32`;
   if (!due.length || !(yield* settings).threadGroupsEnabled) return;
   for (const { room, threadId } of due) {
-    yield* flush(sql, threads, room, threadId, now).pipe(
+    yield* ordinaryChatWrite(flush(sql, threads, room, threadId, now)).pipe(
       Effect.catch(() =>
         sql`UPDATE group_chat_attention SET due_at=${now + 60_000}
         WHERE room=${room} AND thread_id=${threadId} AND due_at<=${now}`.pipe(

@@ -88,6 +88,8 @@ import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import { ROLLBACK_FAILED_MESSAGE } from "./CheckpointRollbackService.ts";
 import * as EffectWorker from "./EffectWorker.ts";
+import { DocumentText } from "../provider/DocumentText.ts";
+import { groupChat } from "./GroupChat.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
@@ -1344,19 +1346,20 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         worktreePath: cwd,
       });
 
-      const completeMessage = (name: string) =>
+      const completeMessage = (name: string, delivered = false) =>
         Effect.gen(function* () {
-          yield* orchestrator.dispatch({
-            type: "message.dispatch",
-            commandId: CommandId.make(name),
-            createdBy: "user",
-            creationSource: "web",
-            threadId,
-            messageId: MessageId.make(name),
-            text: name,
-            attachments: [],
-            dispatchMode: { type: "start_immediately" },
-          });
+          if (!delivered)
+            yield* orchestrator.dispatch({
+              type: "message.dispatch",
+              commandId: CommandId.make(name),
+              createdBy: "user",
+              creationSource: "web",
+              threadId,
+              messageId: MessageId.make(name),
+              text: name,
+              attachments: [],
+              dispatchMode: { type: "start_immediately" },
+            });
           const projection = yield* orchestrator.getThreadProjection(threadId);
           const run = projection.runs.find((candidate) => candidate.userMessageId === name)!;
           const node = projection.nodes.find((candidate) => candidate.id === run.rootNodeId)!;
@@ -1519,7 +1522,88 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         rollbackThread.mock.calls[1]![0].providerThreadTurns.map((turn) => turn.id),
         [ProviderTurnId.make("non-git-resent-turn")],
       );
-    }).pipe(Effect.provide(Layer.merge(Layer.fresh(layerTest), NodeServices.layer))),
+
+      const sql = yield* SqlClient.SqlClient;
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      yield* settings.updateSettings({ threadGroupsEnabled: true });
+      const room = { groupId: "rewind" };
+      yield* orchestrator.dispatch({
+        type: "thread.group.set",
+        threadId,
+        commandId: CommandId.make("join-rewind"),
+        group: { id: room.groupId, name: "Rewind" },
+      });
+      const mention = (id: string) =>
+        Effect.gen(function* () {
+          const sent = yield* groupChat(sql, threads, {
+            room,
+            action: { type: "post", id, text: "Original", mentions: [threadId] },
+          });
+          assert.deepEqual(sent.messages[0]?.undelivered, []);
+          return yield* completeMessage(`group-chat:${id}:${threadId}`, true);
+        });
+      const preview = (id: string) =>
+        groupChat(sql, threads, { room, action: { type: "previewEdit", id } });
+      yield* mention("original");
+      const impact = (yield* preview("original")).editPreview!;
+      assert.deepEqual(impact.threads, [{ threadId, title: "Non-Git rewind", turnCount: 1 }]);
+      const afterSequence = yield* threads.getThreadEventSequence(threadId);
+      const [edited] = yield* Effect.all(
+        [
+          groupChat(sql, threads, {
+            room,
+            action: {
+              type: "post",
+              id: "replacement",
+              edit: { id: "original", token: impact.token },
+              text: "Replacement",
+              mentions: [],
+            },
+          }),
+          threads
+            .streamStoredEventsFrom({
+              threadId,
+              afterSequence,
+              eventType: "checkpoint.rollback-requested",
+            })
+            .pipe(Stream.runHead, Effect.andThen(worker.drain())),
+        ],
+        { concurrency: 2 },
+      );
+      assert.equal(edited.messages[0]?.text, "Replacement");
+      assert.equal(rollbackThread.mock.calls.length, 3);
+      assert.ok(
+        (yield* orchestrator.getThreadProjection(threadId)).runs.every(
+          (run) => run.status === "rolled_back",
+        ),
+      );
+
+      const last = yield* mention("before-private");
+      yield* completeMessage("private");
+      assert.match((yield* preview("before-private").pipe(Effect.flip)).message, /unrelated DM/u);
+      yield* orchestrator
+        .dispatch({
+          type: "checkpoint.rollback",
+          commandId: CommandId.make("stale-rewind"),
+          threadId,
+          checkpointId: baseline.id,
+          scopeId: baseline.scopeId,
+          restoreFiles: false,
+          expectedLatestRunId: last.run.id,
+        })
+        .pipe(Effect.flip);
+      assert.equal(rollbackThread.mock.calls.length, 3);
+    }).pipe(
+      Effect.provideService(DocumentText, { ensure: () => Effect.undefined }),
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.fresh(Layer.merge(layerTest, SqlitePersistence.layerMemory)),
+          NodeServices.layer,
+          layerServerConfig,
+        ),
+      ),
+    ),
   );
 
   it.effect("rejects non-ready rollback targets before persisting events or effects", () =>

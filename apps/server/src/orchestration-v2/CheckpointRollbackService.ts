@@ -7,6 +7,7 @@ import {
   type OrchestrationV2DomainEvent,
   ProviderThreadId,
   repositoryRewindCheckpoint,
+  type RunId,
   ThreadId,
   VcsProcessExitError,
 } from "@t3tools/contracts";
@@ -103,6 +104,7 @@ export interface CheckpointRollbackServiceV2Shape {
     readonly checkpointId: CheckpointId;
     readonly scopeId: CheckpointScopeId;
     readonly restoreFiles?: boolean;
+    readonly expectedLatestRunId?: RunId;
     /** The rewind command: names the request when repositories are reported as left unrestored. */
     readonly requestId?: CommandId;
   }) => Effect.Effect<void, CheckpointRollbackExecutionError>;
@@ -174,6 +176,7 @@ export const layer: Layer.Layer<
       readonly checkpointId: CheckpointId;
       readonly scopeId: CheckpointScopeId;
       readonly restoreFiles?: boolean;
+      readonly expectedLatestRunId?: RunId;
       readonly requestId?: CommandId;
     }) {
       // A leftover folder set aside for a new checkout, kept until the session opens: the
@@ -196,7 +199,11 @@ export const layer: Layer.Layer<
       });
       const context = yield* projections.getCheckpointRollbackContext(input.threadId, input);
       if (context.thread.deletedAt !== null) return;
-      if (context.hasActiveRun === true) {
+      if (
+        context.hasActiveRun === true ||
+        (input.expectedLatestRunId !== undefined &&
+          context.runsToRollback.at(-1)?.id !== input.expectedLatestRunId)
+      ) {
         return yield* new CheckpointRollbackExecutionError({
           reason: "rollback-target-invalid",
           threadId: input.threadId,

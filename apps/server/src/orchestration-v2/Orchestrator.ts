@@ -16361,6 +16361,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ["providerThreads", "checkpoints", "checkpointScopes", "runs", "providerTurns", "attempts"],
         { turnItemTypes: [], messageRoles: ["user"] },
       );
+      if (command.expectedLatestRunId !== undefined) {
+        const latest = projection.runs.findLast((run) => run.status !== "rolled_back");
+        if (
+          latest?.id !== command.expectedLatestRunId ||
+          latest.status !== "completed" ||
+          projection.runs.some((run) => run.status !== "rolled_back" && run.completedAt === null)
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "The conversation changed after the rewind preview.",
+          });
+        }
+      }
       if (projection.thread.deletedAt !== null) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -16608,6 +16622,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           request: {
             type: "provider-thread.rollback",
+            ...(command.expectedLatestRunId === undefined
+              ? {}
+              : { expectedLatestRunId: command.expectedLatestRunId }),
             ...(command.restoreFiles === undefined ? {} : { restoreFiles: command.restoreFiles }),
             providerThreadId: providerThread.id,
             checkpointId: targetCheckpoint.id,

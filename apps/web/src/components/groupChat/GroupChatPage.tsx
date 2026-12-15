@@ -28,7 +28,7 @@ import { revealConversation } from "../conversationMotion";
 import { springTiming } from "~/lib/springTiming";
 import { ConversationMessage } from "./ConversationMessage";
 import { ForwardDialog } from "./ChatActions";
-import { GroupComposer, replyIn } from "./GroupComposer";
+import { editIn, GroupComposer, replyIn, useEditingGroupMessage } from "./GroupComposer";
 import { GroupProfile } from "./GroupProfile";
 import { GroupPicture, useGroupPictureMenu } from "./GroupPicture";
 import {
@@ -70,13 +70,22 @@ const shortDate = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
 });
-export function GroupChatPage({
-  environmentId,
-  room,
-}: {
+interface RoomProps {
   environmentId: EnvironmentId;
   room: GroupChatRoom;
-}) {
+}
+
+export function GroupChatPage(props: RoomProps) {
+  const snapshot = useChatHead(props.environmentId, props.room);
+  // A rewind invalidates every cached page, including any older reads still in flight.
+  return <RoomHistory key={snapshot.head?.rewindSeq ?? 0} {...props} snapshot={snapshot} />;
+}
+
+function RoomHistory({
+  environmentId,
+  room,
+  snapshot,
+}: RoomProps & { snapshot: ReturnType<typeof useChatHead> }) {
   const gt = useGT(),
     m = useMessages();
   const groupId = "groupId" in room ? room.groupId : null;
@@ -84,7 +93,8 @@ export function GroupChatPage({
   const run = useChatCommand(environmentId);
   const open = useOpenConversation();
   const navigate = useNavigate();
-  const { enabled, head, seen, setSeen, error: streamError } = useChatHead(environmentId, room);
+  const { enabled, head, seen, setSeen, error: streamError } = snapshot;
+  const editing = useEditingGroupMessage(environmentId, room);
   const canPost = useAtomValue(orchestrationEnvironment.groupChat.permissionAtom(environmentId));
   const threads = useThreadShells().filter(
     (t) => t.environmentId === environmentId && t.archivedAt === null,
@@ -203,7 +213,17 @@ export function GroupChatPage({
   const write = async (action: GroupChatInput["action"]) => {
     const result = await run({ room, action });
     if (action.type === "post") sticky.current = true;
-    setMessages((prev) => merge(prev, result.messages));
+    if (action.type === "post" && action.edit) {
+      const original = messages.find((message) => message.id === action.edit?.id);
+      setMessages((prev) =>
+        merge(
+          original ? prev.filter((message) => message.seq < original.seq) : [],
+          result.messages,
+        ),
+      );
+    } else {
+      setMessages((prev) => merge(prev, result.messages));
+    }
     if (action.type === "post" && result.messages[0]) setSeen(result.messages[0].seq);
   };
   const jump = (id: string) => {
@@ -363,10 +383,19 @@ export function GroupChatPage({
                       group={groupId !== null}
                       onOpen={openThread}
                       onJump={jump}
-                      onReply={() => {
-                        replyIn(environmentId, room, { room, message });
-                        editorRef.current?.focusAtEnd();
-                      }}
+                      onEdit={
+                        enabled && canPost && !editing
+                          ? () => editIn(environmentId, room, message, names)
+                          : undefined
+                      }
+                      onReply={
+                        editing
+                          ? undefined
+                          : () => {
+                              replyIn(environmentId, room, { room, message });
+                              editorRef.current?.focusAtEnd();
+                            }
+                      }
                       onPrivate={(id) => {
                         replyIn(environmentId, { threadId: id }, { room, message });
                         open(environmentId, { threadId: id });
@@ -397,6 +426,11 @@ export function GroupChatPage({
                 room={room}
                 names={names}
                 send={write}
+                previewEdit={async (id) => {
+                  const result = await run({ room, action: { type: "previewEdit", id } });
+                  if (!result.editPreview) throw new Error(gt`Could not update the conversation.`);
+                  return result.editPreview;
+                }}
                 editorRef={editorRef}
                 members={members}
               />

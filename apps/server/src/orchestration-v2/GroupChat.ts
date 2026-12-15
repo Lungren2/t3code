@@ -23,11 +23,13 @@ import * as Stream from "effect/Stream";
 import type { ServerSettingsService } from "../serverSettings.ts";
 import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
+import { ordinaryChatWrite, exclusiveChatEdit, planEdit, removeSuffix } from "./GroupChatEdit.ts";
+import { applyGroupRollback } from "./GroupChatRollback.ts";
 import { noteGroupActivity, recordAttention } from "./GroupChatAttention.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
 
 type Sql = SqlClient.SqlClient;
-type Threads = Pick<ThreadManagementService["Service"], "getThreadShell" | "sendToThread">;
+type Threads = ThreadManagementService["Service"];
 type Author = GroupChatMessage["author"];
 const owner = { threadId: null, title: "You" } as const;
 const error = (message: string) => new GroupChatError({ message });
@@ -101,10 +103,11 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
     room: string;
     last: number;
     version: number;
+    rewindSeq: number | null;
     sender: string | null;
     text: string | null;
     previews: string;
-  }>`SELECT h.room,h.last,h.version,
+  }>`SELECT h.room,h.last,h.version,h.rewind_seq AS rewindSeq,
       CASE WHEN latest.from_user=0 THEN substr(json_extract(latest.payload,'$.author.title'),1,80) END AS sender,
       substr(json_extract(latest.payload,'$.text'),1,160) AS text,
       json_group_object(t.thread_id,substr(json_extract(post.payload,'$.text'),1,160))
@@ -121,10 +124,11 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
       ORDER BY p.seq DESC LIMIT 1)
     GROUP BY h.room`;
   const responding = yield* chatResponses(sql);
-  return rows.map(({ room, last, version, sender, text, previews }) => ({
+  return rows.map(({ room, last, version, rewindSeq, sender, text, previews }) => ({
     room,
     last,
     version,
+    ...(rewindSeq === null ? {} : { rewindSeq }),
     ...(responding.has(room) ? { responding: responding.get(room)! } : {}),
     ...(text === null
       ? {}
@@ -305,7 +309,7 @@ const deliver = Effect.fn("GroupChat.deliver")(function* (
   return true;
 });
 
-export const groupChat = Effect.fn("GroupChat.apply")(function* (
+const applyChat = Effect.fn("GroupChat.apply")(function* (
   sql: Sql,
   threads: Threads,
   input: GroupChatInput,
@@ -351,6 +355,18 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
       members: members.map(({ id, title }) => ({ id, title })),
     };
   }
+  const edit = action.type === "post" ? action.edit : undefined;
+  const editId = action.type === "previewEdit" ? action.id : edit?.id;
+  if (editId && actorId !== undefined) return yield* error("Only a user can edit a message.");
+  const original = editId ? yield* findMessage(sql, room, editId) : undefined;
+  if (original && (original.author.threadId !== null || original.forwarded))
+    return yield* error("Only your own original messages can be edited.");
+  if (action.type === "previewEdit") {
+    const { preview } = yield* planEdit(sql, threads, key, original!.seq, members);
+    return { messages: [], more: false, editPreview: preview, members: [] };
+  }
+  if (edit && action.type === "post" && action.reply)
+    return yield* error("An edit cannot change its reply target.");
   const save = Effect.fn("GroupChat.save")(
     function* (images: readonly ChatImageAttachment[]) {
       if (action.type === "react") {
@@ -443,6 +459,7 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
           ? { imageOnly: true as const }
           : {}),
         ...(mentionOnly ? { mentionOnly: true as const } : {}),
+        ...(original?.reply ? { reply: original.reply } : {}),
         ...(source && action.type === "post"
           ? { reply: { id: source.id, author: source.author, text: source.text.slice(0, 512) } }
           : {}),
@@ -460,46 +477,68 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
         reactions: [],
         undelivered: targets,
       };
-      const [row] = yield* sql<{
-        seq: number;
-      }>`INSERT INTO group_chat_messages(room,id,payload,from_user)
-     VALUES(${key},${action.id},${encode(payload)},${actor ? 0 : 1}) ON CONFLICT(id) DO NOTHING RETURNING seq`;
-      if (!row) {
-        const prior = yield* findMessage(sql, room, action.id);
+      const encoded = encode(payload);
+      const persist = Effect.gen(function* () {
+        if (original) yield* removeSuffix(sql, key, original.seq);
+        const [row] = yield* sql<{
+          seq: number;
+        }>`INSERT INTO group_chat_messages(room,id,payload,from_user)
+     VALUES(${key},${action.id},${encoded},${actor ? 0 : 1}) ON CONFLICT(id) DO NOTHING RETURNING seq`;
+        if (!row) {
+          if (edit) return yield* error("Message id already in use.");
+          const prior = yield* findMessage(sql, room, action.id);
+          if (
+            prior.author.threadId !== author.threadId ||
+            prior.text !== payload.text ||
+            prior.attachments?.length !== payload.attachments?.length
+          )
+            return yield* error("Message id already in use.");
+          return { message: prior, deliver: false, duplicate: true };
+        }
+        yield* mark(sql, key, row.seq);
+        if (original)
+          yield* sql`UPDATE group_chat_heads SET rewind_seq=${row.seq} WHERE room=${key}`;
+        const recipient = payload.reply?.author.threadId;
         if (
-          prior.author.threadId !== author.threadId ||
-          prior.text !== payload.text ||
-          prior.attachments?.length !== payload.attachments?.length
+          recipient &&
+          recipient !== actorId &&
+          !targets.includes(recipient) &&
+          "groupId" in room &&
+          ref &&
+          groupChatKey(ref.room) === key
         )
-          return yield* error("Message id already in use.");
-        return { message: prior, deliver: false, duplicate: true };
-      }
-      yield* mark(sql, key, row.seq);
-      const recipient = payload.reply?.author.threadId;
-      if (
-        recipient &&
-        recipient !== actorId &&
-        !targets.includes(recipient) &&
-        "groupId" in room &&
-        ref &&
-        groupChatKey(ref.room) === key
-      )
-        yield* recordAttention(sql, key, recipient, row.seq, author.threadId, "reply");
-      return { message: { ...payload, seq: row.seq }, deliver: targets.length > 0 };
+          yield* recordAttention(sql, key, recipient, row.seq, author.threadId, "reply");
+        return { message: { ...payload, seq: row.seq }, deliver: targets.length > 0 };
+      });
+      if (!edit || !original) return yield* persist;
+      const [collision] = yield* sql`SELECT 1 FROM group_chat_messages WHERE id=${action.id}`;
+      if (collision) return yield* error("Use a new message id for the edit.");
+      const { plan, preview } = yield* planEdit(sql, threads, key, original.seq, members);
+      if (edit.token !== preview.token)
+        return yield* error("The conversation changed. Review the edit again.");
+      // Validate the entire replacement and all participants before a destructive command.
+      return yield* applyGroupRollback(threads, plan, action.id).pipe(
+        Effect.andThen(sql.withTransaction(persist)),
+        Effect.uninterruptible,
+      );
     },
-    (operation) => sql.withTransaction(operation),
+    (operation) => (edit ? operation : sql.withTransaction(operation)),
   );
   // Claim once for the conversation, not once per recipient. Persist only durable image
   // references; a duplicate send or failed transaction must not leave a second copy.
-  const uploads = action.type === "post" ? action.attachments : undefined;
+  const supplied = action.type === "post" ? action.attachments : undefined;
+  const uploads: ChatImageAttachment[] = [];
+  for (const image of supplied ?? []) {
+    if (AttachmentClaims.attachmentIsPendingUpload(image)) uploads.push(image);
+    else {
+      const retained = original?.attachments?.find((a) => a.id === image.id);
+      if (!retained) return yield* error("Attach a new image from the composer.");
+      uploads.push(retained);
+    }
+  }
   if (
     uploads?.length &&
-    (actor ||
-      uploads.some(
-        (image) =>
-          !AttachmentClaims.attachmentIsPendingUpload(image) ||
-          !isProviderSendTurnSupportedImageMimeType(image.mimeType),
-      ))
+    (actor || uploads.some((image) => !isProviderSendTurnSupportedImageMimeType(image.mimeType)))
   )
     return yield* error("Attach a new image from the composer.");
   const result = yield* uploads?.length
@@ -542,3 +581,11 @@ export const groupChat = Effect.fn("GroupChat.apply")(function* (
   yield* notifyHeads();
   return { messages: [message], more: false };
 }, Effect.mapError(fail));
+
+export function groupChat(sql: Sql, threads: Threads, input: GroupChatInput, actorId?: ThreadId) {
+  const operation = applyChat(sql, threads, input, actorId);
+  if (input.action.type === "read" || input.action.type === "previewEdit") return operation;
+  return input.action.type === "post" && input.action.edit
+    ? exclusiveChatEdit(operation)
+    : ordinaryChatWrite(operation);
+}

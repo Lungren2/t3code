@@ -188,7 +188,7 @@ export const makeGroupHistory = Effect.gen(function* () {
         if (!summary || count(json(summary)) > limit) return undefined;
         prior = { seq: cursor, summary };
         yield* sql`INSERT INTO group_chat_summaries(room,after_seq,model,through_seq,summary)
-          VALUES(${room},${after},${model},${cursor},${summary})
+          SELECT ${room},${after},${model},${cursor},${summary} WHERE EXISTS (SELECT 1 FROM group_chat_messages WHERE room=${room} AND seq=${cursor})
           ON CONFLICT(room,after_seq,model) DO UPDATE SET through_seq=excluded.through_seq,summary=excluded.summary
           WHERE through_seq<excluded.through_seq`;
       }

@@ -23337,5 +23337,33 @@
   "0fa8048af9d3482c": "Välj en PNG-, JPEG- eller WebP-bild på högst 10 MB.",
   "1fc4d4b27180ef59": "Ändra gruppbild",
   "8c4ea68b8df2862e": "Ta bort gruppbild",
-  "b66cb20471f4c86f": "Profilmärke"
+  "b66cb20471f4c86f": "Profilmärke",
+  "8c320bdfe549c097": [
+    "Meddelandet ersätts. Antal senare meddelanden som tas bort: ",
+    [
+      "later",
+      "plural",
+      {
+        "one": [["later"]],
+        "other": [["later"]]
+      }
+    ],
+    ". Filer återställs inte."
+  ],
+  "5487684bf2141e8a": [
+    "Antal turer: ",
+    [
+      "turnCount",
+      "plural",
+      {
+        "one": [["turnCount"]],
+        "other": [["turnCount"]]
+      }
+    ]
+  ],
+  "81d804a1392e8cc8": "Skicka redigerat meddelande?",
+  "7c606e5410c6368d": "Meddelandet ersätts. Filer återställs inte.",
+  "070a7325eabffb12": "Turer att ta bort i direktmeddelanden",
+  "059ac4fdcf745ead": "Spola tillbaka och skicka",
+  "b528be65e934e7b3": "Skicka ändring"
 }

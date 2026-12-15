@@ -25144,5 +25144,33 @@
   "0fa8048af9d3482c": "Wybierz obraz PNG, JPEG lub WebP o rozmiarze do 10 MB.",
   "1fc4d4b27180ef59": "Zmień zdjęcie grupy",
   "8c4ea68b8df2862e": "Usuń zdjęcie grupy",
-  "b66cb20471f4c86f": "Odznaka profilu"
+  "b66cb20471f4c86f": "Odznaka profilu",
+  "8c320bdfe549c097": [
+    "Wiadomość zostanie zastąpiona. Liczba usuniętych późniejszych wiadomości: ",
+    [
+      "later",
+      "plural",
+      {
+        "one": [["later"]],
+        "other": [["later"]]
+      }
+    ],
+    ". Pliki pozostaną bez zmian."
+  ],
+  "5487684bf2141e8a": [
+    "Liczba tur: ",
+    [
+      "turnCount",
+      "plural",
+      {
+        "one": [["turnCount"]],
+        "other": [["turnCount"]]
+      }
+    ]
+  ],
+  "81d804a1392e8cc8": "Wysłać zmienioną wiadomość?",
+  "7c606e5410c6368d": "Wiadomość zostanie zastąpiona. Pliki pozostaną bez zmian.",
+  "070a7325eabffb12": "Tury do usunięcia z prywatnych rozmów",
+  "059ac4fdcf745ead": "Cofnij i wyślij",
+  "b528be65e934e7b3": "Wyślij zmianę"
 }

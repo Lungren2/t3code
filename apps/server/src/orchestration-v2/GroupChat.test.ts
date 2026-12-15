@@ -28,6 +28,7 @@ import {
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
+import rewind from "../persistence/Migrations/140_GroupChatRewind.ts";
 import attention from "../persistence/Migrations/139_GroupChatAttention.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import { sweepAttention } from "./GroupChatAttention.ts";
@@ -44,9 +45,11 @@ it.effect(
       yield* migration;
       yield* receipts;
       yield* attention;
+      yield* rewind;
       yield* sql`CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT, thread_id TEXT, run_id TEXT, status TEXT)`;
-      yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT)`;
-      yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT)`;
+      yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT,thread_id TEXT)`;
+      yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT,thread_id TEXT)`;
+      yield* sql`CREATE TABLE orchestration_v2_projection_messages(message_id TEXT,thread_id TEXT,run_id TEXT,created_at TEXT,role TEXT)`;
       const summaries: string[] = [];
       let unavailable = false;
       const generator = fromRunner("fixture", (request) => {
@@ -72,8 +75,8 @@ it.effect(
         yield* delivery.accepted;
         const itemId = derive.userTurnItem({ messageId });
         yield* sql`INSERT INTO orchestration_v2_projection_run_attempts VALUES(${attemptId},${threadId},${attemptId},'completed')`;
-        yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES(${attemptId},'completed')`;
-        yield* sql`INSERT INTO orchestration_v2_projection_turn_items VALUES(${itemId},${attemptId},'completed','{}')`;
+        yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES(${attemptId},'completed',${threadId})`;
+        yield* sql`INSERT INTO orchestration_v2_projection_turn_items VALUES(${itemId},${attemptId},'completed','{}',${threadId})`;
         return delivery.text;
       });
       yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT, payload_json TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`;
@@ -536,6 +539,37 @@ it.effect(
       expect(
         (yield* fs.readDirectory(attachmentsDir)).filter((name) => name.endsWith(".png")),
       ).toHaveLength(3);
+
+      const start = yield* act({ type: "post", id: "original", text: "draft", mentions: [] });
+      const preview = { type: "previewEdit", id: "original" } as const;
+      expect(yield* Effect.isFailure(act(preview, a))).toBe(true);
+      const beforeEdit = (yield* act(preview)).editPreview!;
+      expect(beforeEdit).toMatchObject({ messageCount: 1, threads: [] });
+      yield* act({ type: "post", id: "after-edit-target", text: "later", mentions: [] }, a);
+      expect(yield* Effect.isFailure(act({ type: "previewEdit", id: "after-edit-target" }))).toBe(
+        true,
+      );
+      const replace = (token: string) =>
+        act({
+          type: "post",
+          id: "corrected",
+          text: "new",
+          mentions: [],
+          edit: { id: preview.id, token },
+        });
+      expect(yield* Effect.isFailure(replace(beforeEdit.token))).toBe(true);
+      const impact = (yield* act(preview)).editPreview!;
+      expect(impact.messageCount).toBe(2);
+      const cut = start.messages[0]!.seq;
+      yield* sql`INSERT INTO group_chat_summaries VALUES('group:room',0,'fixture',${cut},'old')`;
+      const updated = (yield* replace(impact.token)).messages[0]!;
+      expect(updated.seq).toBeGreaterThan(cut);
+      expect((yield* act({ type: "read" })).messages.filter((m) => m.seq >= cut)).toEqual([
+        updated,
+      ]);
+      expect((yield* readHeads).find((h) => h.room === "group:room")?.rewindSeq).toBe(updated.seq);
+      expect(yield* sql`SELECT 1 FROM group_chat_summaries WHERE through_seq>=${cut}`).toEqual([]);
+      expect(yield* Effect.isFailure(replace(impact.token))).toBe(true);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

@@ -1,4 +1,5 @@
-import type { GroupChatInlineMention, ThreadId } from "@t3tools/contracts";
+import type { GroupChatInlineMention, GroupChatMessage, ThreadId } from "@t3tools/contracts";
+import { randomUUID } from "../../lib/utils";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import {
   formatInlineContextReference,
@@ -56,15 +57,45 @@ export function resolveGroupMentions(
   return { text, inlineMentions, recipients, all };
 }
 
+export function editableGroupMessage(
+  message: GroupChatMessage,
+  names: ReadonlyMap<ThreadId, string>,
+) {
+  const targets = new Map<string, ThreadId | null>();
+  const register = (threadId: ThreadId | null) => {
+    const id = randomUUID();
+    targets.set(id, threadId);
+    return id;
+  };
+  if (message.inlineMentions?.length) {
+    return { text: groupMentionMarkdown(message.text, message.inlineMentions, register), targets };
+  }
+  // Older posts kept recipients separate and generated fallback text for bare pings and images.
+  const mentions = message.mentionAll ? [null] : message.mentions;
+  const tokens = mentions.map((id) =>
+    formatInlineContextReference({
+      kind: GROUP_MENTION_KIND,
+      contextId: register(id),
+      label: id === null ? "@all" : `@${names.get(id) ?? id}`,
+    }),
+  );
+  if (!message.mentionOnly && !message.imageOnly) tokens.push(message.text);
+  return { text: tokens.join(" "), targets };
+}
+
 // Pass the whole message through Markdown once, even when a mention is inside emphasis.
-export function groupMentionMarkdown(text: string, spans: readonly GroupChatInlineMention[]) {
+export function groupMentionMarkdown(
+  text: string,
+  spans: readonly GroupChatInlineMention[],
+  register?: (threadId: ThreadId | null) => string,
+) {
   let result = "";
   let cursor = 0;
-  for (const [index, { start, end }] of spans.entries()) {
+  for (const [index, { start, end, threadId }] of spans.entries()) {
     result += text.slice(cursor, start);
     result += formatInlineContextReference({
       kind: GROUP_MENTION_KIND,
-      contextId: String(index),
+      contextId: register ? register(threadId) : String(index),
       label: text.slice(start, end),
     });
     cursor = end;

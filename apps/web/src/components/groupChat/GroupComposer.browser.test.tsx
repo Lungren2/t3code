@@ -1,12 +1,118 @@
-import { ThreadId, type GroupChatInput } from "@t3tools/contracts";
+import {
+  ChatAttachmentId,
+  ThreadId,
+  type GroupChatInput,
+  type GroupChatMessage,
+} from "@t3tools/contracts";
 import { createRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 import { makeThreadFixture } from "../../test-fixtures";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { ConversationMessage } from "./ConversationMessage";
-import { GroupComposer } from "./GroupComposer";
+import { editIn, GroupComposer } from "./GroupComposer";
+import "~/index.css";
+
+it("confirms inbox edits against a fresh preview without losing tags, images or the unsent draft", async () => {
+  const member = makeThreadFixture({ id: ThreadId.make("inbox-edit"), title: "Review" });
+  const { environmentId } = member;
+  const room = { threadId: member.id };
+  const names = new Map([[member.id, member.title]]);
+  const original: GroupChatMessage = {
+    id: "original",
+    seq: 1,
+    at: 1,
+    author: { threadId: null, title: "You" },
+    text: "Ask @Review now",
+    mentions: [member.id],
+    inlineMentions: [{ start: 4, end: 11, threadId: member.id }],
+    attachments: [
+      {
+        type: "image",
+        id: ChatAttachmentId.make("screen"),
+        name: "screen.png",
+        mimeType: "image/png",
+        sizeBytes: 42,
+      },
+    ],
+    reactions: [],
+    undelivered: [],
+  };
+  const send = vi.fn<(_action: GroupChatInput["action"]) => Promise<void>>(async () => {});
+  const previewEdit = vi.fn(async (_id: string) => ({
+    token: "latest",
+    messageCount: 2,
+    threads: [{ threadId: member.id, title: member.title, turnCount: 1 }],
+  }));
+  await using screen = await render(
+    <>
+      <ConversationMessage
+        environmentId={environmentId}
+        message={original}
+        sender={undefined}
+        names={names}
+        group={false}
+        onEdit={() => editIn(environmentId, room, original, names)}
+        onOpen={vi.fn()}
+        react={vi.fn()}
+        onReply={vi.fn()}
+        onPrivate={vi.fn()}
+        onForward={vi.fn()}
+        onJump={vi.fn()}
+      />
+      <GroupComposer
+        environmentId={environmentId}
+        room={room}
+        names={names}
+        members={[member]}
+        editorRef={createRef<ComposerPromptEditorHandle>()}
+        previewEdit={previewEdit}
+        send={send}
+      />
+    </>,
+  );
+  const editor = screen.getByRole("textbox", { name: "Message" });
+  await userEvent.type(editor, "Unsent");
+  const begin = async () => {
+    await userEvent.hover(screen.getByRole("article"));
+    await userEvent.click(screen.getByRole("button", { name: /More actions for/ }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit from here" }));
+  };
+  await begin();
+  await expect.element(editor).toHaveTextContent(original.text);
+  await userEvent.type(editor, "{End} discard{Escape}");
+  await expect.element(editor).toHaveTextContent("Unsent");
+  await begin();
+  await expect.element(screen.getByRole("button", { name: "Remove screen.png" })).toBeVisible();
+  const review = screen.getByRole("button", { name: "Edit from here" });
+  await expect.element(review).toBeDisabled();
+  await userEvent.type(editor, "{End} please");
+  previewEdit.mockRejectedValueOnce(new Error("Unrelated DM work"));
+  await userEvent.click(review);
+  await expect.element(screen.getByRole("alert")).toHaveTextContent("Unrelated DM work");
+  await expect.element(editor).toHaveTextContent("Ask @Review now please");
+  expect(send).not.toHaveBeenCalled();
+  previewEdit.mockResolvedValueOnce({ token: "discarded", messageCount: 1, threads: [] });
+  await userEvent.click(review);
+  expect(previewEdit).toHaveBeenCalledWith(original.id);
+  await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+  expect(send).not.toHaveBeenCalled();
+  await expect.element(editor).toHaveTextContent("Ask @Review now please");
+  await userEvent.click(review);
+  await userEvent.click(page.getByRole("button", { name: "Rewind and send" }));
+  expect(previewEdit).toHaveBeenCalledTimes(3);
+  expect(send).toHaveBeenCalledExactlyOnceWith({
+    type: "post",
+    id: expect.not.stringMatching(/^original$/),
+    text: "Ask @Review now please",
+    edit: { id: original.id, token: "latest" },
+    mentions: [member.id],
+    inlineMentions: original.inlineMentions,
+    attachments: original.attachments,
+  });
+  await expect.element(editor).toHaveTextContent("Unsent");
+});
 
 it("prevents sending a caption without its pending screenshot until the image is removed", async () => {
   const member = makeThreadFixture();

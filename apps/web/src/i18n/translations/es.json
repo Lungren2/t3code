@@ -23499,5 +23499,33 @@
   "0fa8048af9d3482c": "Elige una imagen PNG, JPEG o WebP de hasta 10 MB.",
   "1fc4d4b27180ef59": "Cambiar foto del grupo",
   "8c4ea68b8df2862e": "Quitar foto del grupo",
-  "b66cb20471f4c86f": "Insignia de perfil"
+  "b66cb20471f4c86f": "Insignia de perfil",
+  "8c320bdfe549c097": [
+    "Se sustituirá el mensaje. Mensajes posteriores que se eliminarán: ",
+    [
+      "later",
+      "plural",
+      {
+        "one": [["later"]],
+        "other": [["later"]]
+      }
+    ],
+    ". No se revertirán los archivos."
+  ],
+  "5487684bf2141e8a": [
+    "Turnos: ",
+    [
+      "turnCount",
+      "plural",
+      {
+        "one": [["turnCount"]],
+        "other": [["turnCount"]]
+      }
+    ]
+  ],
+  "81d804a1392e8cc8": "¿Enviar el mensaje editado?",
+  "7c606e5410c6368d": "Se sustituirá el mensaje. No se revertirán los archivos.",
+  "070a7325eabffb12": "Turnos de mensajes directos que se eliminarán",
+  "059ac4fdcf745ead": "Retroceder y enviar",
+  "b528be65e934e7b3": "Enviar edición"
 }

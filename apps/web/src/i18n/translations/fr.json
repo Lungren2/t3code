@@ -23603,5 +23603,33 @@
   "0fa8048af9d3482c": "Choisissez une image PNG, JPEG ou WebP de 10 Mo maximum.",
   "1fc4d4b27180ef59": "Modifier la photo du groupe",
   "8c4ea68b8df2862e": "Supprimer la photo du groupe",
-  "b66cb20471f4c86f": "Badge de profil"
+  "b66cb20471f4c86f": "Badge de profil",
+  "8c320bdfe549c097": [
+    "Votre message sera remplacé. Nombre de messages suivants supprimés : ",
+    [
+      "later",
+      "plural",
+      {
+        "one": [["later"]],
+        "other": [["later"]]
+      }
+    ],
+    ". Les fichiers resteront inchangés."
+  ],
+  "5487684bf2141e8a": [
+    "Tours: ",
+    [
+      "turnCount",
+      "plural",
+      {
+        "one": [["turnCount"]],
+        "other": [["turnCount"]]
+      }
+    ]
+  ],
+  "81d804a1392e8cc8": "Envoyer le message modifié ?",
+  "7c606e5410c6368d": "Votre message sera remplacé. Les fichiers resteront inchangés.",
+  "070a7325eabffb12": "Tours de discussion privée à supprimer",
+  "059ac4fdcf745ead": "Revenir en arrière et envoyer",
+  "b528be65e934e7b3": "Envoyer la modification"
 }

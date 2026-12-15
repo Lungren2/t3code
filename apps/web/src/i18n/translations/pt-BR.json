@@ -23507,5 +23507,33 @@
   "0fa8048af9d3482c": "Escolha uma imagem PNG, JPEG ou WebP de até 10 MB.",
   "1fc4d4b27180ef59": "Alterar foto do grupo",
   "8c4ea68b8df2862e": "Remover foto do grupo",
-  "b66cb20471f4c86f": "Emblema de perfil"
+  "b66cb20471f4c86f": "Emblema de perfil",
+  "8c320bdfe549c097": [
+    "A mensagem será substituída. Mensagens posteriores a excluir: ",
+    [
+      "later",
+      "plural",
+      {
+        "one": [["later"]],
+        "other": [["later"]]
+      }
+    ],
+    ". Os arquivos não serão revertidos."
+  ],
+  "5487684bf2141e8a": [
+    "Turnos: ",
+    [
+      "turnCount",
+      "plural",
+      {
+        "one": [["turnCount"]],
+        "other": [["turnCount"]]
+      }
+    ]
+  ],
+  "81d804a1392e8cc8": "Enviar mensagem editada?",
+  "7c606e5410c6368d": "A mensagem será substituída. Os arquivos não serão revertidos.",
+  "070a7325eabffb12": "Turnos de mensagens diretas a excluir",
+  "059ac4fdcf745ead": "Voltar e enviar",
+  "b528be65e934e7b3": "Enviar edição"
 }
