@@ -236,6 +236,7 @@ import {
 } from "./Sidebar.drag";
 import { SidebarPointerSensor } from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
+import { SidebarHighlights } from "./sidebar/SidebarHighlights";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
 import {
   pickSnoozePreset,
@@ -3552,7 +3553,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         }
       >
-        <SidebarGroup className="flex-1" role="presentation">
+        <SidebarGroup
+          className="flex-1"
+          role="presentation"
+          data-sidebar-dragging={dragState !== null || actionSweep !== null ? "" : undefined}
+        >
+          <SidebarHighlights />
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext
@@ -3567,7 +3573,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   id="sidebar-thread-search-results"
                   role="listbox"
                   aria-label={gt`Thread search results`}
-                  className="flex flex-col gap-px"
+                  className="relative flex flex-col gap-px **:data-sidebar-gliding:bg-transparent!"
                 >
                   {threadSearchResults.map((thread, index) => {
                     const threadKey = scopedThreadKey(
@@ -3703,7 +3709,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   // controls.
                   role="presentation"
                   className={cn(
-                    "relative flex flex-col gap-px",
+                    "relative flex flex-col gap-px **:data-sidebar-gliding:bg-transparent!",
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that

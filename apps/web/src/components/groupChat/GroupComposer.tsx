@@ -15,6 +15,8 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isInsideMarkdownCode } from "@t3tools/shared/composerContextReferences";
 import { T, useGT, useMessages } from "gt-react";
 import { SquarePenIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { spring } from "~/lib/springs";
 import { useEffect, useId, useState, type ClipboardEvent, type RefObject } from "react";
 import { create } from "zustand";
 import type { ComposerImageAttachment } from "../../composerDraftStore";
@@ -388,29 +390,43 @@ export function GroupComposer({
   const changeMember = (next: MemberDraft) => edit({ member: next });
   const memberSource = member ? (
     <MemberSource draft={member} busy={busy} members={members} change={changeMember} />
-  ) : hasMentions ? (
-    <span className="text-xs text-muted-foreground">
-      {post.all ? (
-        gt`Notify everyone (${{ count: names.size }})`
-      ) : (
-        <T>Notifies now · can start a turn</T>
+  ) : (
+    <AnimatePresence initial={false} mode="popLayout">
+      {hasMentions && (
+        <motion.span
+          key={post.inlineMentions.length}
+          className="inline-block text-xs text-muted-foreground"
+          initial={{ opacity: 0, y: 2 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={spring.fast}
+          exit={{ opacity: 0, y: -2, transition: spring.fast.exit }}
+        >
+          {post.all ? (
+            gt`Notify everyone (${{ count: names.size }})`
+          ) : (
+            <T>Notifies now · can start a turn</T>
+          )}
+        </motion.span>
       )}
-    </span>
-  ) : null;
+    </AnimatePresence>
+  );
   const inlineReferences = {
     render: (kind: string, contextId: string) => {
       const threadId = targets.get(contextId);
       if (kind !== GROUP_MENTION_KIND || threadId === undefined) return null;
       return (
-        <span
+        <motion.span
           contentEditable={false}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={spring.fast}
           className={cn(
             "inline rounded bg-foreground/5 box-decoration-clone px-0.5 text-xs font-medium wrap-anywhere",
             senderTone(threadId),
           )}
         >
           {threadId === null ? "@all" : `@${names.get(threadId) ?? threadId}`}
-        </span>
+        </motion.span>
       );
     },
     clipboardText: (value: string) => resolveGroupMentions(value, targets, names).text,
@@ -447,10 +463,10 @@ export function GroupComposer({
               void submit();
             }}
           >
-            {(reply || member) && (
-              <ComposerBanner.Dock>
-                <ComposerBanner.Column>
-                  <ComposerBanner.Attachment>
+            <ComposerBanner.Dock>
+              <ComposerBanner.Column>
+                <ComposerBanner.Drawer>
+                  {(reply || member) && (
                     <ComposerBanner.Root variant="info">
                       <ComposerBanner.Row>
                         {member && (
@@ -483,26 +499,28 @@ export function GroupComposer({
                         </ComposerBanner.Actions>
                       </ComposerBanner.Row>
                     </ComposerBanner.Root>
-                  </ComposerBanner.Attachment>
-                </ComposerBanner.Column>
-              </ComposerBanner.Dock>
-            )}
+                  )}
+                </ComposerBanner.Drawer>
+              </ComposerBanner.Column>
+            </ComposerBanner.Dock>
             <ComposerSurface.Frame>
               <ComposerSurface.Panel>
                 <ComposerSurface.Body ref={setAnchor}>
-                  {hasImages && (
-                    <div inert={busy}>
-                      <ComposerAttachmentMediaRow
-                        images={images}
-                        preparingImages={preparing}
-                        supportsAttachmentUploads
-                        environmentId={environmentId}
-                        canOperateThread={!busy}
-                        onExpandImage={setPreview}
-                        onRemoveImage={removeImage}
-                      />
-                    </div>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {hasImages && (
+                      <div key="media" inert={busy}>
+                        <ComposerAttachmentMediaRow
+                          images={images}
+                          preparingImages={preparing}
+                          supportsAttachmentUploads
+                          environmentId={environmentId}
+                          canOperateThread={!busy}
+                          onExpandImage={setPreview}
+                          onRemoveImage={removeImage}
+                        />
+                      </div>
+                    )}
+                  </AnimatePresence>
                   <DeferredComposerCommandMenuLayer open={items.length > 0} anchor={anchor}>
                     <ComposerCommandMenu
                       listId={listId}

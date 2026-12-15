@@ -6,6 +6,8 @@ import {
 } from "@t3tools/client-runtime/state/thread-requests";
 import { msg, T, useMessages, type Msg } from "gt-react";
 import { ShieldIcon } from "lucide-react";
+import { motion } from "motion/react";
+import { spring } from "~/lib/springs";
 import { memo, use } from "react";
 import { type PendingApproval } from "../../session-logic";
 import { InlineButton } from "../ui/button";
@@ -39,8 +41,13 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
   const { pushHooks } = approval;
   const label = pushHooks ? PUSH_HOOKS_APPROVAL_LABEL : presentation.label;
   const canRespond = approval.responseCapability === "live";
+  const responding = respondingRequestIds.includes(approval.requestId);
   return (
-    <div
+    <motion.div
+      initial={false}
+      animate={responding ? { opacity: 0.65, scale: 0.99 } : { opacity: 1, scale: 1 }}
+      transition={responding ? spring.moderate.exit : spring.moderate}
+      aria-busy={responding}
       role="group"
       aria-label={m(label)}
       data-v2-item-type="approval_request"
@@ -103,7 +110,7 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
             <ComposerPendingApprovalActions
               requestId={approval.requestId}
               disabled={!canOperateThread}
-              isResponding={respondingRequestIds.includes(approval.requestId)}
+              isResponding={responding}
               canRespond={canRespond}
               options={approval.options}
               onRespondToApproval={onRespondToApproval}
@@ -115,6 +122,6 @@ export const TimelinePendingApprovalRow = memo(function TimelinePendingApprovalR
           <T>Provider process is gone. Interrupt or restart the run to respond.</T>
         </p>
       )}
-    </div>
+    </motion.div>
   );
 });

@@ -5,6 +5,10 @@ import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
+import { sidebarSortTransition } from "../Sidebar.motion";
+import { SidebarSwap } from "./SidebarMotion";
+import { AnimatePresence, motion } from "motion/react";
+import { spring } from "~/lib/springs";
 import { CSS } from "@dnd-kit/utilities";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState, type Ref } from "react";
@@ -232,6 +236,7 @@ export function SidebarThreadGroup(props: {
   const pullRequestLabel = `${pullRequestCount}${props.outline.partial ? "+" : ""}`;
   const { listeners, node, setNodeRef, transform, transition, isDragging } = useSortable({
     id,
+    transition: sidebarSortTransition,
     disabled: props.draggable ? SIDEBAR_SORTABLE_DRAG_ENABLED : SIDEBAR_SORTABLE_DRAG_DISABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
   });
@@ -256,7 +261,7 @@ export function SidebarThreadGroup(props: {
       ref={setNodeRef}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
-        "group/thread-group relative flex shrink-0 list-none items-center pt-1",
+        "group/thread-group relative flex shrink-0 list-none items-center pt-1 motion-reduce:transition-none!",
         preview ? "h-14" : "h-9",
         dragging && "z-20 rounded-md bg-sidebar shadow-lg",
       )}
@@ -291,13 +296,19 @@ export function SidebarThreadGroup(props: {
           onClick={props.onToggle}
           className="grid h-full w-6 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-sidebar-row-hover"
         >
-          <ChevronDownIcon className={cn("size-3 text-icon-muted", collapsed && "-rotate-90")} />
+          <ChevronDownIcon
+            className={cn(
+              "size-3 text-icon-muted transition-transform spring-moderate motion-reduce:transition-none",
+              collapsed && "-rotate-90",
+            )}
+          />
         </button>
       )}
       <button
         ref={props.revealRef}
         type="button"
         data-sidebar-row={id}
+        data-sidebar-glide={selected || (active && collapsed) ? "current" : "hover"}
         data-sidebar-parent={
           section === "active" || section === "pinned" ? undefined : `shelf:${section}`
         }
@@ -332,7 +343,10 @@ export function SidebarThreadGroup(props: {
       >
         {!chat.enabled && (
           <ChevronDownIcon
-            className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
+            className={cn(
+              "size-3 shrink-0 text-icon-muted transition-transform spring-moderate motion-reduce:transition-none",
+              collapsed && "-rotate-90",
+            )}
           />
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-start">
@@ -356,12 +370,19 @@ export function SidebarThreadGroup(props: {
             </span>
           )}
         </span>
-        {chat.unread && (
-          <span
-            className="size-2 shrink-0 rounded-full bg-info"
-            aria-label={gt`Unread group messages`}
-          />
-        )}
+        <AnimatePresence initial={false} mode="popLayout">
+          {chat.unread && (
+            <motion.span
+              key={chat.head?.last}
+              className="size-2 shrink-0 rounded-full bg-info"
+              aria-label={gt`Unread group messages`}
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={spring.moderate}
+              exit={{ opacity: 0, scale: 0.6, transition: spring.fast.exit }}
+            />
+          )}
+        </AnimatePresence>
         {dot ? (
           <span
             className={cn(
@@ -385,7 +406,9 @@ export function SidebarThreadGroup(props: {
         {pullRequestCount > 0 ? (
           <span className="flex shrink-0 items-center gap-0.5 text-xs font-normal text-secondary-label tabular-nums">
             <PullRequestGlyph.pullRequest aria-hidden className="size-3" />
-            <span aria-hidden>{pullRequestLabel}</span>
+            <span aria-hidden>
+              <SidebarSwap value={pullRequestLabel} />
+            </span>
             <span className="sr-only">
               {gt`${plural(
                 { count: pullRequestCount },

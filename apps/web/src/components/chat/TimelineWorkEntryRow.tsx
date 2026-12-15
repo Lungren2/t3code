@@ -1,5 +1,5 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
-import { WorkLogDetails, WorkLogRow } from "./WorkLog";
+import { WorkLogChevron, WorkLogDetails, WorkLogRow, WorkLogStatus } from "./WorkLog";
 import {
   getQuestionAnswerPreview,
   getQuestionAnswerText,
@@ -44,13 +44,7 @@ import { McpSignInAction } from "./McpSignInAction";
 import { useMcpServerIcon } from "./McpServerIconsContext";
 import { McpSignInCard } from "./McpSignInCard";
 import * as DateTime from "effect/DateTime";
-import {
-  ChevronRightIcon,
-  CircleAlertIcon,
-  ExternalLinkIcon,
-  XIcon,
-  RotateCcwIcon,
-} from "lucide-react";
+import { CircleAlertIcon, ExternalLinkIcon, XIcon, RotateCcwIcon } from "lucide-react";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { Button, InlineButton } from "../ui/button";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
@@ -734,12 +728,16 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
           role={showFailedIndicator ? "img" : undefined}
           aria-label={showFailedIndicator ? gt`Tool call failed` : undefined}
         >
-          <ToolActivityIconView
-            icon={entryToolIcon}
-            fallbackName={entryIconName}
-            className="block size-4 shrink-0 stroke-2"
-            muted
-          />
+          <WorkLogStatus
+            state={showFailedIndicator ? "failed" : (workEntry.toolLifecycleStatus ?? "idle")}
+          >
+            <ToolActivityIconView
+              icon={entryToolIcon}
+              fallbackName={entryIconName}
+              className="block size-4 shrink-0 stroke-2"
+              muted
+            />
+          </WorkLogStatus>
         </span>
       }
       label={
@@ -839,12 +837,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
               )}
               aria-hidden
             >
-              <ChevronRightIcon
-                className={cn(
-                  "size-3 shrink-0 text-icon-muted opacity-70 transition-transform duration-200",
-                  expanded && "rotate-90",
-                )}
-              />
+              <WorkLogChevron expanded={expanded} className="size-3 text-icon-muted opacity-70" />
             </span>
           ) : null}
         </>

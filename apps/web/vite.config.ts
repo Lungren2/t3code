@@ -124,6 +124,7 @@ const browserTestProject = {
       "@effect/vitest",
       "@pierre/diffs/ssr",
       "effect/testing",
+      "motion/react",
       "saxes",
       "@noble/ciphers/aes.js",
       "@noble/hashes/hmac.js",

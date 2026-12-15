@@ -9,6 +9,8 @@ import {
   type SidebarListMarker,
 } from "../Sidebar.logic";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
+import { sidebarSortTransition } from "../Sidebar.motion";
+import { SidebarSwap } from "./SidebarMotion";
 
 function SortableSidebarMarker(props: {
   marker: SidebarListMarker;
@@ -21,6 +23,7 @@ function SortableSidebarMarker(props: {
     id: sidebarMarkerId(props.marker),
     disabled: SIDEBAR_SORTABLE_DRAG_DISABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
+    transition: sidebarSortTransition,
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the projected drop box inside the scroll viewport as drag transforms move it
   useLayoutEffect(() => {
@@ -33,7 +36,7 @@ function SortableSidebarMarker(props: {
       ref={setNodeRef}
       data-thread-selection-safe
       data-testid={props["data-testid"]}
-      className={cn("list-none", props.className)}
+      className={cn("list-none motion-reduce:transition-none!", props.className)}
       style={{
         transform: CSS.Translate.toString(transform),
         transition: props.marker.endsWith("-placeholder") ? "none" : transition,
@@ -138,7 +141,7 @@ export function SidebarSectionHeader(props: {
         expanded={props.toggle.expanded}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        accessory={<SidebarSwap className="font-normal tabular-nums" value={props.count} />}
       >
         {props.label}
       </CollapsibleSectionHeader>

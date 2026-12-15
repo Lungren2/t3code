@@ -13,6 +13,8 @@ import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { resolveThreadCurrentPullRequestLink } from "@t3tools/client-runtime/thread-pull-requests";
 import { useDraggable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
+import { sidebarSortTransition } from "../Sidebar.motion";
+import { SidebarSwap } from "./SidebarMotion";
 import { CSS } from "@dnd-kit/utilities";
 import {
   canSnooze,
@@ -641,6 +643,7 @@ export function SortableThreadRow(
   );
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: sortableId,
+    transition: sidebarSortTransition,
     disabled:
       sortableDisabled || !canOperateThread
         ? SIDEBAR_SORTABLE_DRAG_DISABLED
@@ -655,7 +658,10 @@ export function SortableThreadRow(
     // A drag gives every row a zero offset when it finds its first target. Null keeps the rows
     // that stay in place from rendering again.
     transform: contextDrag || (transform?.y === 0 && transform.scaleY === 1) ? null : transform,
-    transition: contextDrag && isDragging ? "transform 150ms ease-out" : transition,
+    transition:
+      contextDrag && isDragging
+        ? "transform var(--spring-moderate) var(--spring-moderate-curve)"
+        : transition,
     isDragging: isDragging && !contextDrag,
   };
   // The sidebar arranges rows from quiet shells, which hold still while a
@@ -721,7 +727,11 @@ const TOP_STATUS_ICONS = {
 
 function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: string }) {
   const Icon = TOP_STATUS_ICONS[props.icon];
-  return <Icon aria-hidden className={cn("shrink-0", props.className)} />;
+  return (
+    <SidebarSwap value={props.icon} icon className={props.className}>
+      <Icon aria-hidden className="size-full" />
+    </SidebarSwap>
+  );
 }
 
 type SidebarThreadRowProps = {
@@ -1313,7 +1323,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     <span
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
-        "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
+        "relative min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
         sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
@@ -1340,7 +1350,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       )}
       dir={textDirection(thread.title)}
     >
-      {thread.title}
+      <SidebarSwap
+        value={thread.title}
+        title={titleWraps && !isRegeneratingTitle ? "wrap" : "truncate"}
+      />
       {isRegeneratingTitle ? (
         <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
       ) : null}
@@ -1585,7 +1598,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {/* Not a live region: a collapsed sidebar is inert, so
             BackgroundThreadAnnouncer and the open thread's
             timeline speak status changes instead. */}
-        {topStatus.label}
+        <SidebarSwap value={topStatus.label} />
         {status === "preparing" || status === "working" ? (
           <span aria-hidden>
             <WorkingDuration
@@ -1824,7 +1837,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...sortableRootProps}
         {...(fileDropHandlers ?? {})}
         className={cn(
-          "list-none",
+          "list-none motion-reduce:transition-none!",
           !outline && skipOffscreenClassName,
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
@@ -1860,6 +1873,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               role="button"
               tabIndex={0}
               data-sidebar-row={threadKey}
+              data-sidebar-glide={
+                props.isActive
+                  ? "current"
+                  : isSelected || props.sweepAction !== null || hasUnsentDraft
+                    ? undefined
+                    : "hover"
+              }
               data-sidebar-parent={props.navigationParent}
               aria-label={accessibility.label}
               aria-current={accessibility.current}
@@ -1989,7 +2009,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       )}
                     >
                       <TopStatusIcon icon={topStatus.icon} className="size-3" />
-                      {outline ? null : topStatus.label}
+                      {outline ? null : <SidebarSwap value={topStatus.label} />}
                     </span>
                   ) : outline ? null : (
                     <span className="text-xs">
@@ -2107,7 +2127,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       // The hints are the rendered heights inside py-0.5. Revealing the open thread measures rows
       // that have not rendered yet, so a hint off by a pixel lands it a pixel short per row above.
       className={cn(
-        "list-none py-0.5 [content-visibility:auto]",
+        "list-none py-0.5 [content-visibility:auto] motion-reduce:transition-none!",
         sortable?.isDragging && "relative z-20",
         props.dragInGroup && "ps-5",
       )}
@@ -2122,6 +2142,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             role="button"
             tabIndex={0}
             data-sidebar-row={threadKey}
+            data-sidebar-glide={
+              props.isActive
+                ? "current"
+                : isSelected || props.sweepAction !== null || hasUnsentDraft
+                  ? undefined
+                  : "hover"
+            }
             data-sidebar-parent={props.navigationParent}
             aria-label={accessibility.label}
             aria-current={accessibility.current}
@@ -2425,6 +2452,9 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             id={props.resultId}
             type="button"
             role="option"
+            data-sidebar-glide={
+              props.isHighlighted ? "current" : props.isRouteActive ? undefined : "hover"
+            }
             tabIndex={-1}
             aria-selected={props.isHighlighted}
             aria-current={accessibility.current}
@@ -2477,7 +2507,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             <span
               ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
               className={cn(
-                "min-w-0 flex-1 truncate",
+                "relative min-w-0 flex-1 truncate",
                 props.isSettled ? "font-normal" : "font-medium",
                 isRegeneratingTitle
                   ? "relative text-muted-foreground"
@@ -2486,7 +2516,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                     : "text-foreground",
               )}
             >
-              {thread.title}
+              <SidebarSwap value={thread.title} title="truncate" />
               {isRegeneratingTitle ? (
                 <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
               ) : null}

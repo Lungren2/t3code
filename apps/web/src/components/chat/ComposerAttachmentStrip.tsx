@@ -17,7 +17,9 @@ import {
   PlayIcon,
   XIcon,
 } from "lucide-react";
-import { type ComponentProps, type Ref, useLayoutEffect, useRef } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useLayoutEffect, useRef } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { spring } from "~/lib/springs";
 
 import {
   type ComposerFileAttachment,
@@ -108,6 +110,37 @@ function ComposerVideoThumbnail({ file }: { file: File }) {
   );
 }
 
+// The composer owns the last row's exit. Within a row, remove a tile from the
+// layout immediately so its neighbours can move while it fades out.
+function AttachmentList({ children, className }: { children: ReactNode; className: string }) {
+  const present = useIsPresent();
+  return (
+    <motion.div
+      layoutScroll
+      className={cn("relative", className)}
+      inert={!present}
+      exit={{ opacity: 0, y: 3, transition: spring.moderate.exit }}
+    >
+      <AnimatePresence mode="popLayout">{children}</AnimatePresence>
+    </motion.div>
+  );
+}
+
+function AttachmentTile(props: ComponentProps<typeof motion.div>) {
+  const present = useIsPresent();
+  return (
+    <motion.div
+      {...props}
+      inert={!present}
+      layout="position"
+      initial={{ opacity: 0, scale: 0.94, y: 4 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={spring.moderate}
+      exit={{ opacity: 0, scale: 0.94, transition: spring.moderate.exit }}
+    />
+  );
+}
+
 function SnapShotAttachmentFrame({
   animationId,
   animationSource,
@@ -115,7 +148,7 @@ function SnapShotAttachmentFrame({
   animateArrival,
   className,
   ...props
-}: ComponentProps<"div"> & {
+}: Pick<ComponentProps<"div">, "className" | "children" | "ref" | "inert" | "aria-hidden"> & {
   readonly animationId?: string | undefined;
   readonly animationSource?: SnapShotSource | undefined;
   readonly arrival?: boolean | undefined;
@@ -135,16 +168,19 @@ function SnapShotAttachmentFrame({
     );
   }, [animationId, animationSource, arrival]);
 
+  // SnapShot captures already fly to a measured destination. Don't move it twice.
+  if (!animationId && arrival === undefined)
+    return <AttachmentTile {...props} className={className} />;
   return (
     <div
+      {...props}
       ref={frameRef}
       className={cn(
         animateArrival &&
           !animationId &&
-          "origin-center transition-[opacity,scale] duration-300 ease-drawer starting:scale-95 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:scale-100 motion-reduce:starting:opacity-100",
+          "origin-center transition-[opacity,scale] spring-moderate starting:opacity-0 motion-safe:starting:scale-95",
         className,
       )}
-      {...props}
     />
   );
 }
@@ -199,7 +235,7 @@ export function ComposerAttachmentMediaRow({
   const pendingSnapShotIdSet = new Set(pendingSnapShotIds);
   const nonPersistedImageIdSet = new Set(nonPersistedImageIds);
   return (
-    <div
+    <AttachmentList
       className={cn(
         "mb-3 flex max-w-full gap-2",
         pendingSnapShotIds.length > 0 ||
@@ -228,7 +264,7 @@ export function ComposerAttachmentMediaRow({
               data-chat-composer-expanded-image="true"
               aria-hidden={snapShotAnimationPending || undefined}
               inert={snapShotAnimationPending || undefined}
-              arrival={snapShotArrival}
+              arrival={source?.kind === "snap-shot" ? snapShotArrival : undefined}
               animateArrival={snapShotAnimations && !snapShotAnimationPending && snapShotArrival}
               animationId={snapShotAnimationPending ? image.id : undefined}
               animationSource={snapShotAnimationPending ? source : undefined}
@@ -388,7 +424,7 @@ export function ComposerAttachmentMediaRow({
           fileFitsUploadLimit(file, maxFileAttachmentBytes, environmentId);
         const upload = fileCanUpload ? uploadsByImageId[file.id] : undefined;
         return (
-          <div
+          <AttachmentTile
             key={file.id}
             className="relative h-16 w-16 shrink-0 snap-start overflow-hidden rounded-lg border border-border/80 bg-black"
           >
@@ -453,10 +489,10 @@ export function ComposerAttachmentMediaRow({
             >
               <XIcon />
             </Button>
-          </div>
+          </AttachmentTile>
         );
       })}
-    </div>
+    </AttachmentList>
   );
 }
 
@@ -489,7 +525,7 @@ export function ComposerAttachmentFileList({
   const locale = useFormattingLocale();
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
   return (
-    <div className="mb-3 flex flex-col gap-1">
+    <AttachmentList className="mb-3 flex flex-col gap-1">
       {files.map((file) => {
         const fileCanUpload =
           supportsAttachmentUploads &&
@@ -498,7 +534,7 @@ export function ComposerAttachmentFileList({
         const needsReattach = composerFileNeedsReattach(file);
         const canReattachFile = fileStagingLimit !== null && file.sizeBytes <= fileStagingLimit;
         return (
-          <div
+          <AttachmentTile
             key={file.id}
             className="flex min-w-0 items-center gap-2 py-1 text-sm text-foreground"
           >
@@ -558,10 +594,10 @@ export function ComposerAttachmentFileList({
             >
               <XIcon />
             </Button>
-          </div>
+          </AttachmentTile>
         );
       })}
-    </div>
+    </AttachmentList>
   );
 }
 
@@ -723,9 +759,9 @@ export function ComposerQueuedAttachmentRow({
 }) {
   const gt = useGT();
   return (
-    <div className="mb-3 flex flex-wrap gap-2">
+    <AttachmentList className="mb-3 flex flex-wrap gap-2">
       {attachments.map(({ attachment, url }) => (
-        <div
+        <AttachmentTile
           key={attachment.id}
           className="relative h-16 w-16 overflow-hidden rounded-lg border border-border/80 bg-background"
         >
@@ -745,9 +781,9 @@ export function ComposerQueuedAttachmentRow({
           >
             <XIcon />
           </Button>
-        </div>
+        </AttachmentTile>
       ))}
-    </div>
+    </AttachmentList>
   );
 }
 

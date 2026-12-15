@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { motion, useIsPresent } from "motion/react";
+import { spring } from "~/lib/springs";
 
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { observeResize } from "~/lib/observeResize";
@@ -133,6 +135,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   const m = useMessages();
   const listRef = useRef<HTMLDivElement>(null);
   const highlightScrollTopRef = useRef<number | null>(null);
+  const present = useIsPresent();
   const pointerHighlightedItemIdRef = useRef<string | null>(null);
   const previousActiveItemIdRef = useRef(props.activeItemId);
   const previousListIdRef = useRef<string | null>(null);
@@ -213,6 +216,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
       autoHighlight={false}
       mode="none"
       onItemHighlighted={(highlightedValue, { reason }) => {
+        if (!present) return;
         const itemId = typeof highlightedValue === "string" ? highlightedValue : null;
         if (reason === "pointer" && itemId !== null && itemId !== props.activeItemId) {
           onPointerHighlight(itemId);
@@ -239,7 +243,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
       >
         {props.items.length > 0 ? (
           <CommandList
-            id={props.listId}
+            id={present ? props.listId : undefined}
             aria-label={
               props.listLabel ??
               (props.triggerKind ? m(LISTBOX_LABEL_BY_TRIGGER[props.triggerKind]) : undefined)
@@ -252,11 +256,14 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
                 <ComposerCommandMenuItem
                   key={item.id}
                   optionId={composerSuggestionOptionId(props.listId, item.id)}
+                  highlightId={props.listId}
                   item={item}
                   triggerKind={props.triggerKind}
                   resolvedTheme={props.resolvedTheme}
                   isActive={props.activeItemId === item.id}
-                  descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
+                  descriptionDismissed={
+                    !present || (props.activeItemId === item.id && descriptionDismissed)
+                  }
                   onDescriptionDismissedChange={setDescriptionDismissed}
                   onPointerHighlight={onPointerHighlight}
                   onSelect={props.onSelect}
@@ -289,6 +296,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
 
 const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   optionId: string;
+  highlightId: string;
   item: ComposerCommandItem;
   triggerKind: ComposerTriggerKind | null;
   resolvedTheme: "light" | "dark";
@@ -327,6 +335,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       value={props.item.id}
       data-composer-item-id={props.item.id}
       active={props.isActive}
+      className="relative isolate bg-transparent!"
       onMouseMove={() => {
         if (!props.isActive) props.onPointerHighlight(props.item.id);
       }}
@@ -343,6 +352,14 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         props.onSelect(props.item);
       }}
     >
+      {props.isActive && (
+        <motion.span
+          aria-hidden
+          layoutId={props.highlightId}
+          className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-accent forced-colors:hidden"
+          transition={spring.fast}
+        />
+      )}
       {props.item.type === "path" ? (
         <PierreEntryIcon
           pathValue={props.item.path}

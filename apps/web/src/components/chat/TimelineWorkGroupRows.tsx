@@ -1,5 +1,5 @@
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
-import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
+import { WorkLogButton, WorkLogChevron, WorkLogList, WorkLogRow, WorkLogStatus } from "./WorkLog";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
 import { type ToolActivityIcon } from "@t3tools/contracts";
 import {
@@ -20,7 +20,7 @@ import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { escapeAsterisksOutsideMath } from "~/markdown/wordsHast";
 import { assetMediaActionsSource } from "./ChatMarkdownMedia";
-import { ChevronDownIcon, ChevronRightIcon, Minimize2Icon, XIcon } from "lucide-react";
+import { CheckIcon, Minimize2Icon, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import {
@@ -366,7 +366,6 @@ export function WorkDisclosure({
 }) {
   const gt = useGT();
   const count = agents?.running ?? 0;
-  const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   return (
     <button
       type="button"
@@ -386,7 +385,7 @@ export function WorkDisclosure({
           </>
         ) : null}
       </span>
-      <Chevron className="size-3.5 shrink-0" />
+      <WorkLogChevron expanded={expanded} className="size-3.5" />
     </button>
   );
 }
@@ -633,16 +632,18 @@ function LiveActivityContent({
             role={announceFailure ? "img" : undefined}
             aria-label={announceFailure ? gt`Tool call failed` : undefined}
           >
-            {iconNode ? (
-              <span className={cn("flex", !highlighted && "opacity-70")}>{iconNode}</span>
-            ) : (
-              <ToolActivityIconView
-                icon={toolIcon}
-                fallbackName={iconName}
-                className="block size-4 shrink-0 stroke-2"
-                muted={!highlighted}
-              />
-            )}
+            <WorkLogStatus state={failed ? "failed" : iconNode ? "custom" : "activity"}>
+              {iconNode ? (
+                <span className={cn("flex", !highlighted && "opacity-70")}>{iconNode}</span>
+              ) : (
+                <ToolActivityIconView
+                  icon={toolIcon}
+                  fallbackName={iconName}
+                  className="block size-4 shrink-0 stroke-2"
+                  muted={!highlighted}
+                />
+              )}
+            </WorkLogStatus>
           </span>
         ) : null
       }
@@ -763,6 +764,11 @@ export function LiveWorkEntryTimelineRow({
           )
         }
         iconName={workEntryIconName(row.entry)}
+        iconNode={
+          !failed && row.entry.tone === "tool" && row.entry.toolLifecycleStatus === "completed" ? (
+            <CheckIcon aria-hidden className="size-4 text-success" />
+          ) : undefined
+        }
         toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon ?? serverIcon}
         failed={failed}
         active={row.active}

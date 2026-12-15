@@ -5,12 +5,20 @@ import {
 } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react";
 import { memo } from "react";
+import { motion } from "motion/react";
+import { spring } from "~/lib/springs";
 import { EllipsisIcon, TriangleAlertIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { composerFloatingLayerProps } from "./composerEventScope";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import type { Unresolved } from "~/i18n/messages";
+
+const approvalArrival = {
+  initial: { opacity: 0, y: 4 },
+  animate: { opacity: 1, y: 0 },
+  transition: spring.moderate,
+};
 
 interface ComposerPendingApprovalActionsProps {
   requestId: RuntimeRequestId;
@@ -81,7 +89,6 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
         );
         const button = (
           <Button
-            key={option.decision}
             {...buttonProps}
             size="sm-multiline"
             variant={option.decision === "accept" ? "default" : "outline"}
@@ -89,22 +96,28 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             {content}
           </Button>
         );
-        return option.warning ? (
-          <SharedTooltipTrigger key={option.decision} render={button} label={option.warning} />
-        ) : (
-          button
+        return (
+          <motion.span className="inline-flex min-w-0" key={option.decision} {...approvalArrival}>
+            {option.warning ? (
+              <SharedTooltipTrigger render={button} label={option.warning} />
+            ) : (
+              button
+            )}
+          </motion.span>
         );
       })}
       {moreOptions.length > 0 ? (
         <Menu>
-          <MenuTrigger
-            disabled={disabled || isResponding || !canRespond}
-            render={
-              <Button size="icon-sm" variant="outline" aria-label={gt`More approval options`} />
-            }
-          >
-            <EllipsisIcon />
-          </MenuTrigger>
+          <motion.span className="inline-flex" {...approvalArrival}>
+            <MenuTrigger
+              disabled={disabled || isResponding || !canRespond}
+              render={
+                <Button size="icon-sm" variant="outline" aria-label={gt`More approval options`} />
+              }
+            >
+              <EllipsisIcon />
+            </MenuTrigger>
+          </motion.span>
           <MenuPopup {...composerFloatingLayerProps} side="top" align="end" width="content">
             {moreOptions.map((option) => {
               const item = (

@@ -1,7 +1,8 @@
+import { MotionConfig } from "motion/react";
 import React from "react";
 import ReactDOM from "react-dom/client";
 
-import "@fontsource-variable/inter";
+import "@fontsource-variable/inter/opsz.css";
 import "./index.css";
 
 import { trackKeyboardLayout } from "./keyboardLayout";
@@ -20,7 +21,11 @@ const router = startAppServices();
 const cloudConfig = resolveCloudPublicConfig();
 const { clerkPublishableKey } = cloudConfig;
 
-const app = <AppRoot router={router} />;
+const app = (
+  <MotionConfig reducedMotion="user">
+    <AppRoot router={router} />
+  </MotionConfig>
+);
 
 // Split by runtime to keep Clerk out of local startup and clerk-js out of browser builds.
 const managedAuthShellModule = hasCloudPublicConfig(cloudConfig)

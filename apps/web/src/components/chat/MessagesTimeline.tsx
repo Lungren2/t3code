@@ -164,6 +164,7 @@ import {
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
+import { useTimelineWorkMotion } from "./useTimelineWorkMotion";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
@@ -881,6 +882,17 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const [timelineViewportElement, setTimelineViewportElement] = useState<HTMLDivElement | null>(
     null,
   );
+  useTimelineWorkMotion({
+    viewport:
+      syncing || findActive || settlingListIdentity !== null ? null : timelineViewportElement,
+    identity: listIdentityKey,
+    rows,
+    lastEntry: timelineEntries.at(-1),
+    latestRun,
+    isWorking,
+    approvals: pendingApprovalRequestIds,
+    expanded: expandedWorkGroupIds,
+  });
   const {
     target: readyCitationRequest,
     positioning: citationPositioning,

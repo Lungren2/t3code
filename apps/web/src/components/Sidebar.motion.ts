@@ -1,4 +1,19 @@
-const motionTiming = { duration: 150, easing: "ease-out" };
+import { spring } from "~/lib/springs";
+
+export const sidebarSortTransition = {
+  duration: spring.moderate.duration * 1000,
+  easing: "var(--spring-moderate-curve)",
+};
+
+export function sidebarTiming(node: HTMLElement, tier: keyof typeof spring) {
+  const curve = node.ownerDocument.defaultView
+    ?.getComputedStyle(node)
+    .getPropertyValue(`--spring-${tier}-curve`)
+    .trim();
+  return { duration: spring[tier].duration * 1000, easing: curve || "ease-out" };
+}
+
+const exitTiming = { duration: spring.moderate.exit.duration * 1000, easing: "ease-in" };
 const rowTravel = (height: number) => Math.min(height, 40);
 // Fades clone removed rows and animate clones and entries; intervening layout reads force reflows.
 const MAX_FADED_ROWS_PER_UPDATE = 40;
@@ -24,6 +39,7 @@ function progress(animation: Animation) {
 
 /** Position the list so all direct children's offsetTop share an origin. */
 export function createSidebarListMotion(parent: HTMLUListElement) {
+  const motionTiming = sidebarTiming(parent, "moderate");
   let positions: Map<HTMLElement, RowPosition> | null = null;
   let disposed = false;
   const reducedMotion = parent.ownerDocument.defaultView?.matchMedia(
@@ -82,6 +98,8 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
         if (
           (attribute.name === "id" && element.namespaceURI !== "http://www.w3.org/2000/svg") ||
           attribute.name === "data-thread-item" ||
+          attribute.name === "data-sidebar-glide" ||
+          attribute.name === "data-sidebar-gliding" ||
           attribute.name === "data-thread-selection-safe" ||
           attribute.name === "data-testid"
         ) {
@@ -112,7 +130,7 @@ export function createSidebarListMotion(parent: HTMLUListElement) {
         { opacity: entryProgress, transform: "translateY(0px)" },
         { opacity: 0, transform: `translateY(${travel}px)` },
       ],
-      motionTiming,
+      exitTiming,
     );
     exiting.set(clone, animation);
     animation.addEventListener(

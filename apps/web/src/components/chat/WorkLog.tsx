@@ -1,3 +1,6 @@
+import { ChevronRightIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { spring } from "~/lib/springs";
 import {
   createContext,
   use,
@@ -10,6 +13,39 @@ import {
 import { cn } from "../../lib/utils";
 
 const GroupedRows = createContext(false);
+
+export function WorkLogChevron({ expanded, className }: { expanded: boolean; className: string }) {
+  return (
+    <motion.span
+      aria-hidden
+      className={cn("inline-flex shrink-0", className)}
+      initial={false}
+      animate={{ rotate: expanded ? 90 : 0 }}
+      transition={expanded ? spring.fast : spring.fast.exit}
+    >
+      <ChevronRightIcon className="size-full" strokeWidth={expanded ? 2 : 1.5} />
+    </motion.span>
+  );
+}
+
+export function WorkLogStatus({ state, children }: { state: string; children: ReactNode }) {
+  return (
+    <span className="grid shrink-0 place-items-center">
+      <AnimatePresence initial={false}>
+        <motion.span
+          key={state}
+          className="col-start-1 row-start-1 inline-flex"
+          initial={{ opacity: 0, scale: 0.75 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={spring.fast}
+          exit={{ opacity: 0, scale: 0.75, transition: spring.fast.exit }}
+        >
+          {children}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
 
 /** Groups may span virtualized timeline items. Each part owns its trailing space. */
 export function WorkLogBlock({
@@ -143,7 +179,21 @@ export function WorkLogRow({
         trailing={trailing}
         wrapLabel={wrapLabel}
       />
-      {toggle ? <div id={detailsId}>{children}</div> : children}
+      {toggle ? (
+        <div id={detailsId}>
+          {toggle["aria-expanded"] ? (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={spring.moderate}
+            >
+              {children}
+            </motion.div>
+          ) : null}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }

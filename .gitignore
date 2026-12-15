@@ -50,4 +50,7 @@ node_modules/
 # pnpm content-addressable store; never belongs in the repo.
 .pnpm-store/
 
+# Third-party skill restored from skills-lock.json.
+/.agents/skills/fluid-functionalism/
+
 /packages/ssh/.ssh-launcher-test-*/

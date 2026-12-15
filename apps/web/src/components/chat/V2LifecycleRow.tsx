@@ -18,7 +18,7 @@ import ChatMarkdown from "../ChatMarkdown";
 import { sliceThoughtPreviewSource } from "./TimelineWorkEntryRow.logic";
 import * as DateTime from "effect/DateTime";
 import { TimelineRowCtx } from "./timelineRowContext";
-import { WorkLogButton, WorkLogRow } from "./WorkLog";
+import { WorkLogButton, WorkLogRow, WorkLogStatus } from "./WorkLog";
 import {
   resolveHandoffEndpoints,
   type HandoffEndpoints,
@@ -567,15 +567,17 @@ function SubagentTimelineLink(props: {
         ) : (
           <>
             <AgentElapsed agent={timing} />
-            {failed ? (
-              <XIcon aria-hidden className="size-3.5 text-destructive" />
-            ) : liveStatus === "completed" ? (
-              <CheckIcon aria-hidden className="size-3.5 text-success" />
-            ) : settled || liveStatus === "idle" ? (
-              <CircleStopIcon aria-hidden className="size-3.5" />
-            ) : (
-              <Spinner size="sm" tone="muted" aria-label={statusLabel} />
-            )}
+            <WorkLogStatus state={liveStatus}>
+              {failed ? (
+                <XIcon aria-hidden className="size-3.5 text-destructive" />
+              ) : liveStatus === "completed" ? (
+                <CheckIcon aria-hidden className="size-3.5 text-success" />
+              ) : settled || liveStatus === "idle" ? (
+                <CircleStopIcon aria-hidden className="size-3.5" />
+              ) : (
+                <Spinner size="sm" tone="muted" aria-label={statusLabel} />
+              )}
+            </WorkLogStatus>
           </>
         )}
       </span>

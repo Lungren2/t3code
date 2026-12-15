@@ -1,7 +1,9 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { useRender } from "@base-ui/react/use-render";
-import type { ComponentType, SVGProps } from "react";
+import { animate, useReducedMotion } from "motion/react";
+import { type ComponentType, type SVGProps, useLayoutEffect, useRef } from "react";
+import { spring } from "~/lib/springs";
 
 import { cn } from "~/lib/utils";
 
@@ -29,11 +31,33 @@ export function ComposerControl({
   render,
   ...props
 }: ComposerControlProps) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const previousModel = useRef<string | null>(null);
+  const reduced = useReducedMotion();
+  // Animate just the visible label. Remounting the trigger would close the picker
+  // and invalidate its focus return target and compact-width measurement.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animate a committed model selection, not the initial render
+  useLayoutEffect(() => {
+    const label = trigger.current?.querySelector<HTMLElement>(
+      "[data-chat-provider-model-picker-label]",
+    );
+    if (!label) return;
+    const previous = previousModel.current;
+    previousModel.current = label.textContent;
+    if (!previous || previous === label.textContent) return;
+    const animation = animate(
+      label,
+      reduced ? { opacity: [0.5, 1] } : { opacity: [0.5, 1], y: [3, 0] },
+      spring.moderate,
+    );
+    return () => animation.cancel();
+  }, [props["aria-label"], reduced]);
   const defaultProps = {
     className: composerControlClassName(size, className),
     type: render ? undefined : ("button" as const),
   };
   return useRender({
+    ref: trigger,
     defaultTagName: "button",
     props: mergeProps<"button">(defaultProps, props),
     render,

@@ -1,7 +1,9 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { ChevronDownIcon, XIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import type { ComponentProps, ReactNode } from "react";
+import { spring } from "~/lib/springs";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
@@ -86,6 +88,31 @@ function Attachment({ className, ...props }: ComponentProps<"div">) {
       )}
       {...props}
     />
+  );
+}
+
+const MovingAttachment = motion.create(Attachment);
+
+function DrawerPanel({ children }: { children: ReactNode }) {
+  const present = useIsPresent();
+  return (
+    <MovingAttachment
+      inert={!present}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={spring.slow}
+      exit={{ opacity: 0, y: 5, transition: spring.slow.exit }}
+    >
+      {children}
+    </MovingAttachment>
+  );
+}
+
+function Drawer({ children }: { children: ReactNode }) {
+  return (
+    <AnimatePresence initial={false}>
+      {children && <DrawerPanel key="drawer">{children}</DrawerPanel>}
+    </AnimatePresence>
   );
 }
 
@@ -309,6 +336,7 @@ function Dismiss({ className, children, ...props }: ComponentProps<typeof Button
 export const ComposerBanner = {
   Surface,
   Attachment,
+  Drawer,
   Dock,
   Column,
   Root,

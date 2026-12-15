@@ -1,6 +1,34 @@
 /* Clerk injects its component styles into the clerk layer (clerkAppearance.cssLayerName). */
 @layer theme, base, clerk, components, utilities;
 @import "tailwindcss";
+@plugin "../vite/fluidMotion.ts";
+
+@utility spring-fast {
+  transition-duration: var(--spring-fast);
+  transition-timing-function: var(--spring-fast-curve);
+  &[data-ending-style] {
+    transition-duration: var(--spring-fast-exit);
+    transition-timing-function: ease-out;
+  }
+}
+
+@utility spring-moderate {
+  transition-duration: var(--spring-moderate);
+  transition-timing-function: var(--spring-moderate-curve);
+  &[data-ending-style] {
+    transition-duration: var(--spring-moderate-exit);
+    transition-timing-function: ease-out;
+  }
+}
+
+@utility spring-slow {
+  transition-duration: var(--spring-slow);
+  transition-timing-function: var(--spring-slow-curve);
+  &[data-ending-style] {
+    transition-duration: var(--spring-slow-exit);
+    transition-timing-function: ease-out;
+  }
+}
 
 /* Resizing changes this value every frame. Only width consumers opt into inheriting it. */
 @property --resizable-width {

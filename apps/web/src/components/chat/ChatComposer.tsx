@@ -93,6 +93,7 @@ import {
   useState,
 } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { AnimatePresence } from "motion/react";
 import { createPortal, flushSync } from "react-dom";
 import {
   clampCollapsedComposerCursor,
@@ -4387,6 +4388,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       standaloneComposerImages.length > 0 ||
       preparingComposerImages.length > 0) ? (
       <ComposerAttachmentMediaRow
+        key="media"
         images={composerImages}
         expandedImages={standaloneComposerImages}
         preparingImages={preparingComposerImages}
@@ -4412,6 +4414,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerAttachmentFileList =
     !isComposerCollapsedMobile && composerOtherFiles.length > 0 ? (
       <ComposerAttachmentFileList
+        key="files"
         files={composerOtherFiles}
         resolvedTheme={resolvedTheme}
         supportsAttachmentUploads={supportsAttachmentUploads}
@@ -4521,8 +4524,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
           <ReadAloudBar />
-          {showComposerTopDrawer ? (
-            <ComposerBanner.Attachment>
+          <ComposerBanner.Drawer>
+            {showComposerTopDrawer ? (
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
                 {pendingUserInputs.length > 0 ? (
                   <ComposerPendingUserInputPanel
@@ -4543,8 +4546,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   />
                 ) : null}
               </ComposerBanner.Root>
-            </ComposerBanner.Attachment>
-          ) : null}
+            ) : null}
+          </ComposerBanner.Drawer>
         </ComposerBanner.Column>
         <ComposerStashBadge
           count={stashQueue.length}
@@ -4716,18 +4719,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 />
               </DeferredComposerCommandMenuLayer>
 
-              {!isComposerCollapsedMobile &&
-                activeEditingQueuedAttachments !== null &&
-                activeEditingQueuedAttachments.length > 0 && (
-                  <ComposerQueuedAttachmentRow
-                    attachments={activeEditingQueuedAttachments}
-                    onRemove={onRemoveEditingQueuedAttachment}
-                  />
-                )}
-
-              {composerAttachmentMediaRow}
-
-              {composerAttachmentFileList}
+              <AnimatePresence initial={false}>
+                {!isComposerCollapsedMobile &&
+                  activeEditingQueuedAttachments !== null &&
+                  activeEditingQueuedAttachments.length > 0 && (
+                    <ComposerQueuedAttachmentRow
+                      key="queued"
+                      attachments={activeEditingQueuedAttachments}
+                      onRemove={onRemoveEditingQueuedAttachment}
+                    />
+                  )}
+                {composerAttachmentMediaRow}
+                {composerAttachmentFileList}
+              </AnimatePresence>
 
               <div
                 className={cn(

@@ -31,7 +31,9 @@ import {
   LockKeyholeIcon,
   ArrowUpRightIcon,
 } from "lucide-react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { useState } from "react";
+import { spring } from "~/lib/springs";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
@@ -123,9 +125,61 @@ function GroupImages({
 
 const quickEmoji = ["👍", "❤️", "😂", "😮", "🙏", "👀", "🎉", "✅", "🤔", "👎"];
 
+function ReactionChip({
+  emoji,
+  people,
+  selected,
+  expanded,
+  onToggle,
+}: {
+  emoji: string;
+  people: string[];
+  selected: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const present = useIsPresent();
+  return (
+    <motion.button
+      type="button"
+      inert={!present}
+      onClick={onToggle}
+      aria-expanded={expanded}
+      aria-label={emoji + " " + people.join(", ")}
+      initial={{ opacity: 0, scale: 0.8 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={spring.moderate}
+      exit={{ opacity: 0, scale: 0.8, transition: spring.moderate.exit }}
+      className={cn(
+        "flex origin-top cursor-pointer items-center rounded-full border bg-popover px-2 text-sm leading-6 text-popover-foreground shadow-sm",
+        selected && "border-info",
+      )}
+    >
+      {emoji}
+      <span aria-hidden className="grid tabular-nums">
+        <AnimatePresence initial={false}>
+          {people.length > 1 && (
+            <motion.span
+              key={people.length}
+              className="col-start-1 row-start-1 ms-1"
+              initial={{ opacity: 0, y: 3 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={spring.fast}
+              exit={{ opacity: 0, y: -3, transition: spring.fast.exit }}
+            >
+              {people.length}
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </span>
+    </motion.button>
+  );
+}
+
 export function ConversationMessage({
   environmentId,
   message,
+  animateArrival = false,
   sender,
   names,
   react,
@@ -138,6 +192,7 @@ export function ConversationMessage({
 }: {
   environmentId: EnvironmentId;
   message: GroupChatMessage;
+  animateArrival?: boolean;
   sender: EnvironmentThreadShell | undefined;
   names: ReadonlyMap<ThreadId, string>;
   react: (emoji: string | null) => void;
@@ -175,10 +230,15 @@ export function ConversationMessage({
       )}
     >
       <GroupAvatar id={id} />
-      <div
+      <motion.div
+        initial={animateArrival ? { opacity: 0, y: 8, scale: 0.96 } : false}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={spring.moderate}
         className={cn(
           "flex min-w-0 max-w-[calc(100%-8.5rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
-          mine ? "items-end" : "items-start",
+          mine
+            ? "origin-bottom-right items-end rtl:origin-bottom-left"
+            : "origin-bottom-left items-start rtl:origin-bottom-right",
         )}
       >
         <h3
@@ -306,8 +366,14 @@ export function ConversationMessage({
             role="group"
             aria-label={gt`React, reply or forward`}
             className={cn(
-              "absolute top-1/2 -translate-y-1/2 px-1 transition-opacity pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/msg:pointer-events-auto pointer-fine:group-hover/msg:opacity-100 pointer-fine:focus-within:pointer-events-auto pointer-fine:focus-within:opacity-100 pointer-fine:has-data-[popup-open]:opacity-100",
-              mine ? "end-full" : "start-full",
+              "absolute top-1/2 -translate-y-1/2 px-1 transition-[opacity,scale] duration-(--spring-fast-exit) ease-out motion-reduce:transition-opacity",
+              "pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:motion-safe:scale-95",
+              "group-hover/msg:pointer-events-auto group-hover/msg:scale-100 group-hover/msg:opacity-100 group-hover/msg:spring-fast",
+              "focus-within:pointer-events-auto focus-within:scale-100 focus-within:opacity-100 focus-within:spring-fast",
+              "has-data-[popup-open]:pointer-events-auto has-data-[popup-open]:scale-100 has-data-[popup-open]:opacity-100 has-data-[popup-open]:spring-fast",
+              mine
+                ? "end-full origin-right rtl:origin-left"
+                : "start-full origin-left rtl:origin-right",
             )}
           >
             <div
@@ -382,46 +448,53 @@ export function ConversationMessage({
             </div>
           </div>
         </div>
-        {emojis.length > 0 && (
-          <div
-            className={cn(
-              "relative -mt-1.5 flex max-w-full flex-wrap gap-1 px-2",
-              mine && "justify-end",
-            )}
-          >
+        <div
+          className={cn(
+            "relative -mt-1.5 flex max-w-full flex-wrap gap-1 px-2 empty:hidden",
+            mine && "justify-end",
+          )}
+        >
+          <AnimatePresence initial={false}>
             {emojis.map((emoji) => {
               const people = message.reactions
                 .filter((r) => r.emoji === emoji)
                 .map((r) => display(r.author));
               return (
-                <button
+                <ReactionChip
                   key={emoji}
-                  type="button"
-                  onClick={() => setShow((s) => !s)}
-                  aria-expanded={show}
-                  aria-label={emoji + " " + people.join(", ")}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-1 rounded-full border bg-popover px-2 text-sm leading-6 text-popover-foreground shadow-sm",
-                    emoji === yours && "border-info",
-                  )}
-                >
-                  {emoji}
-                  {people.length > 1 ? people.length : null}
-                </button>
+                  emoji={emoji}
+                  people={people}
+                  selected={emoji === yours}
+                  expanded={show}
+                  onToggle={() => setShow((s) => !s)}
+                />
               );
             })}
-          </div>
-        )}
-        {show && emojis.length > 0 && (
-          <div className="mt-1 max-w-full space-y-1 rounded-xl bg-group-label px-2 py-1 text-xs text-group-ink">
-            {message.reactions.map((r) => (
-              <div key={r.author.threadId ?? "user"} className="wrap-anywhere">
-                {r.emoji} {display(r.author)}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+          </AnimatePresence>
+        </div>
+        <AnimatePresence initial={false}>
+          {show && emojis.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: -4, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={spring.moderate}
+              exit={{ opacity: 0, y: -4, scale: 0.96, transition: spring.moderate.exit }}
+              className={cn(
+                "mt-1 max-w-full space-y-1 rounded-xl bg-group-label px-2 py-1 text-xs text-group-ink",
+                mine
+                  ? "origin-top-right rtl:origin-top-left"
+                  : "origin-top-left rtl:origin-top-right",
+              )}
+            >
+              {message.reactions.map((r) => (
+                <div key={r.author.threadId ?? "user"} className="wrap-anywhere">
+                  {r.emoji} {display(r.author)}
+                </div>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
     </article>
   );
 }

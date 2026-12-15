@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { resolveThreadConnectionStatus } from "@t3tools/client-runtime/state/models";
 import {
   type GroupChatRoom,
   type GroupChatInput,
@@ -22,7 +21,6 @@ import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { useChatCommand, useChatHead, useOpenConversation } from "./useGroupChat";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
@@ -30,26 +28,36 @@ import { ConversationMessage } from "./ConversationMessage";
 import { ForwardDialog } from "./ChatActions";
 import { GroupComposer, replyIn } from "./GroupComposer";
 import { GroupProfile } from "./GroupProfile";
-import { GroupAvatar } from "./GroupAvatar";
-
-function ResponseDots() {
-  return (
-    <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className="size-1 rounded-full bg-current motion-safe:animate-typing-dot"
-          style={{ animationDelay: `${i * 145}ms` }}
-        />
-      ))}
-    </span>
-  );
-}
+import { ConversationPresence, conversationPresence, MemberActivity } from "./ConversationPresence";
+import { spring } from "~/lib/springs";
 
 function merge(old: readonly GroupChatMessage[], incoming: readonly GroupChatMessage[]) {
   const map = new Map(old.map((m) => [m.seq, m]));
   for (const m of incoming) map.set(m.seq, m);
   return [...map.values()].toSorted((a, b) => a.seq - b.seq);
+}
+
+// Scrolling the log would fight sticky-bottom tracking. Offset only previously visible rows
+// after the scroll, and cap travel so a tall pasted image never sweeps the whole conversation.
+function shiftVisibleRows(viewport: HTMLElement, previous: Element, distance: number) {
+  const view = viewport.ownerDocument.defaultView;
+  if (!view || view.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const top = viewport.getBoundingClientRect().top;
+  const rows: Element[] = [];
+  for (
+    let row: Element | null = previous;
+    row && row.getBoundingClientRect().bottom > top;
+    row = row.previousElementSibling
+  ) {
+    rows.push(row);
+  }
+  const easing = view.getComputedStyle(viewport).getPropertyValue("--spring-moderate-curve").trim();
+  for (const row of rows) {
+    row.animate([{ translate: `0 ${Math.min(distance, 40)}px` }, { translate: "0 0" }], {
+      duration: spring.moderate.duration * 1000,
+      easing: easing || "ease-out",
+    });
+  }
 }
 
 const shortDate = new Intl.DateTimeFormat(undefined, {
@@ -78,29 +86,14 @@ export function GroupChatPage({
   );
   const members = threads.filter((t) => (groupId ? t.group?.id === groupId : t.id === threadId));
   const membersById = new Map(members.map((thread) => [thread.id, thread] as const));
-  // A handling signal belongs to one accepted run, not every task this member starts.
-  const responding = new Map<ThreadId, string>();
-  if (enabled && !streamError) {
-    for (const { threadId: id, runId } of head?.responding ?? []) {
-      const member = membersById.get(id);
-      if (
-        member?.runtime?.status === "running" &&
-        member.runtime.activeRunId === runId &&
-        !member.blockedOnThreadWait &&
-        !member.hasPendingApprovals &&
-        !member.hasPendingUserInput &&
-        !member.pendingSubagentRequest &&
-        !resolveThreadConnectionStatus(member)
-      )
-        responding.set(id, member.title);
-    }
-  }
-  const activity = responding.size
-    ? gt`Working` + ": " + Array.from(responding.values()).join(", ")
-    : "";
+  const responding = conversationPresence(
+    membersById,
+    enabled && !streamError ? head?.responding : undefined,
+  );
   const group = groupId ? members[0]?.group : null;
   const title = group?.name ?? members[0]?.title ?? (groupId ? gt`Group chat` : gt`Thread inbox`);
   const [messages, setMessages] = useState<GroupChatMessage[]>([]);
+  const [historyEnd, setHistoryEnd] = useState<number | null>(null);
   const [older, setOlder] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +105,7 @@ export function GroupChatPage({
   for (const t of members) names.set(t.id, t.title);
   const viewport = useRef<HTMLDivElement>(null);
   const sticky = useRef(true);
+  const previousTail = useRef<Element | null>(null);
   const offset = useRef<number | null>(null);
   const openThread = (id: ThreadId) =>
     void navigate({
@@ -132,6 +126,7 @@ export function GroupChatPage({
       setMessages((prev) => merge(prev, result.messages));
       if (loading) setOlder(result.more);
       const last = result.messages.at(-1)?.seq ?? 0;
+      setHistoryEnd((end) => end ?? last);
       if (last > seen && sticky.current) setSeen(last);
     },
   );
@@ -160,10 +155,20 @@ export function GroupChatPage({
   useLayoutEffect(() => {
     const el = viewport.current;
     if (!el || !messages.length) return;
+    const tail = el.firstElementChild?.lastElementChild ?? null;
+    const previous = previousTail.current;
+    previousTail.current = tail;
     if (offset.current !== null) {
       el.scrollTop = el.scrollHeight - offset.current;
       offset.current = null;
-    } else if (sticky.current) el.scrollTop = el.scrollHeight;
+    } else if (sticky.current) {
+      const before = el.scrollTop;
+      el.scrollTop = el.scrollHeight;
+      const distance = el.scrollTop - before;
+      if (previous && previous !== tail && previous.isConnected && distance > 0) {
+        shiftVisibleRows(el, previous, distance);
+      }
+    }
   }, [messages]);
   const earlier = async () => {
     const before = messages[0]?.seq;
@@ -192,7 +197,21 @@ export function GroupChatPage({
       viewport.current?.querySelectorAll<HTMLElement>("[data-chat-message]") ?? [],
     ).find((el) => el.dataset.chatMessage === id);
     if (match) {
-      match.scrollIntoView({ block: "nearest" });
+      const reduced = match.ownerDocument.defaultView?.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      match.scrollIntoView({ block: "nearest", behavior: reduced ? "instant" : "smooth" });
+      match.animate(
+        [
+          { backgroundColor: "color-mix(in srgb, var(--primary) 20%, transparent)" },
+          { backgroundColor: "transparent" },
+        ],
+        {
+          duration: spring.slow.exit.duration * 1000,
+          delay: spring.slow.duration * 1000,
+          fill: "backwards",
+        },
+      );
       match.focus({ preventScroll: true });
     } else
       toastManager.add({
@@ -218,37 +237,7 @@ export function GroupChatPage({
           )}
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <h1 className="truncate text-sm font-semibold">{title}</h1>
-            <div role="status" aria-atomic="true" className="sr-only">
-              {activity}
-            </div>
-            {responding.size > 0 && (
-              <div
-                aria-hidden="true"
-                className="flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]"
-              >
-                <div className="flex -space-x-2">
-                  {Array.from(responding)
-                    .slice(0, 3)
-                    .map(([id, name]) => (
-                      <Tooltip key={id}>
-                        <TooltipTrigger
-                          render={<span />}
-                          className="flex motion-safe:animate-step-in"
-                        >
-                          <GroupAvatar id={id} compact />
-                        </TooltipTrigger>
-                        <TooltipPopup side="bottom">{name}</TooltipPopup>
-                      </Tooltip>
-                    ))}
-                  {responding.size > 3 && (
-                    <span className="flex size-8 items-center justify-center rounded-full bg-group-count text-xs font-medium text-foreground tabular-nums ring-2 ring-background motion-safe:animate-step-in">
-                      +{responding.size - 3}
-                    </span>
-                  )}
-                </div>
-                <ResponseDots />
-              </div>
-            )}
+            <ConversationPresence active={responding} members={membersById} />
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
             {groupId ? (
@@ -262,7 +251,7 @@ export function GroupChatPage({
                 <MenuPopup align="end" className="max-h-72 max-w-80 overflow-auto">
                   {Array.from(names, ([id, name]) => (
                     <MenuItem key={id} onClick={() => openThread(id)}>
-                      {responding.has(id) && <ResponseDots />}
+                      {responding.has(id) && <MemberActivity responder={responding.get(id)!} />}
                       <span className="truncate">{name}</span>
                       <ArrowUpRightIcon />
                     </MenuItem>
@@ -345,6 +334,7 @@ export function GroupChatPage({
                     <ConversationMessage
                       environmentId={environmentId}
                       message={message}
+                      animateArrival={historyEnd !== null && message.seq > historyEnd}
                       sender={
                         groupId && message.author.threadId
                           ? membersById.get(message.author.threadId)

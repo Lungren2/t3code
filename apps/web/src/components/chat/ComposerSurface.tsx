@@ -124,7 +124,7 @@ function Footer({
       data-chat-composer-footer="true"
       className={cn("flex min-w-0 flex-nowrap items-center overflow-visible px-2 pb-2", className)}
     >
-      {leading ? <div className="me-2">{leading}</div> : null}
+      {leading ? <div className="relative me-2 empty:hidden">{leading}</div> : null}
       <div
         data-chat-composer-actions="right"
         data-chat-composer-transition-actions="true"

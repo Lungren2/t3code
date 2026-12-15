@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { msg, useGT, useMessages } from "gt-react";
+import { AnimatePresence, motion } from "motion/react";
+import { spring } from "~/lib/springs";
 import {
   CheckIcon,
   ChevronLeftIcon,
@@ -142,6 +144,27 @@ function useStopPhase(input: {
   return [stopPhase, setStopPhase] as const;
 }
 
+// Swap the glyph, never the live button. An outgoing submit/stop must not stay
+// in the form or be able to intercept clicks while its successor is active.
+function ActionGlyph({ state, children }: { state: string; children: ReactNode }) {
+  return (
+    <span aria-hidden className="pointer-events-none grid place-items-center">
+      <AnimatePresence>
+        <motion.span
+          key={state}
+          className="col-start-1 row-start-1 flex"
+          initial={{ opacity: 0, scale: 0.65 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={spring.fast}
+          exit={{ opacity: 0, scale: 0.65, transition: spring.fast.exit }}
+        >
+          {children}
+        </motion.span>
+      </AnimatePresence>
+    </span>
+  );
+}
+
 function StopGenerationButton({
   stopPhase,
   canOperateThread,
@@ -167,7 +190,7 @@ function StopGenerationButton({
         <button
           type="button"
           className={cn(
-            "flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 inset-shadow-control-highlight transition-colors duration-150 hover:bg-destructive active:inset-shadow-control-pressed active:shadow-none disabled:cursor-default disabled:opacity-64 disabled:hover:bg-destructive/90 [&_svg]:pointer-events-none",
+            "flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-destructive/90 text-white shadow-xs shadow-destructive/24 inset-shadow-control-highlight transition-[background-color,opacity,scale] spring-fast starting:opacity-0 motion-safe:starting:scale-90 hover:bg-destructive active:inset-shadow-control-pressed active:shadow-none disabled:cursor-default disabled:opacity-64 disabled:hover:bg-destructive/90 [&_svg]:pointer-events-none",
             insidePendingAction ? "size-8 sm:size-7" : "size-8 sm:h-8 sm:w-8",
           )}
           onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
@@ -188,9 +211,11 @@ function StopGenerationButton({
             : gt({ context: "verb, stops the running agent" })`Interrupt`
       }
     >
-      <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-        <rect x="2" y="2" width="8" height="8" rx="1.5" />
-      </svg>
+      <ActionGlyph state="stop">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+          <rect x="2" y="2" width="8" height="8" rx="1.5" />
+        </svg>
+      </ActionGlyph>
     </SharedTooltipTrigger>
   );
 }
@@ -561,7 +586,7 @@ export function ComposerSendButton({
           aria-label={label}
           aria-busy={busy || undefined}
           className={cn(
-            "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-all duration-150 enabled:cursor-pointer enabled:inset-shadow-control-highlight hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
+            "relative isolate flex h-9 w-9 items-center justify-center overflow-hidden rounded-full shadow-xs transition-[color,background-color,opacity,scale,box-shadow] spring-fast starting:opacity-0 motion-safe:starting:scale-90 enabled:cursor-pointer enabled:inset-shadow-control-highlight motion-safe:hover:scale-105 active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:shadow-none disabled:hover:scale-100 sm:h-8 sm:w-8 [&_svg]:pointer-events-none",
             stageBackdropVariant
               ? "bg-transparent text-white enabled:shadow-black/24 enabled:hover:brightness-110 disabled:opacity-64"
               : "bg-message-action text-message-action-foreground enabled:shadow-message-action/24 hover:bg-message-action-hover disabled:bg-foreground/12 disabled:text-muted-foreground",
@@ -572,21 +597,23 @@ export function ComposerSendButton({
               <StageBackdropButtonArt variant={stageBackdropVariant} />
             </span>
           ) : null}
-          {busy ? (
-            <Spinner size="sm" aria-hidden="true" />
-          ) : (
-            (children ?? (
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                <path
-                  d="M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            ))
-          )}
+          <ActionGlyph state={busy ? "busy" : label}>
+            {busy ? (
+              <Spinner size="sm" aria-hidden="true" />
+            ) : (
+              (children ?? (
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <path
+                    d="M7 11.5V2.5M7 2.5L3 6.5M7 2.5L11 6.5"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              ))
+            )}
+          </ActionGlyph>
         </button>
       </TooltipTrigger>
       <TooltipPopup>{tooltip}</TooltipPopup>

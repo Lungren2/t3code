@@ -1,12 +1,20 @@
 import type { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
 import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group";
 import type { VariantProps } from "class-variance-authority";
+import { AnimatePresence, motion } from "motion/react";
 import * as React from "react";
 
+import { spring } from "@/lib/springs";
 import { cn } from "~/lib/utils";
 import { Toggle as ToggleComponent, type toggleVariants } from "~/components/ui/toggle";
 
-const ToggleGroupContext = React.createContext<VariantProps<typeof toggleVariants>>({
+const ToggleGroupContext = React.createContext<
+  VariantProps<typeof toggleVariants> & {
+    highlightId?: string;
+    hovered?: string | null;
+    setHovered?: (value: string | null) => void;
+  }
+>({
   size: "default",
   variant: "default",
 });
@@ -21,7 +29,12 @@ function ToggleGroup({
 }: ToggleGroupPrimitive.Props & VariantProps<typeof toggleVariants>) {
   const size =
     sizeProp === undefined ? (variant === "segmented" ? "segmented" : "default") : sizeProp;
-  const value = { size, variant };
+  const highlightId = React.useId();
+  const [hovered, setHovered] = React.useState<string | null>(null);
+  const value =
+    variant === "segmented"
+      ? { size, variant, highlightId, hovered, setHovered }
+      : { size, variant };
   return (
     <ToggleGroupPrimitive
       className={cn(
@@ -43,6 +56,10 @@ function ToggleGroup({
       data-variant={variant}
       orientation={orientation}
       {...props}
+      onPointerLeave={(event) => {
+        props.onPointerLeave?.(event);
+        setHovered(null);
+      }}
     >
       <ToggleGroupContext value={value}>{children}</ToggleGroupContext>
     </ToggleGroupPrimitive>
@@ -60,6 +77,7 @@ function Toggle({
 
   const resolvedVariant = variant ?? context.variant;
   const resolvedSize = size ?? context.size;
+  const segmented = resolvedVariant === "segmented" && context.highlightId !== undefined;
 
   return (
     <ToggleComponent
@@ -69,8 +87,44 @@ function Toggle({
       size={resolvedSize}
       variant={resolvedVariant}
       {...props}
+      onPointerEnter={(event) => {
+        props.onPointerEnter?.(event);
+        if (!segmented || event.pointerType === "touch") return;
+        const inactive = event.currentTarget.matches(
+          ":disabled,[aria-disabled=true],[data-pressed]",
+        );
+        context.setHovered?.(inactive ? null : (props.value ?? null));
+      }}
     >
-      {children}
+      {segmented && (
+        <AnimatePresence>
+          {context.hovered === props.value && (
+            <motion.span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-background/55 group-data-pressed/segment:hidden dark:bg-input/32"
+              layoutId={context.highlightId}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={spring.fast}
+              exit={{ opacity: 0, transition: spring.fast.exit }}
+            />
+          )}
+        </AnimatePresence>
+      )}
+      {segmented && typeof children === "string" ? (
+        <span className="relative inline-grid">
+          <span
+            aria-hidden="true"
+            data-label={children}
+            className="invisible [font-variation-settings:var(--fluid-semibold)] after:content-[attr(data-label)]"
+          />
+          <span className="absolute inset-0 text-center [font-variation-settings:var(--fluid-normal)] transition-[font-variation-settings] duration-(--spring-fast-exit) ease-out group-data-pressed/segment:[font-variation-settings:var(--fluid-semibold)] group-data-pressed/segment:spring-fast">
+            {children}
+          </span>
+        </span>
+      ) : (
+        children
+      )}
     </ToggleComponent>
   );
 }
