@@ -110,6 +110,7 @@ import {
   timelineRowHistoryEndOrdinal,
   liveAnswerPreview,
   type MessagesTimelineRow,
+  foldCoordinationUpdates,
   type TimelineLatestRun,
 } from "./MessagesTimeline.logic";
 import { type ThreadFindMatch } from "./threadFind";
@@ -144,7 +145,7 @@ import {
   WorkGroupToggleTimelineRow,
 } from "./TimelineWorkGroupRows";
 import { ViewedImagesTimelineRow } from "./TimelineWorkEntryRow";
-import { UserMessageRow } from "./TimelineUserMessageRow";
+import { CoordinationHeader, UserMessageRow } from "./TimelineUserMessageRow";
 import {
   AssistantTimelineRow,
   AssistantMetaTimelineRow,
@@ -762,7 +763,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const rows = useStableRows(rawRows, listIdentityKey);
+  const stableRows = useStableRows(rawRows, listIdentityKey);
+  const [openUpdates, setOpenUpdates] = useState<ReadonlySet<string>>(() => new Set());
+  const folded =
+    findActive || revealedMessageId || historyControls?.gaps?.length
+      ? null
+      : foldCoordinationUpdates(stableRows, openUpdates);
+  const rows = folded?.rows ?? stableRows;
   const readAloudSettings = useClientSettings((settings) => settings.readAloud);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Lends the read-aloud player a way back to a reply that virtualization unmounted.
   useEffect(
@@ -1653,29 +1660,48 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
-  const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
-    <TimelineRowCtx value={sharedState}>
-      {gapControls(item.id)}
-      <div
-        className="messages-timeline-row-frame"
-        onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
-        onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
-        onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
-      >
+  const renderItem = ({ item }: { item: MessagesTimelineRow }) => {
+    const batch = folded?.batches.get(item.id);
+    const expanded = openUpdates.has(item.id);
+    return (
+      <TimelineRowCtx value={sharedState}>
+        {gapControls(item.id)}
         <div
-          ref={observeLaneWidth}
-          // An HTML preview can run wider than this lane, which stays the chat column's width.
-          className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
-          data-timeline-root="true"
+          className="messages-timeline-row-frame"
+          onPlayCapture={(event) => onAudioPlaybackChange(item.id, event)}
+          onPauseCapture={(event) => onAudioPlaybackChange(item.id, event)}
+          onEndedCapture={(event) => onAudioPlaybackChange(item.id, event)}
         >
-          <AudioPreviewUnmountContext value={onAudioUnmount}>
-            <TimelineRowContent row={item} />
-          </AudioPreviewUnmountContext>
+          <div
+            ref={observeLaneWidth}
+            // An HTML preview can run wider than this lane, which stays the chat column's width.
+            className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
+            data-timeline-root="true"
+          >
+            <AudioPreviewUnmountContext value={onAudioUnmount}>
+              {batch && (
+                <CoordinationHeader
+                  count={batch.count}
+                  latest={batch.latest}
+                  expanded={expanded}
+                  onToggle={() =>
+                    setOpenUpdates((previous) => {
+                      const next = new Set(previous);
+                      if (!next.delete(item.id)) next.add(item.id);
+                      return next;
+                    })
+                  }
+                />
+              )}
+              {(!batch || expanded) && <TimelineRowContent row={item} />}
+            </AudioPreviewUnmountContext>
+          </div>
         </div>
-      </div>
-    </TimelineRowCtx>
-  );
+      </TimelineRowCtx>
+    );
+  };
   const listExtraData = {
+    updates: folded?.batches,
     identity: listIdentityKey,
     rowCount: rows.length,
     sharedState,

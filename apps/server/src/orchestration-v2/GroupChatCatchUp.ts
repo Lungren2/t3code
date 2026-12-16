@@ -16,6 +16,9 @@ import { ServerSettingsService } from "../serverSettings.ts";
 import { groupMentionPrompt, handlingChatMessage, recordChatReads } from "./GroupChat.ts";
 import { noteGroupActivity } from "./GroupChatAttention.ts";
 import { makeGroupHistory } from "./GroupChatHistory.ts";
+import { type GroupTurn, groupTurnContext } from "./GroupTurnContext.ts";
+import { withInlineContext } from "./ContextHandoffDelivery.ts";
+import { projectHolonWork } from "./HolonContext.ts";
 
 interface CatchUpRequest {
   readonly threadId: ThreadId;
@@ -23,11 +26,12 @@ interface CatchUpRequest {
   readonly messageId: MessageId;
   readonly newMemberGroup?: string | undefined;
   readonly naturalGroup?: string | undefined;
+  readonly ordinaryTurn?: GroupTurn | undefined;
   readonly prompt: string;
   readonly steer?: boolean;
 }
 
-type CatchUpTarget = { room: string; seq: number; payload: string | null };
+type CatchUpTarget = { room: string; seq: number; payload: string | null; fromUser: number };
 
 // The queue holds the actual request, not a copy of the room. Resolve at provider delivery so
 // queueing, fallback from steer to start, and a new member's first prompt use the same cursor.
@@ -68,13 +72,35 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
     const group = member.groupId ? groupChatKey({ groupId: member.groupId }) : null;
     const [target] = mentionId
       ? yield* sql<CatchUpTarget>`
-        SELECT room,seq,payload FROM group_chat_messages
+        SELECT room,seq,payload,from_user AS fromUser FROM group_chat_messages
         WHERE id=${mentionId} AND room IN (${inbox}, ${group})
         AND (json_extract(payload,'$.mentionAll')=1 OR EXISTS (SELECT 1 FROM json_each(payload,'$.mentions') WHERE value=${threadId}))`
       : (newMemberGroup ?? request.naturalGroup) === member.groupId
-        ? yield* sql<CatchUpTarget>`SELECT room,last AS seq,NULL AS payload FROM group_chat_heads WHERE room=${group}`
+        ? yield* sql<CatchUpTarget>`SELECT room,last AS seq,NULL AS payload,0 AS fromUser FROM group_chat_heads WHERE room=${group}`
         : [];
-    if (!target) return;
+    const userMention = mentionId && target?.room === group && target.fromUser === 1;
+    let context: string | undefined;
+    if (member.groupId && (!mentionId || userMention)) {
+      if (userMention && request.steer) {
+        context = yield* projectHolonWork(threadId, member.groupId).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+        );
+      } else if (request.ordinaryTurn && request.naturalGroup === member.groupId) {
+        context = yield* groupTurnContext(request.ordinaryTurn, member.groupId).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+        );
+      }
+    }
+    const enrich = (text: string) => {
+      if (!context) return text;
+      const enriched = withInlineContext(context, text);
+      return enriched.length <= PROVIDER_SEND_TURN_MAX_INPUT_CHARS ? enriched : text;
+    };
+    const contextOnly = () =>
+      context
+        ? { text: enrich(request.prompt), accepted: Effect.void, onRead: undefined }
+        : undefined;
+    if (!target || target.seq === 0) return contextOnly();
     const { room, seq } = target;
     const place = room === inbox ? "inbox" : "group";
     const prompt =
@@ -102,19 +128,19 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
           : Effect.void;
       return request.steer ? { accepted: Effect.void, onRead: confirmed } : { accepted: confirmed };
     };
-    if (after >= seq) return { text: prompt, ...delivered(mentionId ? [seq] : []) };
+    if (after >= seq) return { text: enrich(prompt), ...delivered(mentionId ? [seq] : []) };
     if (countOnly) {
       const [unread] = yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM group_chat_messages
         WHERE room=${room} AND seq<=${seq} AND seq>MAX(${after},COALESCE((
           SELECT through_seq FROM group_chat_awareness WHERE room=${room} AND thread_id=${threadId}),0))
         AND (from_user=1 OR json_extract(payload,'$.author.threadId')<>${threadId})`;
-      if (!unread?.n) return;
+      if (!unread?.n) return contextOnly();
       const text =
         `[T3 group: ${unread.n} new message${unread.n === 1 ? "" : "s"}. Optional: t3_group_chat read, room group.]\n` +
         prompt;
-      if (text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) return;
+      if (text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) return contextOnly();
       return {
-        text,
+        text: enrich(text),
         accepted: noteGroupActivity(sql, room, threadId, seq),
       };
     }
@@ -148,7 +174,7 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
             ),
           );
     return {
-      text: history.text ? history.text + "\n\nCurrent request: " + prompt : prompt,
+      text: enrich(history.text ? history.text + "\n\nCurrent request: " + prompt : prompt),
       ...receipt,
       accepted: accepted.pipe(
         Effect.andThen(receipt.accepted),

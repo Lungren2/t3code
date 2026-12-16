@@ -67,6 +67,7 @@ import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { useCopyToClipboard } from "./useCopyToClipboard";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { useClientSettings } from "./useSettings";
+import { useThreadNaming } from "./useThreadNaming";
 import { canTurnThreadIntoProject, useThreadActions } from "./useThreadActions";
 
 function failureToast(title: string, error: unknown) {
@@ -113,6 +114,7 @@ export function useThreadActionMenu(input: {
     turnThreadIntoProject,
   } = useThreadActions();
   const setThreadGroups = useSetThreadGroups();
+  const changeNaming = useThreadNaming();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
@@ -163,6 +165,7 @@ export function useThreadActionMenu(input: {
       canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
       isPoppedOut: wasPoppedOut,
       canRename: onStartRename !== undefined,
+      titlePolicy: thread.titlePolicy,
       ...(groups ? { grouped: !!thread.group, groups } : {}),
       branch: thread.branch ?? null,
       isPinned: thread.pinnedAt != null,
@@ -198,6 +201,10 @@ export function useThreadActionMenu(input: {
           m(msg("Thread action unavailable")),
           new Error(m(msg("This connection cannot change threads."))),
         );
+        return;
+      }
+      if (action.startsWith("naming:")) {
+        await changeNaming(threadRef, thread.titlePolicy, action);
         return;
       }
       if (action.startsWith("snooze:")) {

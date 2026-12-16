@@ -53,7 +53,11 @@ import { AuthMcpClientAccess } from "./auth.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { ThreadGuestShare } from "./guestShare.ts";
 import { StoredThreadTags, ThreadTag } from "./threadTags.ts";
-import { ThreadTitleRegenerationOutcome } from "./threadTitle.ts";
+import {
+  ThreadTitlePolicy,
+  ThreadTitlePolicyChange,
+  ThreadTitleRegenerationOutcome,
+} from "./threadTitle.ts";
 import { ThreadToolOverrides } from "./agentTools.ts";
 import {
   OrchestrationSearchThreadsInput,
@@ -581,6 +585,7 @@ export type ThreadGroup = typeof ThreadGroup.Type;
 
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
+  titlePolicy: Schema.optional(ThreadTitlePolicy),
   id: ThreadId,
   projectId: ProjectId,
   title: TrimmedNonEmptyString,
@@ -2632,6 +2637,7 @@ export type OrchestrationV2LatestVisibleMessageSummary =
   typeof OrchestrationV2LatestVisibleMessageSummary.Type;
 
 export const OrchestrationV2ThreadShell = Schema.Struct({
+  titlePolicy: Schema.optional(ThreadTitlePolicy),
   ...OrchestrationV2CreationFields,
   id: ThreadId,
   projectId: ProjectId,
@@ -2727,6 +2733,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
 export type OrchestrationV2ThreadShell = typeof OrchestrationV2ThreadShell.Type;
 
 export const OrchestrationV2ThreadShellPatch = Schema.Struct({
+  titlePolicy: OrchestrationV2ThreadShell.fields.titlePolicy,
   createdBy: Schema.optionalKey(OrchestrationV2ThreadShell.fields.createdBy),
   creationSource: Schema.optionalKey(OrchestrationV2ThreadShell.fields.creationSource),
   projectId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.projectId),
@@ -3880,6 +3887,7 @@ export const OrchestrationV2Command = Schema.Union([
     type: Schema.Literal("thread.metadata.update"),
     commandId: CommandId,
     threadId: ThreadId,
+    titlePolicyChange: Schema.optional(ThreadTitlePolicyChange),
     title: Schema.optional(TrimmedNonEmptyString),
     regenerateTitle: Schema.optional(Schema.Boolean),
     branch: Schema.optional(Schema.NullOr(GitRefName)),

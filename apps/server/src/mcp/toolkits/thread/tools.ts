@@ -18,6 +18,9 @@ import {
   OrchestrationV2DispatchCommandResult,
   ThreadGroup,
   GroupChatMentions,
+  GroupWorkChange,
+  GroupWorkItem,
+  ThreadTitlePolicyChange,
   ThreadId,
   RunId,
   NonNegativeInt,
@@ -97,6 +100,43 @@ const ThreadGroupTool = Tool.make("t3_thread_group", {
 })
   .annotate(Tool.Title, "Group a thread")
   .annotate(Tool.Strict, true)
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileThreadGroupsOff);
+
+const report = ThreadTitlePolicyChange.members[2].fields;
+const ThreadReportTool = Tool.make("t3_thread_report", {
+  ...commandTool,
+  description:
+    "Only when given runId and expectedRevision: update this thread's sidebar activity (null clears); title only for a lasting change in responsibility. Name work, not people. No private details.",
+  parameters: Schema.Struct({
+    runId: report.runId,
+    expectedRevision: report.expectedRevision,
+    title: report.title,
+    activity: report.activity,
+  }),
+})
+  .annotate(Tool.Destructive, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileThreadGroupsOff);
+
+const GroupWorkTool = Tool.make("t3_group_work", {
+  ...commandTool,
+  description:
+    "Shared group work. Read a page or one id for evidence. Write with current revision and change (arrays replace); ready needs evidence, acceptance needs independent review. Never share private data. Assignment does not wake anyone.",
+  parameters: Schema.Struct({
+    id: Schema.optional(GroupWorkItem.fields.id),
+    cursor: Schema.optional(NonNegativeInt),
+    revision: Schema.optional(NonNegativeInt),
+    change: Schema.optional(Schema.Union([GroupWorkChange.members[1], GroupWorkChange.members[2]])),
+  }),
+  success: Schema.Struct({ message: Schema.String }),
+  dependencies: [
+    ...commandTool.dependencies,
+    SqlClient.SqlClient,
+    ServerConfig.ServerConfig,
+    FileSystem.FileSystem,
+    DocumentText.DocumentText,
+  ],
+})
   .annotate(Tool.Destructive, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileThreadGroupsOff);
 
@@ -314,6 +354,8 @@ export const ThreadToolkit = Toolkit.make(
   ThreadTransferTool,
   ThreadOrganizeTool,
   ThreadGroupTool,
+  ThreadReportTool,
+  GroupWorkTool,
   GroupChatTool,
   PendingRequestTool,
   QueueTool,

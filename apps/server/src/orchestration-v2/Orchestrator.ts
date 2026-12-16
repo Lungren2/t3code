@@ -34,6 +34,7 @@ import {
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   isProviderNativeSubagentThread,
+  threadTitlePolicyOf,
   MessageId,
   type NodeId,
   type ModelSelection,
@@ -106,6 +107,7 @@ import {
   turnItemsSinceContextBoundary,
 } from "./contextBoundary.ts";
 import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
+import { changeThreadTitlePolicy, replaceThreadTitle } from "./ThreadTitlePolicy.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
@@ -5547,6 +5549,48 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       markUnreadVisitedAt = DateTime.subtract(latestRunCompletedAt, { milliseconds: 1 });
     }
+    let policyUpdate: ReturnType<typeof changeThreadTitlePolicy> = null;
+    if (command.type === "thread.metadata.update" && command.titlePolicyChange !== undefined) {
+      const change = command.titlePolicyChange;
+      const invalid = (cause: string) =>
+        new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause,
+        });
+      if (
+        command.title !== undefined ||
+        command.regenerateTitle !== undefined ||
+        command.branch !== undefined ||
+        command.worktreePath !== undefined ||
+        command.limitRecovery !== undefined ||
+        command.continuation !== undefined ||
+        command.linkedPullRequest !== undefined
+      ) {
+        return yield* invalid("Change the naming policy separately from other metadata.");
+      }
+      if (change.action === "report") {
+        if (
+          !thread.group ||
+          !(yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
+        )
+          return yield* invalid("Reporting a title or activity requires an active thread group.");
+        const shell = yield* projectionStore
+          .getThreadShell(thread.id)
+          .pipe(mapDispatchError(command));
+        if (
+          thread.archivedAt !== null ||
+          shell?.activeRunId !== change.runId ||
+          shell.activityRunStatus !== "running" ||
+          (yield* stopReachedRun(command, thread.id, change.runId))
+        ) {
+          return yield* invalid("Only the current running turn can report a title or activity.");
+        }
+      }
+      policyUpdate = changeThreadTitlePolicy(thread, change);
+      if (typeof policyUpdate === "string") return yield* invalid(policyUpdate);
+      if (policyUpdate === null) return;
+    }
     const updatedThread: OrchestrationV2AppThread = (() => {
       switch (command.type) {
         case "thread.archive":
@@ -5674,12 +5718,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         case "thread.tool-overrides.set":
           return { ...thread, toolOverrides: command.toolOverrides };
-        case "thread.group.set":
+        case "thread.group.set": {
+          const prior = threadTitlePolicyOf(thread);
+          const grouped = {
+            ...thread,
+            group: command.group,
+            ...(thread.group && command.group?.id !== thread.group.id
+              ? {
+                  titlePolicy: {
+                    mode: prior.mode,
+                    revision: prior.revision + 1,
+                    undoTitle: prior.undoTitle,
+                  },
+                }
+              : {}),
+          };
           return groupSnoozedUntil === null
-            ? { ...thread, group: command.group }
+            ? grouped
             : {
-                ...thread,
-                group: command.group,
+                ...grouped,
                 snoozedUntil: groupSnoozedUntil,
                 limitRecovery: thread.limitRecovery
                   ? { ...thread.limitRecovery, snooze: false }
@@ -5687,6 +5744,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 snoozedAt: now,
                 updatedAt: now,
               };
+        }
         case "thread.tag.set": {
           const current = thread.tags ?? [];
           return {
@@ -5738,7 +5796,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   };
           return {
             ...thread,
-            ...(command.title === undefined ? {} : { title: command.title, titleRenamed: true }),
+            ...(command.title === undefined
+              ? policyUpdate
+              : replaceThreadTitle(thread, command.title, "fixed")),
             ...(command.limitRecovery === undefined ? {} : { limitRecovery }),
             ...(command.limitRecovery !== undefined &&
             limitRecovery?.snooze === true &&
@@ -6132,7 +6192,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ...thread,
                 ...(command.title === undefined
                   ? {}
-                  : { title: command.title, titleRenamed: false }),
+                  : replaceThreadTitle(thread, command.title, threadTitlePolicyOf(thread).mode)),
                 ...(command.outcome === undefined
                   ? {}
                   : {
@@ -18646,6 +18706,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "queued-run.reorder" ||
           // A group the thread already has changes nothing; a launch claims its command id this way.
           command.type === "thread.group.set" ||
+          (command.type === "thread.metadata.update" && command.titlePolicyChange !== undefined) ||
           (command.type === "thread.delete" && command.onlyIfUnused === true),
         (_planned) =>
           new OrchestratorDispatchError({

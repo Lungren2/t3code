@@ -505,9 +505,13 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
       assert.isTrue(whileOff.some((tool) => tool.name === "t3_thread_organize"));
       assert.deepEqual(
         whileOff
-          .filter((tool) =>
-            /group/i.test(JSON.stringify([tool.name, tool.description, tool.inputSchema])),
-          )
+          .filter((tool) => {
+            // Grouped completion on delegate_task is unrelated to thread groups.
+            const schema = JSON.stringify(tool.inputSchema, (key, value) =>
+              tool.name === "delegate_task" && key === "mode" ? undefined : value,
+            );
+            return /group/i.test(tool.name + tool.description + schema);
+          })
           .map((tool) => tool.name),
         [],
       );
@@ -541,6 +545,33 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
       assert.deepEqual(yield* groupOf(first), group);
       assert.deepEqual(yield* groupOf(yield* launch(agent(true), "Second worker")), group);
       assert.deepEqual((yield* listed(agent(true))).group, group);
+
+      const create = {
+        revision: 0,
+        change: { type: "create", id: "import", ownerId: parent, title: "Validate importer" },
+      };
+      const hidden = yield* call(agent(false), "t3_group_work", create).pipe(Effect.flip);
+      assert.include(String(hidden), "not found");
+      const created = yield* call(agent(true), "t3_group_work", create);
+      assert.isFalse(created.isError, JSON.stringify(created.content));
+      assert.isTrue(
+        (yield* call(agent(true), "t3_group_work", {
+          revision: 1,
+          change: { type: "update", id: "import", ownerId: first },
+        })).isError,
+      );
+      const detail = yield* call(agent(true), "t3_group_work", { id: "import" });
+      assert.include(JSON.stringify(detail.structuredContent), "Validate importer");
+      const shell = yield* projections.getThreadShell(parent);
+      const report = {
+        runId: shell?.activeRunId,
+        expectedRevision: 0,
+        activity: "Validating importer",
+      };
+      const reported = yield* call(agent(true), "t3_thread_report", report);
+      // A queued/startup turn has not yet received its prompt revision.
+      assert.include(JSON.stringify(reported.content), "Only the current running turn");
+      assert.isUndefined((yield* projections.getThreadShell(parent))?.titlePolicy?.activity);
 
       // A retry groups nothing: not a thread launched while off, nor one the user took out.
       assert.equal(yield* launch(agent(true), "Launched while off", offRetry), ungrouped);

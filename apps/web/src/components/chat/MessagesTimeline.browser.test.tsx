@@ -1373,6 +1373,30 @@ const SENDER_THREAD_ID = ThreadId.make("thread-sender");
 const AGENT_MESSAGE = "Review finished\n\nThe migration drops the index before backfilling it.";
 
 describe("MessagesTimeline agent messages", () => {
+  it("folds incoming steers together without hiding a user's own steer", async () => {
+    setup();
+    const incoming = {
+      createdBy: "agent",
+      inputIntent: "steer",
+      senderThreadId: SENDER_THREAD_ID,
+    } as const;
+    await using screen = await renderTimeline([
+      message("First update", incoming, "first"),
+      message("Second update", incoming, "second"),
+      message("Please stop here", { inputIntent: "steer" }, "mine"),
+      message("After user input", incoming, "last"),
+    ]);
+    const toggle = screen.button(/^Agent updates/);
+    expect(toggle.textContent).toContain("Second update");
+    expect(screen.text()).not.toContain("First update");
+    expect(screen.text()).toContain("Please stop here");
+    expect(screen.text()).toContain("After user input");
+    await click(toggle);
+    expect(screen.text()).toContain("First update");
+    await click(screen.button(/^Agent updates/));
+    expect(screen.text()).not.toContain("First update");
+  });
+
   it("folds a message from another agent into a one-line preview", async () => {
     setup();
     const onOpenThread = vi.fn();

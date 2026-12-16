@@ -49,7 +49,15 @@ On web and desktop, drag a thread in **Active** to change its position. When a t
 
 Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so web, desktop, and mobile all follow it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
 
-On web and desktop, groups start collapsed. Click the group name to open its conversation or the arrow to show its threads. The sidebar remembers which groups you expand. The group shows its latest message; each member shows its own latest post to that group. Private replies never appear in those previews. Group messages stay on the machine where you post them.
+On web and desktop, groups start collapsed. Click the group name to open its conversation or the arrow to show its threads. The sidebar remembers which groups you expand. The group shows its latest message. A member can show its current activity below its title, or its latest group post when there’s no activity to show. Private replies never appear in group previews. Group messages stay on the machine where you post them.
+
+Open a grouped thread’s menu and choose **Thread naming**. **Automatic** lets the title follow changes in responsibility, **Suggested** lets you review changes with the lightbulb beside the activity, and **Fixed** keeps your chosen title. Renaming a thread yourself or undoing a rename sets it to **Fixed**. You can switch modes again or choose **Clear activity subtitle** without changing the title.
+
+Title and activity updates happen during regular turns. They don't start a separate naming run. After a successful compaction, the next eligible turn can reassess the title. A background copy that was only prepared or discarded doesn't trigger a rename.
+
+Open **Work** in a group to track tasks, decisions and constraints on that machine. Choose **Create work item** on a message to keep the source attached. Assign a thread, connect dependencies, and add evidence before requesting review. **Ready for review** is not acceptance. You or an independent coordinator can accept work once its dependencies are accepted. Editing a source message or reopening an accepted dependency flags affected work for review.
+
+Use **Pin coordinator** in **Work** to choose a member. **Ask coordinator** adds its mention to your draft; nothing is sent until you send the message. You can pause, replace or remove the coordinator without losing group work. Assigning work alone doesn't start a turn or grant permission to act. In a thread, expand **Agent updates** to see incoming updates grouped during the same turn.
 
 Group updates should be short. Agents are asked to keep detailed results in their normal thread replies. Click the sender's name to open that thread. Hover over the name to see the project, machine, branch, model and linked pull requests.
 

@@ -7,6 +7,7 @@ import {
   ThreadId,
   type ChatAttachment,
   type GroupChatInput,
+  type GroupWorkChange,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Layer from "effect/Layer";
@@ -28,6 +29,7 @@ import {
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
+import workMigration from "../persistence/Migrations/142_GroupWork.ts";
 import reads from "../persistence/Migrations/141_GroupChatReads.ts";
 import rewind from "../persistence/Migrations/140_GroupChatRewind.ts";
 import attention from "../persistence/Migrations/139_GroupChatAttention.ts";
@@ -84,6 +86,7 @@ it.effect(
       });
       yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT, payload_json TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`;
       yield* previews;
+      yield* workMigration;
       const a = ThreadId.make("a"),
         b = ThreadId.make("b"),
         joiningId = ThreadId.make("joining"),
@@ -138,6 +141,61 @@ it.effect(
       const readers = Effect.fn("readers")(function* (messageId: string) {
         return (yield* act({ type: "read", messageId })).messages[0]?.seenBy;
       });
+      const work = (change: GroupWorkChange, revision: number, caller?: ThreadId) =>
+        act({ type: "work", revision, change }, caller);
+      const initial = yield* act({ type: "read" });
+      expect(initial.work).toEqual({ revision: 0, coordinatorId: null, paused: false, items: [] });
+      const pin = { type: "coordinator", threadId: a, paused: false } as const;
+      const assign = { type: "create", id: "proof", title: "Verify", ownerId: b } as const;
+      expect(yield* Effect.isFailure(act({ type: "work" }, outside))).toBe(true);
+      expect(
+        yield* Effect.isFailure(
+          groupChat(sql, threads, { room: { threadId: a }, action: { type: "work" } }),
+        ),
+      ).toBe(true);
+      expect(yield* Effect.isFailure(work(pin, 0, a))).toBe(true);
+      expect(yield* Effect.isFailure(work({ ...pin, threadId: outside }, 0))).toBe(true);
+      yield* work(pin, 0);
+      expect(yield* Effect.isFailure(work(assign, 0, a))).toBe(true);
+      yield* work({ ...pin, paused: true }, 1);
+      expect(yield* Effect.isFailure(work(assign, 2, a))).toBe(true);
+      yield* work(pin, 2);
+      yield* work(assign, 3, a);
+      const submit = {
+        type: "update",
+        id: "proof",
+        status: "ready",
+        evidence: ["Verified"],
+      } as const;
+      const accept = { type: "update", id: "proof", status: "accepted" } as const;
+      expect(yield* Effect.isFailure(work(accept, 4))).toBe(true);
+      expect(yield* Effect.isFailure(work(submit, 4, a))).toBe(true);
+      expect(yield* Effect.isFailure(work({ ...submit, evidence: [] }, 4, b))).toBe(true);
+      yield* work(submit, 4, b);
+      expect(yield* Effect.isFailure(work(accept, 5, b))).toBe(true);
+      yield* work({ ...pin, threadId: b }, 5);
+      expect(yield* Effect.isFailure(work(accept, 6, a))).toBe(true);
+      expect(yield* Effect.isFailure(work(accept, 6, b))).toBe(true);
+      yield* work(pin, 6);
+      const acceptedWork = (yield* work(accept, 7, a)).work!;
+      expect(acceptedWork.items[0]).toMatchObject({
+        status: "accepted",
+        ownerId: b,
+        evidence: ["Verified"],
+      });
+      // Leaving and returning between reads cannot resurrect the old coordinator's authority.
+      for (const group of ["other", "room"]) {
+        yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json,'$.group.id',${group}) WHERE thread_id=${a}`;
+      }
+      expect((yield* act({ type: "work" }, a)).work).toEqual({
+        ...acceptedWork,
+        coordinatorId: null,
+        revision: 9,
+      });
+      expect(yield* Effect.isFailure(work({ ...assign, id: "second" }, 9, a))).toBe(true);
+      expect((yield* readHeads)[0]).toMatchObject({ last: 0, version: 0, workRevision: 9 });
+      expect(yield* sql`SELECT * FROM group_chat_attention`).toEqual([]);
+      expect(wakes).toEqual([]);
       const passive = (yield* act({ type: "post", id: "passive", text: "Note", mentions: [] }))
         .messages[0]!;
       expect(wakes).toEqual([]);
@@ -610,18 +668,79 @@ it.effect(
           edit: { id: preview.id, token },
         });
       expect(yield* Effect.isFailure(replace(beforeEdit.token))).toBe(true);
+      const outdated = (yield* act(preview)).editPreview!;
+      const base = (yield* act({ type: "work" })).work!.revision;
+      expect(
+        yield* Effect.isFailure(
+          work({ ...assign, id: "unknown", sourceMessageId: "missing" }, base),
+        ),
+      ).toBe(true);
+      yield* work({ ...assign, id: "policy", kind: "decision", sourceMessageId: preview.id }, base);
+      yield* work({ ...assign, id: "feature", dependencies: ["policy"] }, base + 1);
+      yield* work({ ...assign, id: "build", dependencies: ["feature"] }, base + 2);
+      yield* work({ ...assign, id: "tail", sourceMessageId: "after-edit-target" }, base + 3);
+      expect(
+        yield* Effect.isFailure(
+          work({ type: "update", id: "policy", dependencies: ["build"] }, base + 4),
+        ),
+      ).toBe(true);
+      expect(yield* Effect.isFailure(work({ ...submit, id: "feature" }, base + 4, b))).toBe(true);
+      yield* work({ ...submit, id: "policy" }, base + 4, b);
+      yield* work({ ...accept, id: "policy" }, base + 5);
+      yield* work({ ...submit, id: "feature" }, base + 6, b);
+      yield* work({ ...accept, id: "feature" }, base + 7);
+      const revised = (yield* work(
+        { type: "update", id: "policy", title: "Changed decision" },
+        base + 8,
+      )).work!;
+      expect(revised.items.map((item) => item.status)).toEqual([
+        "accepted",
+        "stale",
+        "stale",
+        "stale",
+        "open",
+      ]);
+      yield* work({ ...submit, id: "policy" }, base + 9, b);
+      expect(yield* Effect.isFailure(replace(outdated.token))).toBe(true);
       const impact = (yield* act(preview)).editPreview!;
       expect(impact.messageCount).toBe(2);
       const cut = start.messages[0]!.seq;
       yield* sql`INSERT INTO group_chat_summaries VALUES('group:room',0,'fixture',${cut},'old')`;
       const updated = (yield* replace(impact.token)).messages[0]!;
       expect(updated.seq).toBeGreaterThan(cut);
+      const rewound = (yield* act({ type: "read" })).work!;
+      expect(rewound.items[0]).toEqual(acceptedWork.items[0]);
+      expect(rewound.items.slice(1)).toMatchObject([
+        { id: "policy", sourceMessageId: updated.id, status: "stale" },
+        { id: "feature", status: "stale" },
+        { id: "build", status: "stale" },
+        { id: "tail", sourceMessageId: null, status: "stale" },
+      ]);
       expect((yield* act({ type: "read" })).messages.filter((m) => m.seq >= cut)).toEqual([
         updated,
       ]);
       expect((yield* readHeads).find((h) => h.room === "group:room")?.rewindSeq).toBe(updated.seq);
       expect(yield* sql`SELECT 1 FROM group_chat_summaries WHERE through_seq>=${cut}`).toEqual([]);
       expect(yield* Effect.isFailure(replace(impact.token))).toBe(true);
+
+      // A coordinator cannot pass their own submission to someone else and accept it.
+      const rev = rewound.revision;
+      yield* work(pin, rev);
+      yield* work({ ...assign, id: "self", ownerId: a }, rev + 1, a);
+      yield* work({ ...submit, id: "self" }, rev + 2, a);
+      const handoff = { type: "update", id: "self", ownerId: b } as const;
+      expect(yield* Effect.isFailure(work({ ...handoff, status: "ready" }, rev + 3, a))).toBe(true);
+      const reassigned = (yield* work(handoff, rev + 3, a)).work!;
+      expect(reassigned.items.at(-1)).toMatchObject({ ownerId: b, status: "stale" });
+      expect(yield* Effect.isFailure(work({ ...accept, id: "self" }, rev + 4, a))).toBe(true);
+      const remove = { type: "remove", id: "self" } as const;
+      expect(yield* Effect.isFailure(work(remove, rev + 4, a))).toBe(true);
+      expect(yield* Effect.isFailure(work({ ...remove, id: "policy" }, rev + 4))).toBe(true);
+      expect(yield* Effect.isFailure(work(remove, rev + 3))).toBe(true);
+      const pruned = (yield* work(remove, rev + 4)).work!;
+      expect(pruned.items).toEqual(rewound.items);
+      expect((yield* act({ type: "work" })).work).toEqual(pruned);
+      expect((yield* act({ type: "read", messageId: updated.id })).messages).toEqual([updated]);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

@@ -1,10 +1,19 @@
-import type { ContextMenuItem, KeybindingCommand, ThreadGroup } from "@t3tools/contracts";
+import type {
+  ContextMenuItem,
+  KeybindingCommand,
+  ThreadGroup,
+  ThreadTitleMode,
+  ThreadTitlePolicy,
+  ThreadTitlePolicyChange,
+} from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
+  | "thread-naming"
+  | ThreadNamingAction
   | "find"
   | "popout"
   | "new-thread-on-branch"
@@ -111,6 +120,7 @@ export interface ThreadActionMenuState {
   readonly isPoppedOut?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
+  readonly titlePolicy?: ThreadTitlePolicy | undefined;
   readonly grouped?: boolean;
   /** The groups this thread can join. */
   readonly groups?: ReadonlyArray<ThreadGroup>;
@@ -265,6 +275,84 @@ function withShortcutDetails(
     const label = command ? shortcutLabel(command) : null;
     return label ? { ...item, detail: label } : item;
   });
+}
+
+export type ThreadNamingAction =
+  `naming:${ThreadTitleMode | "accept" | "decline" | "undo" | "clearActivity"}`;
+
+export function threadNamingChange(
+  action: ThreadActionMenuId,
+  policy: ThreadTitlePolicy | undefined,
+): ThreadTitlePolicyChange | null {
+  if (!policy) return null;
+  const expectedRevision = policy.revision;
+  switch (action) {
+    case "naming:automatic":
+      return { action: "mode", mode: "automatic", expectedRevision };
+    case "naming:suggested":
+      return { action: "mode", mode: "suggested", expectedRevision };
+    case "naming:fixed":
+      return { action: "mode", mode: "fixed", expectedRevision };
+    case "naming:accept":
+      return policy.suggestion ? { action: "accept", expectedRevision } : null;
+    case "naming:decline":
+      return policy.suggestion ? { action: "decline", expectedRevision } : null;
+    case "naming:undo":
+      return policy.undoTitle ? { action: "undo", expectedRevision } : null;
+    case "naming:clearActivity":
+      return policy.activity ? { action: "clearActivity", expectedRevision } : null;
+    default:
+      return null;
+  }
+}
+
+function namingItems(
+  state: Pick<ThreadActionMenuState, "titlePolicy" | "canOperate" | "grouped">,
+  resolve: MessageResolver,
+): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  const policy = state.titlePolicy;
+  if (!state.canOperate || !policy) return [];
+  const children: ContextMenuItem<ThreadNamingAction>[] = state.grouped
+    ? [
+        {
+          id: "naming:automatic",
+          label: resolve(msg("Automatic")),
+          checked: policy.mode === "automatic",
+        },
+        {
+          id: "naming:suggested",
+          label: resolve(msg("Suggested")),
+          checked: policy.mode === "suggested",
+        },
+        { id: "naming:fixed", label: resolve(msg("Fixed")), checked: policy.mode === "fixed" },
+      ]
+    : [];
+  if (policy.suggestion) {
+    if (state.grouped) {
+      children.push({
+        id: "naming:accept",
+        label: resolve(msg`Accept “${{ title: policy.suggestion }}”`),
+        separatorBefore: true,
+      });
+    }
+    children.push({ id: "naming:decline", label: resolve(msg("Decline title suggestion")) });
+  }
+  if (policy.undoTitle) {
+    children.push({
+      id: "naming:undo",
+      label: resolve(msg`Undo rename and lock “${{ title: policy.undoTitle }}”`),
+      separatorBefore: children.length > 0,
+    });
+  }
+  if (policy.activity) {
+    children.push({
+      id: "naming:clearActivity",
+      label: resolve(msg("Clear activity subtitle")),
+      separatorBefore: children.length > 0,
+    });
+  }
+  if (!children.length) return [];
+  return [{ id: "thread-naming", label: resolve(msg("Thread naming")), children }];
 }
 
 function snoozeChildren(
@@ -469,6 +557,7 @@ export function buildSidebarThreadMenuItems(
         label: resolve(msg("Rename…")),
         disabled: state.canRename === false,
       },
+      ...namingItems(state, resolve),
       ...(state.supports.titleRegeneration
         ? [
             {
@@ -608,6 +697,7 @@ export function buildThreadActionMenuItems(
       disabled: state.canRename === false,
       separatorBefore: true,
     },
+    ...namingItems(state, resolve),
     ...(state.supports.titleRegeneration
       ? [
           {

@@ -26,6 +26,7 @@ import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ordinaryChatWrite, exclusiveChatEdit, planEdit, removeSuffix } from "./GroupChatEdit.ts";
 import { GROUP_READ_PREVIEW_CHARS, readersFor, saveReads } from "./GroupChatReads.ts";
+import { readGroupWork, changeGroupWork, invalidateGroupSources } from "./GroupWork.ts";
 import { applyGroupRollback } from "./GroupChatRollback.ts";
 import { noteGroupActivity, recordAttention } from "./GroupChatAttention.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
@@ -113,11 +114,12 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
     last: number;
     version: number;
     receiptVersion: number;
+    workRevision: number;
     rewindSeq: number | null;
     sender: string | null;
     text: string | null;
     previews: string;
-  }>`SELECT h.room,h.last,h.version,h.receipt_version AS receiptVersion,h.rewind_seq AS rewindSeq,
+  }>`SELECT h.room,h.last,h.version,h.work_revision AS workRevision,h.receipt_version AS receiptVersion,h.rewind_seq AS rewindSeq,
       CASE WHEN latest.from_user=0 THEN substr(json_extract(latest.payload,'$.author.title'),1,80) END AS sender,
       substr(json_extract(latest.payload,'$.text'),1,160) AS text,
       json_group_object(t.thread_id,substr(json_extract(post.payload,'$.text'),1,160))
@@ -134,25 +136,28 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
       ORDER BY p.seq DESC LIMIT 1)
     GROUP BY h.room`;
   const responding = yield* chatResponses(sql);
-  return rows.map(({ room, last, version, receiptVersion, rewindSeq, sender, text, previews }) => ({
-    room,
-    last,
-    version,
-    receiptVersion,
-    ...(rewindSeq === null ? {} : { rewindSeq }),
-    ...(responding.has(room) ? { responding: responding.get(room)! } : {}),
-    ...(text === null
-      ? {}
-      : {
-          preview: {
-            sender,
-            text: snippet(text),
-            byThread: Object.fromEntries(
-              Object.entries(decodePreviews(previews)).map(([id, body]) => [id, snippet(body)]),
-            ),
-          },
-        }),
-  }));
+  return rows.map(
+    ({ room, last, version, receiptVersion, workRevision, rewindSeq, sender, text, previews }) => ({
+      room,
+      last,
+      version,
+      receiptVersion,
+      ...(workRevision ? { workRevision } : {}),
+      ...(rewindSeq === null ? {} : { rewindSeq }),
+      ...(responding.has(room) ? { responding: responding.get(room)! } : {}),
+      ...(text === null
+        ? {}
+        : {
+            preview: {
+              sender,
+              text: snippet(text),
+              byThread: Object.fromEntries(
+                Object.entries(decodePreviews(previews)).map(([id, body]) => [id, snippet(body)]),
+              ),
+            },
+          }),
+    }),
+  );
 });
 
 // Each invalidation reads a fresh snapshot. A burst of acceptances only needs one queued refresh.
@@ -347,6 +352,16 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
       : [yield* liveThread(threads, room.threadId)];
   if (!members.length) return yield* error("This group has no active members.");
 
+  if ("groupId" in room && actor && !members.some((member) => member.id === actor.id))
+    return yield* error("Not a current member of this group.");
+  if (action.type === "work") {
+    if (!("groupId" in room)) return yield* error("Work belongs to a group, not an inbox.");
+    const work = action.change
+      ? yield* changeGroupWork(sql, room.groupId, action.revision, action.change, actorId)
+      : yield* readGroupWork(sql, room.groupId);
+    if (action.change && work.revision !== action.revision) yield* notifyHeads();
+    return { messages: [], more: false, work };
+  }
   if (action.type === "receipts") {
     if (actor) return yield* error("Read receipts are for the chat owner.");
     const readers = yield* readersFor(sql, key, action.seqs);
@@ -370,6 +385,9 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
     if (actor && "groupId" in room && action.before === undefined && rows[0])
       yield* noteGroupActivity(sql, key, actor.id, rows[0].seq);
     return {
+      ...("groupId" in room && action.before === undefined && !action.omitWork && !actor
+        ? { work: yield* readGroupWork(sql, room.groupId) }
+        : {}),
       messages: rows.slice(0, limit).reverse().map(readRow),
       more: rows.length > limit,
       members: members.map(({ id, title }) => ({ id, title })),
@@ -499,7 +517,11 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
       };
       const encoded = encode(payload);
       const persist = Effect.gen(function* () {
-        if (original) yield* removeSuffix(sql, key, original.seq);
+        if (original) {
+          if ("groupId" in room)
+            yield* invalidateGroupSources(sql, room.groupId, original.seq, action.id);
+          yield* removeSuffix(sql, key, original.seq);
+        }
         const [row] = yield* sql<{
           seq: number;
         }>`INSERT INTO group_chat_messages(room,id,payload,from_user)
@@ -645,6 +667,7 @@ export function groupChat(sql: Sql, threads: Threads, input: GroupChatInput, act
   if (
     input.action.type === "read" ||
     input.action.type === "receipts" ||
+    (input.action.type === "work" && !input.action.change) ||
     input.action.type === "previewEdit"
   )
     return operation;

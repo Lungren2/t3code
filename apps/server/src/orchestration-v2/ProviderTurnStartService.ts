@@ -1750,6 +1750,23 @@ export const layer: Layer.Layer<
         }),
       );
       const slashCommand = isSlashCommandMessage(providerMessage);
+      const naturalGroup =
+        providerMessage.createdBy === "user" &&
+        providerMessage.scheduledTaskId === undefined &&
+        run.outputSchema === undefined
+          ? projection.thread.group?.id
+          : undefined;
+      const ordinaryTurn =
+        naturalGroup &&
+        !manualResume &&
+        !providerMessage.workflowScript &&
+        !providerMessage.notification &&
+        !run.restartContinuationOfRunId &&
+        !run.usageLimitContinuationOfRunId &&
+        !run.delegatedTaskId &&
+        !isProviderCommand(providerMessage)
+          ? { thread: projection.thread, run, contextBoundary }
+          : undefined;
       const catchUp =
         slashCommand || (manualResume && !unsentResumeMessage)
           ? undefined
@@ -1757,12 +1774,8 @@ export const layer: Layer.Layer<
               threadId,
               attemptId: attempt.id,
               messageId: providerMessage.id,
-              naturalGroup:
-                providerMessage.createdBy === "user" &&
-                providerMessage.scheduledTaskId === undefined &&
-                run.outputSchema === undefined
-                  ? projection.thread.group?.id
-                  : undefined,
+              naturalGroup,
+              ordinaryTurn,
               newMemberGroup:
                 run.ordinal === 1 && providerMessage.createdBy === "user"
                   ? providerMessage.context?.groupCatchUp

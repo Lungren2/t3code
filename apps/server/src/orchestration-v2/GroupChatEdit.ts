@@ -21,8 +21,8 @@ export const planEdit = Effect.fn("GroupChat.planEdit")(function* (
   fromSeq: number,
   members: readonly { id: ThreadId; title: string }[],
 ) {
-  const [head] = yield* sql<{ version: number; messageCount: number }>`
- SELECT version,(SELECT COUNT(*) FROM group_chat_messages WHERE room=${key} AND seq>=${fromSeq}) AS messageCount
+  const [head] = yield* sql<{ version: number; workRevision: number; messageCount: number }>`
+ SELECT version,work_revision AS workRevision,(SELECT COUNT(*) FROM group_chat_messages WHERE room=${key} AND seq>=${fromSeq}) AS messageCount
  FROM group_chat_heads WHERE room=${key}`;
   if (!head?.messageCount)
     return yield* new GroupChatError({ message: "Message no longer available." });
@@ -43,6 +43,7 @@ export const planEdit = Effect.fn("GroupChat.planEdit")(function* (
     key,
     fromSeq,
     head.version,
+    head.workRevision,
     plan,
     members.map(({ id, title }) => [id, title]).sort(([a], [b]) => a!.localeCompare(b!)),
   ]);

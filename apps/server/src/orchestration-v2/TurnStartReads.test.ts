@@ -1,4 +1,7 @@
 import { assert, it } from "@effect/vitest";
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import { derive } from "@t3tools/provider-core/server/IdAllocator";
+import { fromRunner } from "@t3tools/provider-core/server/textGenerationOperations";
 import {
   CheckpointScopeId,
   NodeId,
@@ -6,6 +9,8 @@ import {
   MessageId,
   ProjectId,
   ProviderInstanceId,
+  ProviderThreadId,
+  RunAttemptId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -20,6 +25,9 @@ import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { TextGeneration } from "../textGeneration/TextGeneration.ts";
+import { makeGroupChatCatchUp } from "./GroupChatCatchUp.ts";
 
 const layerDatabase = Layer.mergeAll(
   SqlitePersistence.layerMemory,
@@ -482,5 +490,134 @@ it.effect.each(["sqlite"] as const)(
         "message-file",
         recordingId,
       ]);
+
+      const sql = yield* SqlClient.SqlClient;
+      const group = { id: "release", name: "Release" };
+      const providerThreadId = ProviderThreadId.make("provider:release");
+      yield* store.apply({
+        id: EventId.make("join"),
+        type: "thread.metadata-updated",
+        threadId,
+        occurredAt: now,
+        payload: { ...thread, group },
+      });
+      const work = { revision: 1, coordinatorId: threadId, paused: false, items: [] };
+      yield* sql`INSERT INTO group_chat_heads(room,last,version,work_json,work_revision)
+        VALUES('group:release',0,1,${JSON.stringify(work)},1)`;
+      const catchUp = yield* makeGroupChatCatchUp.pipe(
+        Effect.provideService(
+          TextGeneration,
+          fromRunner("unused", () => Effect.die("unexpected inference")),
+        ),
+        Effect.provide(
+          ServerSettings.layerTest({ threadGroupsEnabled: true }).pipe(
+            Layer.provideMerge(NodeFileSystem.layer),
+          ),
+        ),
+      );
+      const ordinaryTurn = {
+        thread,
+        run: { ...run, providerThreadId, ordinal: 3 },
+        contextBoundary: 0,
+      };
+      const request = {
+        threadId,
+        messageId,
+        attemptId: RunAttemptId.make("release"),
+        naturalGroup: group.id,
+        prompt: "Review the release",
+        ordinaryTurn,
+      };
+      assert.isUndefined(yield* catchUp({ ...request, naturalGroup: "old-group" }));
+      const initial = yield* catchUp(request);
+      assert.include(initial!.text, "t3_thread_report");
+      assert.include(initial!.text, "t3_group_work");
+      assert.notInclude(initial!.text, "after compaction");
+      const post = {
+        id: "ping",
+        seq: 1,
+        author: { threadId: null, title: "You" },
+        at: 1,
+        mentions: [threadId],
+        reactions: [],
+        undelivered: [],
+        text: request.prompt,
+      };
+      yield* sql`INSERT INTO group_chat_messages(room,id,payload,from_user)
+        VALUES('group:release','ping',${JSON.stringify(post)},1)`;
+      const ping = { ...request, messageId: MessageId.make("group-chat:ping:" + threadId) };
+      const steer = yield* catchUp({ ...ping, steer: true });
+      assert.include(steer!.text, "t3_group_work");
+      assert.notInclude(steer!.text, "t3_thread_report");
+      for (const status of ["running", "failed", "completed"] as const) {
+        yield* store.apply({
+          id: EventId.make("compact:" + status),
+          type: "turn-item.updated",
+          threadId,
+          runId,
+          occurredAt: now,
+          payload: {
+            ...item,
+            type: "compaction",
+            id: derive.runSignalTurnItem({ runId, signal: "background-compaction" }),
+            nodeId: run.rootNodeId,
+            runId,
+            providerThreadId,
+            driver: null,
+            status,
+          },
+        });
+        const delivery = yield* catchUp(ping);
+        assert.include(delivery!.text, "T3 group mention");
+        assert.include(delivery!.text, "t3_group_work");
+        assert.equal(delivery!.text.includes("after compaction"), status === "completed");
+      }
+      const fixed = yield* catchUp({
+        ...ping,
+        ordinaryTurn: { ...ordinaryTurn, thread: { ...thread, titleRenamed: true } },
+      });
+      assert.include(fixed!.text, "Keep the title");
+      assert.notInclude(fixed!.text, "after compaction");
+      yield* store.apply({
+        id: EventId.make("completed-request"),
+        type: "message.updated",
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: { ...message, createdBy: "user", text: request.prompt },
+      });
+      yield* putRun({ ...run, ordinal: 3, providerThreadId, status: "completed" });
+      const next = {
+        ...ordinaryTurn,
+        run: { ...ordinaryTurn.run, id: RunId.make("next"), ordinal: 4 },
+      };
+      assert.notInclude(
+        (yield* catchUp({ ...ping, ordinaryTurn: next }))!.text,
+        "after compaction",
+      );
+      // A native in-turn compaction, unlike a pre-prompt switch, is first visible on the next run.
+      yield* store.apply({
+        id: EventId.make("native-compaction"),
+        type: "turn-item.updated",
+        threadId,
+        runId,
+        occurredAt: now,
+        payload: {
+          ...item,
+          type: "compaction",
+          id: TurnItemId.make("native"),
+          nodeId: run.rootNodeId,
+          runId,
+          providerThreadId,
+          ordinal: 80,
+          driver: null,
+        },
+      });
+      assert.include((yield* catchUp({ ...ping, ordinaryTurn: next }))!.text, "after compaction");
+      yield* putRun({ ...run, ordinal: 3, providerThreadId, status: "rolled_back" });
+      assert.notInclude(
+        (yield* catchUp({ ...ping, ordinaryTurn: next }))!.text,
+        "after compaction",
+      );
     }).pipe(Effect.provide(layerDatabase)),
 );

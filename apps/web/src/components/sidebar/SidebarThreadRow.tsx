@@ -15,6 +15,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { sidebarSortTransition } from "../Sidebar.motion";
 import { SidebarSwap } from "./SidebarMotion";
+import { ThreadTitleSuggestion } from "./ThreadTitleSuggestion";
 import { CSS } from "@dnd-kit/utilities";
 import {
   canSnooze,
@@ -340,6 +341,7 @@ function LastGroupPost({ thread, groupId }: { thread: SidebarThreadSummary; grou
 
 export function SidebarThreadTooltip({
   thread,
+  activity,
   project,
   projectIconFallbacks,
   projectDisplayName,
@@ -355,6 +357,7 @@ export function SidebarThreadTooltip({
   terminalProcessCount,
 }: {
   thread: SidebarThreadSummary;
+  activity?: string | undefined;
   project: ProjectFaviconProject | null;
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
   projectDisplayName: string | null;
@@ -412,6 +415,11 @@ export function SidebarThreadTooltip({
           ) : null
         }
       >
+        {activity && (
+          <p className="text-xs wrap-anywhere" dir="auto">
+            {activity}
+          </p>
+        )}
         {projectDisplayName ? (
           <div className="flex min-w-0 items-center gap-2">
             {project ? (
@@ -603,12 +611,14 @@ export function sidebarCardHeightRem(input: {
   bottomFolds: boolean;
   titleLine: Exclude<SidebarRowLine, "hidden">;
   reservesWrappedTitle: boolean;
+  hasActivity?: boolean;
 }): number {
   return (
     (16 +
       20 +
       (input.middleFolds ? 0 : 24) +
       (input.bottomFolds ? 0 : input.titleLine === "bottom" ? 22 : 18) +
+      (input.hasActivity ? 18 : 0) +
       (input.reservesWrappedTitle ? 20 : 0)) /
     16
   );
@@ -1082,9 +1092,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
+  const policy =
+    canOperateThread && !props.preview && thread.group ? thread.titlePolicy : undefined;
+  const activity = policy?.activity;
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
+      activity={activity}
       project={props.project}
       projectIconFallbacks={projectIconFallbacks}
       projectDisplayName={props.projectDisplayName}
@@ -1284,9 +1298,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     ) : null;
 
+  const activityLine =
+    activity || policy?.suggestion ? (
+      <div className="mt-0.5 flex h-4 min-w-0 items-center gap-1 text-xs text-secondary-label">
+        <span dir="auto" className="min-w-0 flex-1 truncate">
+          {activity ?? gt`Suggested title`}
+        </span>
+        {policy?.suggestion && (
+          <ThreadTitleSuggestion key={policy.revision} threadRef={threadRef} policy={policy} />
+        )}
+      </div>
+    ) : null;
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
-    statusLabel: pendingSync ? gt`Pending` : (topStatus?.label ?? null),
+    statusLabel: pendingSync
+      ? gt`Pending`
+      : [topStatus?.label, activity].filter(Boolean).join(", ") || null,
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
@@ -1769,7 +1796,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // The pin sits after a leading profile badge, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
   const metaLine =
-    variant === "outline" && thread.group ? (
+    variant === "outline" && thread.group && !activityLine ? (
       <LastGroupPost thread={thread} groupId={thread.group.id} />
     ) : bottomFolds ? null : (
       <div
@@ -1796,12 +1823,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     bottomFolds,
     titleLine,
     reservesWrappedTitle: titleWraps && !titleGrows,
+    hasActivity: activityLine !== null,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
 
   if (variant !== "card") {
     const outline = variant === "outline";
     const multiline = variant === "folder-multiline" || outline;
+    const stacked = multiline || activityLine !== null;
     const inFolder = variant === "folder" || multiline;
 
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
@@ -1809,13 +1838,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     // sizes the content box, so the surface's hint leaves out its own block padding.
     const skipOffscreenClassName = cn(
       "[content-visibility:auto]",
-      metaLine !== null && multiline
-        ? outline
-          ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
-          : "[contain-intrinsic-size:auto_--spacing(13.5)]"
-        : outline
-          ? "[contain-intrinsic-size:auto_--spacing(6)]"
-          : "[contain-intrinsic-size:auto_--spacing(9)]",
+      activityLine && multiline && metaLine && !outline
+        ? "[contain-intrinsic-size:auto_--spacing(18)]"
+        : activityLine || (metaLine !== null && multiline)
+          ? outline
+            ? "[contain-intrinsic-size:auto_--spacing(10.5)]"
+            : "[contain-intrinsic-size:auto_--spacing(13.5)]"
+          : outline
+            ? "[contain-intrinsic-size:auto_--spacing(6)]"
+            : "[contain-intrinsic-size:auto_--spacing(9)]",
     );
     // Outline rows show no time, so the hover controls take their own room instead of covering
     // the traits at the end of the line.
@@ -1884,7 +1915,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               className={cn(
                 rowSurfaceClassName,
                 outline && skipOffscreenClassName,
-                multiline
+                stacked
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
@@ -1901,7 +1932,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+          <div className={stacked ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
             {shows("projectIcon") ? profileBadge : null}
             {draftIndicator}
             {title}
@@ -2085,6 +2116,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
+          {activityLine}
           {multiline ? metaLine : null}
         </ThreadHoverCardTrigger>
       </li>
@@ -2268,6 +2300,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
+          {titleLine === "top" && activityLine}
           {middleFolds ? null : (
             <div
               className={cn(
@@ -2283,7 +2316,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {titleLineItems}
             </div>
           )}
+          {titleLine === "middle" && activityLine}
           {metaLine}
+          {titleLine === "bottom" && activityLine}
         </div>
       </ThreadHoverCardTrigger>
     </li>

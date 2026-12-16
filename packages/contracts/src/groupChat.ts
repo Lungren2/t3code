@@ -66,9 +66,78 @@ export const GroupChatEditPreview = Schema.Struct({
   ),
 });
 export type GroupChatEditPreview = typeof GroupChatEditPreview.Type;
+export const GroupWorkKind = Schema.Literals(["task", "decision", "constraint"]);
+export type GroupWorkKind = typeof GroupWorkKind.Type;
+export const GroupWorkStatus = Schema.Literals([
+  "open",
+  "working",
+  "blocked",
+  "ready",
+  "accepted",
+  "stale",
+]);
+export type GroupWorkStatus = typeof GroupWorkStatus.Type;
+const Dependencies = Schema.Array(Id).check(Schema.isMaxLength(20));
+const Detail = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
+const Evidence = Schema.Array(Detail).check(Schema.isMaxLength(12));
+export const GroupWorkItem = Schema.Struct({
+  id: Id,
+  kind: Schema.optional(GroupWorkKind),
+  title: Id,
+  ownerId: Schema.NullOr(ThreadId),
+  status: GroupWorkStatus,
+  dependencies: Dependencies,
+  evidence: Evidence,
+  sourceMessageId: Schema.NullOr(Id),
+  blocker: Schema.NullOr(Detail),
+  revision: PositiveInt,
+});
+export type GroupWorkItem = typeof GroupWorkItem.Type;
+export const GROUP_WORK_MAX_ITEMS = 100;
+export const GroupWork = Schema.Struct({
+  revision: NonNegativeInt,
+  coordinatorId: Schema.NullOr(ThreadId),
+  paused: Schema.Boolean,
+  items: Schema.Array(GroupWorkItem).check(Schema.isMaxLength(GROUP_WORK_MAX_ITEMS)),
+});
+export type GroupWork = typeof GroupWork.Type;
+const workFields = {
+  id: Id,
+  ownerId: Schema.optional(Schema.NullOr(ThreadId)),
+  sourceMessageId: Schema.optional(Schema.NullOr(Id)),
+  dependencies: Schema.optional(Dependencies),
+};
+export const GroupWorkChange = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("coordinator"),
+    threadId: Schema.NullOr(ThreadId),
+    paused: Schema.Boolean,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("create"),
+    ...workFields,
+    title: Id,
+    kind: Schema.optional(GroupWorkKind),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("update"),
+    ...workFields,
+    title: Schema.optional(Id),
+    status: Schema.optional(GroupWorkStatus),
+    blocker: Schema.optional(Schema.NullOr(Detail)),
+    evidence: Schema.optional(Evidence),
+  }),
+  Schema.Struct({ type: Schema.Literal("remove"), id: Id }),
+]);
+export type GroupWorkChange = typeof GroupWorkChange.Type;
 export const GroupChatInput = Schema.Struct({
   room: GroupChatRoom,
   action: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("work"),
+      revision: Schema.optional(NonNegativeInt),
+      change: Schema.optional(GroupWorkChange),
+    }),
     Schema.Struct({
       type: Schema.Literal("receipts"),
       seqs: Schema.Array(PositiveInt).check(Schema.isMaxLength(200)),
@@ -77,6 +146,7 @@ export const GroupChatInput = Schema.Struct({
       type: Schema.Literal("read"),
       before: Schema.optional(Schema.Number),
       messageId: Schema.optional(Id),
+      omitWork: Schema.optional(Schema.Boolean),
     }),
     Schema.Struct({
       type: Schema.Literal("previewEdit"),
@@ -116,6 +186,7 @@ export const GroupChatInput = Schema.Struct({
 });
 export type GroupChatInput = typeof GroupChatInput.Type;
 export const GroupChatResult = Schema.Struct({
+  work: Schema.optional(GroupWork),
   receipts: Schema.optional(
     Schema.Array(Schema.Struct({ seq: PositiveInt, seenBy: Schema.Array(ThreadId) })),
   ),
@@ -131,6 +202,7 @@ export const GroupChatHeads = Schema.Array(
     last: Schema.Number,
     version: Schema.Number,
     receiptVersion: Schema.optional(NonNegativeInt),
+    workRevision: Schema.optional(NonNegativeInt),
     rewindSeq: Schema.optional(PositiveInt),
     // Transient provider acceptances, not messages. Match against the live thread shell.
     responding: Schema.optional(Schema.Array(Schema.Struct({ threadId: ThreadId, runId: RunId }))),

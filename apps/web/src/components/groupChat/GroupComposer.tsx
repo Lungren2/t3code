@@ -16,7 +16,7 @@ import {
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isInsideMarkdownCode } from "@t3tools/shared/composerContextReferences";
 import { T, useGT, useMessages } from "gt-react";
-import { SquarePenIcon } from "lucide-react";
+import { AtSignIcon, SquarePenIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { spring } from "~/lib/springs";
 import { useEffect, useId, useState, type ClipboardEvent, type RefObject } from "react";
@@ -170,6 +170,7 @@ export function GroupComposer({
   room,
   names,
   send,
+  coordinatorId,
   previewEdit,
   members,
   editorRef,
@@ -180,6 +181,7 @@ export function GroupComposer({
   members: readonly EnvironmentThreadShell[];
   editorRef: RefObject<ComposerPromptEditorHandle | null>;
   send: (action: GroupChatInput["action"]) => Promise<void>;
+  coordinatorId?: ThreadId | null | undefined;
   previewEdit?: (id: string) => Promise<GroupChatEditPreview>;
 }) {
   const gt = useGT(),
@@ -331,10 +333,14 @@ export function GroupComposer({
     setCursor(member.returnText.length);
     editorRef.current?.focus();
   };
-  const mention = (source: string, end: number, threadId: ThreadId | null) => {
+  const mention = (
+    source: string,
+    end: number,
+    threadId: ThreadId | null,
+    start = source.lastIndexOf("@", end - 1),
+  ) => {
     const contextId = randomUUID();
     const label = threadId === null ? "@all" : `@${names.get(threadId) ?? threadId}`;
-    const start = source.lastIndexOf("@", end - 1);
     const inserted = insertGroupMention(source, start, end, contextId, label);
     edit({ text: inserted.text, targets: new Map(targets).set(contextId, threadId) });
     setCursor(inserted.cursor);
@@ -484,6 +490,19 @@ export function GroupComposer({
   const changeMember = (next: MemberDraft) => edit({ member: next });
   const memberSource = member ? (
     <MemberSource draft={member} busy={busy} members={members} change={changeMember} />
+  ) : group && coordinatorId && !hasMentions && !editing && !command ? (
+    <ComposerControl
+      size="xs"
+      aria-label={gt`Ask coordinator`}
+      title={gt`Mention ${{ name: names.get(coordinatorId) ?? coordinatorId }}`}
+      disabled={busy || !!lengthWarning}
+      onClick={() => mention(text, 0, coordinatorId, 0)}
+    >
+      <ComposerControlIcon icon={AtSignIcon} size="xs" />
+      <span data-composer-control-label="" className="@max-[300px]/composer-surface:hidden">
+        <T>Ask coordinator</T>
+      </span>
+    </ComposerControl>
   ) : (
     <AnimatePresence initial={false} mode="popLayout">
       {hasMentions && (

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
+  GROUP_WORK_MAX_ITEMS,
   type GroupChatRoom,
   type GroupChatInput,
   type GroupChatMessage,
@@ -27,6 +28,8 @@ import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { revealConversation } from "../conversationMotion";
 import { springTiming } from "~/lib/springTiming";
 import { ConversationMessage } from "./ConversationMessage";
+import { GroupWorkPanel, GroupWorkToggle } from "./GroupWorkPanel";
+import { useGroupWork } from "./useGroupWork";
 import { ForwardDialog } from "./ChatActions";
 import { editIn, GroupComposer, replyIn, useEditingGroupMessage } from "./GroupComposer";
 import { GroupProfile } from "./GroupProfile";
@@ -194,10 +197,15 @@ function RoomHistory({
   const version = head?.version;
   const receiptVersion = enabled ? head?.receiptVersion : undefined;
   const { readers, remember } = useRoomReceipts(room, run, messages, receiptVersion);
+  const groupWork = useGroupWork(room, run, head?.workRevision, membersById, enabled && !!groupId);
+  const work = groupId && enabled && canPost ? groupWork.work : undefined;
 
   const load = useEffectEvent(async () => ({
     requestedReceipts: receiptVersion,
-    result: await run({ room, action: { type: "read" } }),
+    result: await run({
+      room,
+      action: { type: "read", ...(work && { omitWork: true }) },
+    }),
   }));
   const received = useEffectEvent(
     (
@@ -209,6 +217,7 @@ function RoomHistory({
       setLoading(false);
       setError(null);
       setExtra(result.members ?? []);
+      groupWork.receive(result.work);
       remember(result.messages, requestedReceipts);
       setMessages((prev) => merge(prev, result.messages));
       if (loading) setOlder(result.more);
@@ -263,7 +272,7 @@ function RoomHistory({
         shiftVisibleRows(el, previous, distance);
       }
     }
-  }, [messages, working.length]);
+  }, [messages, working.length, groupWork.view !== null]);
   const earlier = async () => {
     const before = messages[0]?.seq;
     if (!before || moreBusy) return;
@@ -351,6 +360,7 @@ function RoomHistory({
             {groupId && picture.picker}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
+            {work && <GroupWorkToggle work={work} model={groupWork} />}
             {groupId ? (
               <Menu>
                 <MenuTrigger
@@ -377,138 +387,162 @@ function RoomHistory({
             ) : null}
           </div>
         </WorkspacePageHeader>
-        <div
-          {...workspaceAreaProps("conversation", 1, gt`Conversation`)}
-          className="relative flex min-h-0 flex-1 flex-col bg-background [--chat-content-max-width:var(--container-6xl)] [[data-chat-width=full]_&]:[--chat-content-max-width:100%]"
-        >
-          <div
-            className="chat-composer-lane messages-timeline-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both"
-            ref={viewport}
-            tabIndex={-1}
-            data-workspace-focus-default
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              sticky.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-              if (sticky.current && head && head.last > seen) setSeen(head.last);
-            }}
-          >
+        <div className="@container flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col @3xl:flex-row">
             <div
-              className="chat-content-lane flex min-h-full flex-col gap-3 py-4"
-              role="log"
-              aria-label={title}
+              {...workspaceAreaProps("conversation", 1, gt`Conversation`)}
+              className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background [--chat-content-max-width:var(--container-6xl)] [[data-chat-width=full]_&]:[--chat-content-max-width:100%]"
             >
-              {older && (
-                <Button
-                  className="self-center"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => void earlier()}
-                  disabled={moreBusy}
-                >
-                  <T>Earlier messages</T>
-                </Button>
-              )}
-              {!enabled ? (
-                <p className="m-auto max-w-sm text-center text-sm text-foreground">
-                  <T>
-                    Connect to a server with group chat and enable Thread groups in Settings → Labs.
-                  </T>
-                </p>
-              ) : loading ? (
-                <p className="m-auto text-sm text-foreground">
-                  <T>Loading messages…</T>
-                </p>
-              ) : !messages.length && !error ? (
-                <div className="m-auto max-w-sm text-center">
-                  <h2 className="mb-2 text-base font-semibold">
-                    {groupId ? gt`Start the conversation` : gt`Thread inbox`}
-                  </h2>
-                  <p className="text-sm text-foreground/90">
-                    {groupId
-                      ? gt`Use @ to notify a thread, @all for everyone or /member to start a thread.`
-                      : gt`Forwarded messages and private replies stay here. Mention the thread to notify it.`}
-                  </p>
-                </div>
-              ) : null}
-              {messages.map((message, index) => {
-                const date = shortDate.format(message.at);
-                const read = readers.get(message.seq);
-                return (
-                  <Fragment key={message.id}>
-                    {(index === 0 || shortDate.format(messages[index - 1]!.at) !== date) && (
-                      <time
-                        dateTime={new Date(message.at).toISOString()}
-                        className="self-center rounded-full bg-card px-3 py-1 text-xs font-medium text-foreground/90 shadow-xs ring-1 ring-inset ring-foreground/10"
-                      >
-                        {date}
-                      </time>
-                    )}
-                    <ConversationMessage
-                      environmentId={environmentId}
-                      message={read ? { ...message, seenBy: read.seenBy } : message}
-                      animateArrival={historyEnd !== null && message.seq > historyEnd}
-                      sender={
-                        groupId && message.author.threadId
-                          ? membersById.get(message.author.threadId)
-                          : undefined
-                      }
-                      names={names}
-                      group={groupId !== null}
-                      onOpen={openThread}
-                      onJump={jump}
-                      onEdit={
-                        enabled && canPost && !editing
-                          ? () => editIn(environmentId, room, message, names)
-                          : undefined
-                      }
-                      onReply={
-                        editing
-                          ? undefined
-                          : () => {
-                              replyIn(environmentId, room, { room, message });
-                              editorRef.current?.focusAtEnd();
-                            }
-                      }
-                      onPrivate={(id) => {
-                        replyIn(environmentId, { threadId: id }, { room, message });
-                        open(environmentId, { threadId: id });
-                      }}
-                      onForward={() => setForward(message)}
-                      react={(emoji) =>
-                        void write({ type: "react", id: message.id, emoji }).catch((cause) =>
-                          toastManager.add({ type: "error", title: failed(cause) }),
-                        )
-                      }
-                    />
-                  </Fragment>
-                );
-              })}
-              <ConversationPresence ordered={working} members={membersById} />
-            </div>
-          </div>
-          {(error || streamError) && (
-            <p role="alert" className="mx-auto p-2 text-sm text-destructive-foreground">
-              {error ?? streamError}
-            </p>
-          )}
-          {enabled && canPost && (
-            <div {...workspaceAreaProps("composer", 2)} className="shrink-0">
-              <GroupComposer
-                key={JSON.stringify([environmentId, room])}
-                environmentId={environmentId}
-                room={room}
-                names={names}
-                send={write}
-                previewEdit={async (id) => {
-                  const result = await run({ room, action: { type: "previewEdit", id } });
-                  if (!result.editPreview) throw new Error(gt`Could not update the conversation.`);
-                  return result.editPreview;
+              <div
+                className="chat-composer-lane messages-timeline-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both"
+                ref={viewport}
+                tabIndex={-1}
+                data-workspace-focus-default
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  sticky.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+                  if (sticky.current && head && head.last > seen) setSeen(head.last);
                 }}
-                editorRef={editorRef}
-                members={members}
-              />
+              >
+                <div
+                  className="chat-content-lane flex min-h-full flex-col gap-3 py-4"
+                  role="log"
+                  aria-label={title}
+                >
+                  {older && (
+                    <Button
+                      className="self-center"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => void earlier()}
+                      disabled={moreBusy}
+                    >
+                      <T>Earlier messages</T>
+                    </Button>
+                  )}
+                  {!enabled ? (
+                    <p className="m-auto max-w-sm text-center text-sm text-foreground">
+                      <T>
+                        Connect to a server with group chat and enable Thread groups in Settings →
+                        Labs.
+                      </T>
+                    </p>
+                  ) : loading ? (
+                    <p className="m-auto text-sm text-foreground">
+                      <T>Loading messages…</T>
+                    </p>
+                  ) : !messages.length && !error ? (
+                    <div className="m-auto max-w-sm text-center">
+                      <h2 className="mb-2 text-base font-semibold">
+                        {groupId ? gt`Start the conversation` : gt`Thread inbox`}
+                      </h2>
+                      <p className="text-sm text-foreground/90">
+                        {groupId
+                          ? gt`Use @ to notify a thread, @all for everyone or /member to start a thread.`
+                          : gt`Forwarded messages and private replies stay here. Mention the thread to notify it.`}
+                      </p>
+                    </div>
+                  ) : null}
+                  {messages.map((message, index) => {
+                    const date = shortDate.format(message.at);
+                    const read = readers.get(message.seq);
+                    return (
+                      <Fragment key={message.id}>
+                        {(index === 0 || shortDate.format(messages[index - 1]!.at) !== date) && (
+                          <time
+                            dateTime={new Date(message.at).toISOString()}
+                            className="self-center rounded-full bg-card px-3 py-1 text-xs font-medium text-foreground/90 shadow-xs ring-1 ring-inset ring-foreground/10"
+                          >
+                            {date}
+                          </time>
+                        )}
+                        <ConversationMessage
+                          environmentId={environmentId}
+                          message={read ? { ...message, seenBy: read.seenBy } : message}
+                          animateArrival={historyEnd !== null && message.seq > historyEnd}
+                          sender={
+                            groupId && message.author.threadId
+                              ? membersById.get(message.author.threadId)
+                              : undefined
+                          }
+                          names={names}
+                          group={groupId !== null}
+                          onOpen={openThread}
+                          onJump={jump}
+                          onCreateWork={
+                            work && work.items.length < GROUP_WORK_MAX_ITEMS
+                              ? () => groupWork.show({ type: "create", source: message })
+                              : undefined
+                          }
+                          onEdit={
+                            enabled && canPost && !editing
+                              ? () => editIn(environmentId, room, message, names)
+                              : undefined
+                          }
+                          onReply={
+                            editing
+                              ? undefined
+                              : () => {
+                                  replyIn(environmentId, room, { room, message });
+                                  editorRef.current?.focusAtEnd();
+                                }
+                          }
+                          onPrivate={(id) => {
+                            replyIn(environmentId, { threadId: id }, { room, message });
+                            open(environmentId, { threadId: id });
+                          }}
+                          onForward={() => setForward(message)}
+                          react={(emoji) =>
+                            void write({ type: "react", id: message.id, emoji }).catch((cause) =>
+                              toastManager.add({ type: "error", title: failed(cause) }),
+                            )
+                          }
+                        />
+                      </Fragment>
+                    );
+                  })}
+                  <ConversationPresence ordered={working} members={membersById} />
+                </div>
+              </div>
+              {(error || streamError) && (
+                <p role="alert" className="mx-auto p-2 text-sm text-destructive-foreground">
+                  {error ?? streamError}
+                </p>
+              )}
+              {enabled && canPost && (
+                <div {...workspaceAreaProps("composer", 2)} className="shrink-0">
+                  <GroupComposer
+                    key={JSON.stringify([environmentId, room])}
+                    environmentId={environmentId}
+                    room={room}
+                    names={names}
+                    send={write}
+                    coordinatorId={work ? groupWork.activeCoordinator : null}
+                    previewEdit={async (id) => {
+                      const result = await run({ room, action: { type: "previewEdit", id } });
+                      if (!result.editPreview)
+                        throw new Error(gt`Could not update the conversation.`);
+                      return result.editPreview;
+                    }}
+                    editorRef={editorRef}
+                    members={members}
+                  />
+                </div>
+              )}
             </div>
-          )}
+            {work && groupWork.view && (
+              <GroupWorkPanel
+                work={work}
+                model={groupWork}
+                names={new Map(members.map((t) => [t.id, t.title]))}
+                openThread={openThread}
+                readSource={async (messageId) =>
+                  messages.find((row) => row.id === messageId) ??
+                  (await run({ room, action: { type: "read", messageId } })).messages[0]
+                }
+              />
+            )}
+          </div>
         </div>
         {forward && (
           <ForwardDialog

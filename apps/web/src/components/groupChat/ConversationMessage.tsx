@@ -26,6 +26,7 @@ import { useGT, T } from "gt-react";
 import {
   CheckIcon,
   CheckCheckIcon,
+  ListPlusIcon,
   ForwardIcon,
   PencilIcon,
   ReplyIcon,
@@ -246,6 +247,7 @@ export function ConversationMessage({
   react,
   onReply,
   onEdit,
+  onCreateWork,
   onForward,
   onPrivate,
   onOpen,
@@ -260,6 +262,7 @@ export function ConversationMessage({
   react: (emoji: string | null) => void;
   onReply: (() => void) | undefined;
   onEdit?: (() => void) | undefined;
+  onCreateWork?: (() => void) | undefined;
   onForward: () => void;
   onOpen: (id: ThreadId) => void;
   onPrivate: (id: ThreadId) => void;
@@ -460,6 +463,12 @@ export function ConversationMessage({
                     <MenuItem onClick={onEdit}>
                       <PencilIcon />
                       <T>Edit from here</T>
+                    </MenuItem>
+                  )}
+                  {onCreateWork && (
+                    <MenuItem onClick={onCreateWork}>
+                      <ListPlusIcon />
+                      <T>Create work item</T>
                     </MenuItem>
                   )}
                   <MenuItem disabled={!onReply} onClick={onReply}>

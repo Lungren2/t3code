@@ -198,22 +198,89 @@ const threadGroupsOn = McpInvocationContext.McpInvocationContext.pipe(
 );
 
 const chatJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const invalid = (message: string) =>
+  new OrchestratorMcpFailure({ code: "invalid_request", message });
+
+const localGroupCaller = Effect.fn("mcp.localGroupCaller")(function* () {
+  yield* threadGroupsOn;
+  const { threads, caller, scope } = yield* readCaller();
+  if (!caller || scope.client || caller.archivedAt !== null || fencingLinkOrigin({ scope, caller }))
+    return yield* invalid("An active local thread is required.");
+  return { threads, caller };
+});
+
 export const layer = McpToolAccess.toLayer(ThreadToolkit, {
+  t3_thread_report: McpToolAccess.writesThreads(
+    () => [undefined],
+    (input) =>
+      Effect.gen(function* () {
+        const { threads, caller } = yield* localGroupCaller();
+        if (!caller.group) return yield* invalid("This thread is not in a group.");
+        if (input.activity === undefined && input.title === undefined)
+          return yield* invalid("Provide a title or activity.");
+        const result = yield* threads
+          .dispatch({
+            type: "thread.metadata.update",
+            commandId: yield* newCommandId(),
+            threadId: caller.id,
+            titlePolicyChange: { action: "report", ...input },
+          })
+          .pipe(Effect.mapError(dispatchFailure));
+        return { sequence: result.sequence };
+      }),
+  ),
+  t3_group_work: McpToolAccess.writesThreads(
+    (input) => [input.change?.ownerId ?? undefined],
+    (input) =>
+      Effect.gen(function* () {
+        const { threads, caller } = yield* localGroupCaller();
+        if (!caller.group) return yield* invalid("This thread is not in a group.");
+        if (
+          input.change &&
+          (input.revision === undefined || input.id || input.cursor !== undefined)
+        )
+          return yield* invalid("Write with revision and change only. Put id inside change.");
+        const sql = yield* SqlClient.SqlClient;
+        const { work } = yield* groupChat(
+          sql,
+          threads,
+          {
+            room: { groupId: caller.group.id },
+            action: {
+              type: "work",
+              ...(input.change && { change: input.change, revision: input.revision }),
+            },
+          },
+          caller.id,
+        ).pipe(Effect.mapError((e) => invalid(e.message)));
+        if (!work) return yield* invalid("Group work is unavailable.");
+        const { revision, coordinatorId, paused, items } = work;
+        const metadata = { revision, coordinatorId, paused, self: caller.id };
+        const id = input.change?.id ?? input.id;
+        if (id) {
+          const item = items.find((entry) => entry.id === id);
+          if (!item) return yield* invalid("Work item not found.");
+          return { message: chatJson({ ...metadata, item }) };
+        }
+        const start = input.cursor ?? 0;
+        const page = items.slice(start, start + 12);
+        return {
+          message: chatJson({
+            ...metadata,
+            items: page.map(({ evidence, ...rest }) => ({
+              ...rest,
+              evidenceCount: evidence.length,
+            })),
+            nextCursor: start + page.length < items.length ? start + page.length : null,
+          }),
+        };
+      }),
+  ),
   t3_group_chat: McpToolAccess.writesThreads(
     (input) => [...(input.mentions ?? []).filter((id) => id !== "@all"), input.toThreadId],
     (input) =>
       Effect.gen(function* () {
-        yield* threadGroupsOn;
-        const { threads, caller, scope } = yield* readCaller();
-        const invalid = (message: string) =>
-          new OrchestratorMcpFailure({ code: "invalid_request", message });
-        if (
-          !caller ||
-          scope.client ||
-          caller.archivedAt !== null ||
-          fencingLinkOrigin({ scope, caller })
-        )
-          return yield* invalid("An active local thread is required.");
+        const { threads, caller } = yield* localGroupCaller();
         const sql = yield* SqlClient.SqlClient;
         const group = caller.group ? { groupId: caller.group.id } : null;
         const room = input.room === "inbox" ? { threadId: caller.id } : group;

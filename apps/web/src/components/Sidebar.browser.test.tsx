@@ -43,6 +43,7 @@ import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import {
   readEnvironmentServerConfigLoaded,
+  readEnvironmentThreadGroupsEnabled,
   readThreadShell,
   useProjects,
   useQuietThreadShells,
@@ -51,6 +52,7 @@ import {
 import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { useEnvironmentScope } from "../state/session";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
@@ -229,6 +231,90 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+it("keeps the responsibility visible and rejects a stale sidebar title suggestion", async () => {
+  await using _viewport = await useDesktopViewport();
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  const projectRow = project("Studio");
+  const policy = {
+    mode: "suggested" as const,
+    revision: 4,
+    activity: "Checking message delivery",
+    suggestion: "Group Communication",
+  };
+  const row = {
+    ...threadShell(projectRow.id, 1),
+    title: "Chat Interface",
+    group: { id: "studio", name: "Studio team" },
+    titlePolicy: policy,
+  };
+  const update = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+  vi.mocked(useProjects).mockReturnValue([projectRow]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([row]);
+  vi.mocked(readThreadShell).mockReturnValue(row);
+  vi.mocked(readEnvironmentThreadGroupsEnabled).mockReturnValue(true);
+  vi.mocked(useEnvironmentScope).mockReturnValue(true);
+  vi.mocked(useOrchestrationCommand).mockReturnValue(update);
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: { environmentId: projectRow.environmentId, projectId: projectRow.id },
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn().mockResolvedValue(null),
+    routeDraftId: null,
+    routeThreadRef: null,
+  });
+  stack.defer(() => {
+    vi.mocked(useProjects).mockReset();
+    vi.mocked(useQuietThreadShells).mockReset();
+    vi.mocked(readThreadShell).mockReset();
+    vi.mocked(readEnvironmentThreadGroupsEnabled).mockRestore();
+    vi.mocked(useEnvironmentScope).mockRestore();
+    vi.mocked(useOrchestrationCommand).mockReset();
+    vi.mocked(useThreadRouteTarget).mockReset();
+    vi.mocked(useHandleNewThread).mockReset();
+  });
+  const view = (key: string) => (
+    <SidebarProvider key={key}>
+      <div className="flex w-64 min-w-0 flex-col overflow-hidden">
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </div>
+    </SidebarProvider>
+  );
+  await using screen = await render(view("private"));
+  const group = screen.container.querySelector<HTMLButtonElement>(
+    'button[data-sidebar-row="group:active:studio"]',
+  );
+  if (group?.getAttribute("aria-expanded") === "false") await userEvent.click(group);
+  await expect.element(screen.getByText(row.title)).toBeVisible();
+  await expect.element(screen.getByText(policy.activity)).toBeVisible();
+  const review = screen.getByRole("button", { name: "Review suggested title" });
+  await userEvent.click(review);
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByText(policy.suggestion)).toBeVisible();
+  vi.mocked(readThreadShell).mockReturnValue({ ...row, titlePolicy: { ...policy, revision: 5 } });
+  await userEvent.click(dialog.getByRole("button", { name: "Accept" }));
+  expect(update).not.toHaveBeenCalled();
+  vi.mocked(readThreadShell).mockReturnValue(row);
+  vi.mocked(readEnvironmentThreadGroupsEnabled).mockReturnValue(false);
+  await userEvent.click(dialog.getByRole("button", { name: "Accept" }));
+  expect(update).not.toHaveBeenCalled();
+  await userEvent.click(dialog.getByRole("button", { name: "Decline" }));
+  expect(update).toHaveBeenCalledExactlyOnceWith({
+    environmentId: row.environmentId,
+    input: { threadId: row.id, titlePolicyChange: { action: "decline", expectedRevision: 4 } },
+  });
+  vi.mocked(useEnvironmentScope).mockReturnValue(false);
+  await screen.rerender(view("read-only"));
+  await expect.element(screen.getByText(row.title)).toBeVisible();
+  expect(screen.getByText(policy.activity).query()).toBeNull();
+  expect(review.query()).toBeNull();
+});
 
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads

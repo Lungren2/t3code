@@ -556,6 +556,44 @@ export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly historyEndOrdinal?: number | undefined;
 };
 
+type CoordinationRow = Extract<MessagesTimelineRow, { kind: "message" }>;
+
+// Keep tools in place. Only received, completed steers in the same turn can share a disclosure.
+export function foldCoordinationUpdates(
+  rows: MessagesTimelineRow[],
+  expanded: ReadonlySet<string>,
+) {
+  const batches = new Map<string, { count: number; latest: CoordinationRow }>();
+  let first: CoordinationRow | undefined;
+  let visible: MessagesTimelineRow[] | undefined;
+  for (const [index, row] of rows.entries()) {
+    if (
+      row.kind === "message" &&
+      row.message.role === "user" &&
+      (row.message.inputIntent === "steer" ||
+        row.message.inputIntent === "promoted_queued_to_steer") &&
+      (row.message.senderThreadId || row.message.linkedSender) &&
+      (!row.projectedItem || row.projectedItem.item.status === "completed") &&
+      resolveUserMessagePresentation(row.message).attribution === "agent"
+    ) {
+      if (!first || first.message.runId !== row.message.runId) {
+        first = row;
+      } else {
+        const count = (batches.get(first.id)?.count ?? 1) + 1;
+        batches.set(first.id, { count, latest: row });
+        if (!expanded.has(first.id)) {
+          visible ??= rows.slice(0, index);
+          continue;
+        }
+      }
+    } else if (row.kind !== "work" && row.kind !== "work-live" && row.kind !== "work-toggle") {
+      first = undefined;
+    }
+    visible?.push(row);
+  }
+  return { rows: visible ?? rows, batches };
+}
+
 export function timelineRowHistoryEndOrdinal(row: MessagesTimelineRow): number | undefined {
   switch (row.kind) {
     case "message":

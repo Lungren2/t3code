@@ -549,6 +549,34 @@ export function FoldedMessageHeader(props: {
   );
 }
 
+export function CoordinationHeader({
+  count,
+  latest,
+  expanded,
+  onToggle,
+}: {
+  count: number;
+  latest: Extract<TimelineRow, { kind: "message" }>;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  const gt = useGT();
+  const { text } = resolveUserMessagePresentation(latest.message);
+  return (
+    <div className="flex justify-end pb-2">
+      <div className="min-w-0 max-w-[80%] rounded-2xl bg-message text-message-foreground">
+        <FoldedMessageHeader
+          icon={MessagesSquareIcon}
+          label={gt`Agent updates · ${{ count }}`}
+          summary={text.trim().split(/\r?\n/, 1)[0] ?? ""}
+          expanded={expanded}
+          onToggle={onToggle}
+        />
+      </div>
+    </div>
+  );
+}
+
 function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const status = row.projectedItem?.item.status;
   if (
@@ -1057,7 +1085,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       ) : null}
       {(row.message.inputIntent === "steer" ||
         row.message.inputIntent === "promoted_queued_to_steer") &&
-      !row.continuesSteer ? (
+      !row.continuesSteer &&
+      (!folded || row.projectedItem?.item.status === "pending") ? (
         <UserMessageIntentMarker
           intent={row.message.inputIntent}
           unread={row.projectedItem?.item.status === "pending"}

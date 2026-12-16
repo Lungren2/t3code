@@ -12,6 +12,7 @@ import {
   RunId,
   TextGenerationError,
   ThreadId,
+  type ThreadTitlePolicyChange,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -62,6 +63,7 @@ function makeHarness(
     {
       databaseLayer: layerDatabase,
       runEffectWorker: false,
+      threadGroupsEnabled: true,
       textGeneration: { generateThreadTitle },
     },
   );
@@ -151,14 +153,14 @@ function dispatchUserMessage(input: {
   });
 }
 
-/** Records a settled source run with one exchange, as a provider turn would. */
+/** Records a source run with one exchange, as a provider turn would. */
 function recordRun(input: {
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly ordinal: number;
   readonly user: string;
   readonly assistant: string;
-  readonly status?: "completed" | "rolled_back";
+  readonly status?: "completed" | "rolled_back" | "running";
 }) {
   return Effect.gen(function* () {
     const eventSink = yield* EventSink.EventSinkV2;
@@ -206,7 +208,7 @@ function recordRun(input: {
             status: input.status ?? "completed",
             requestedAt: now,
             startedAt: now,
-            completedAt: now,
+            completedAt: input.status === "running" ? null : now,
             checkpointId: null,
             contextHandoffId: null,
           },
@@ -423,9 +425,125 @@ describe("ThreadTitleRegenerationService", () => {
         });
         const renamed = yield* threads.getThreadProjection(threadId);
         assert.equal(renamed.thread.title, "Manual title");
+        assert.equal(renamed.thread.titlePolicy?.mode, "fixed");
         assert.isNotOk(renamed.thread.titleRegeneration);
       }).pipe(Effect.provide(harness.layer));
     }),
+  );
+
+  it.effect("limits responsibility updates to the live run and the reviewed title revision", () =>
+    Effect.gen(function* () {
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const threadId = yield* createThread({ command: "create-policy", thread: "policy" });
+      yield* threads.dispatch({
+        type: "thread.group.set",
+        commandId: CommandId.make("join"),
+        threadId,
+        group: { id: "group", name: "Group" },
+      });
+      const runId = RunId.make("live");
+      const previous = RunId.make("rewound");
+      yield* recordRun({
+        threadId,
+        runId: previous,
+        ordinal: 1,
+        user: "Old",
+        assistant: "Done",
+        status: "rolled_back",
+      });
+      yield* recordRun({
+        threadId,
+        runId,
+        ordinal: 2,
+        user: "New",
+        assistant: "Checking",
+        status: "running",
+      });
+      const change = (id: string, titlePolicyChange: ThreadTitlePolicyChange) =>
+        threads.dispatch({
+          type: "thread.metadata.update",
+          commandId: CommandId.make(id),
+          threadId,
+          titlePolicyChange,
+        });
+      const report = {
+        action: "report",
+        runId,
+        expectedRevision: 0,
+        title: "Group communication",
+        activity: "Testing receipts",
+      } as const;
+      assert.isTrue(yield* Effect.isFailure(change("wrong-run", { ...report, runId: previous })));
+      assert.isTrue(
+        yield* Effect.isFailure(change("invalid", { ...report, title: "Group\nchat" })),
+      );
+      yield* change("automatic", report);
+      yield* change("identical", { ...report, expectedRevision: 1 });
+      const automatic = yield* threads.getThreadShell(threadId);
+      assert.equal(automatic?.title, report.title);
+      assert.deepEqual(automatic?.titlePolicy, {
+        mode: "automatic",
+        activity: report.activity,
+        revision: 1,
+        undoTitle: "Seed title",
+      });
+      yield* change("undo", { action: "undo", expectedRevision: 1 });
+      assert.isTrue(yield* Effect.isFailure(change("locked", { ...report, expectedRevision: 2 })));
+      yield* change("clear", { action: "report", runId, activity: null, expectedRevision: 2 });
+      const fixed = yield* threads.getThreadShell(threadId);
+      assert.equal(fixed?.title, "Seed title");
+      assert.equal(fixed?.titlePolicy?.mode, "fixed");
+      assert.isUndefined(fixed?.titlePolicy?.activity);
+      yield* change("ask", { action: "mode", expectedRevision: 3, mode: "suggested" });
+      yield* change("propose", { ...report, expectedRevision: 4 });
+      const pending = yield* threads.getThreadShell(threadId);
+      assert.equal(pending?.title, "Seed title");
+      assert.equal(pending?.titlePolicy?.suggestion, report.title);
+      yield* change("decline", { action: "decline", expectedRevision: 5 });
+      yield* change("another", { ...report, title: "Interface layout", expectedRevision: 6 });
+      assert.isTrue(
+        yield* Effect.isFailure(change("late", { action: "accept", expectedRevision: 5 })),
+      );
+      yield* change("approve", { action: "accept", expectedRevision: 7 });
+      const accepted = yield* threads.getThreadShell(threadId);
+      assert.equal(accepted?.title, "Interface layout");
+      assert.equal(accepted?.titlePolicy?.mode, "suggested");
+      yield* threads.dispatch({
+        type: "thread.metadata.update",
+        commandId: CommandId.make("manual"),
+        threadId,
+        title: "My title",
+      });
+      assert.isTrue(
+        yield* Effect.isFailure(change("late-undo", { action: "undo", expectedRevision: 8 })),
+      );
+      assert.isTrue(
+        yield* Effect.isFailure(change("late-report", { ...report, expectedRevision: 8 })),
+      );
+      assert.equal((yield* threads.getThreadShell(threadId))?.title, "My title");
+      yield* change("clear-activity", { action: "clearActivity", expectedRevision: 9 });
+      yield* change("activity", {
+        action: "report",
+        runId,
+        activity: "Checking tests",
+        expectedRevision: 10,
+      });
+      yield* threads.dispatch({
+        type: "thread.group.set",
+        commandId: CommandId.make("leave"),
+        threadId,
+        group: null,
+      });
+      const left = yield* threads.getThreadShell(threadId);
+      assert.isUndefined(left?.titlePolicy?.activity);
+      assert.equal(left?.titlePolicy?.revision, 12);
+      assert.isTrue(
+        yield* Effect.isFailure(
+          change("outside", { action: "report", runId, activity: "late", expectedRevision: 12 }),
+        ),
+      );
+      yield* change("unlock", { action: "mode", mode: "automatic", expectedRevision: 12 });
+    }).pipe(Effect.provide(makeHarness().layer)),
   );
 
   it.effect("lands the regenerated title from the conversation digest", () =>

@@ -5,6 +5,7 @@ import type { ContextMenuItem } from "@t3tools/contracts";
 import {
   buildSidebarThreadMenuItems,
   buildThreadActionMenuItems,
+  threadNamingChange,
   type ThreadActionMenuState,
 } from "./threadActionMenu.logic";
 
@@ -32,6 +33,59 @@ const baseState: ThreadActionMenuState = {
 };
 
 describe("buildThreadActionMenuItems", () => {
+  it("binds naming actions to the reviewed revision and hides them without access or host support", () => {
+    const titlePolicy = {
+      mode: "suggested",
+      revision: 7,
+      suggestion: "Chat UI",
+      undoTitle: "Layout",
+      activity: "Reviewing receipts",
+    } as const;
+    for (const build of [buildThreadActionMenuItems, buildSidebarThreadMenuItems]) {
+      const input = { ...baseState, confirmsDelete: true, grouped: true, titlePolicy };
+      const options = build(input).find((item) => item.id === "thread-naming")?.children;
+      expect(options?.filter((option) => option.checked).map((option) => option.id)).toEqual([
+        "naming:suggested",
+      ]);
+      expect(options?.map((option) => option.id)).toEqual([
+        "naming:automatic",
+        "naming:suggested",
+        "naming:fixed",
+        "naming:accept",
+        "naming:decline",
+        "naming:undo",
+        "naming:clearActivity",
+      ]);
+      for (const scope of [
+        { ...input, grouped: false },
+        { ...baseState, confirmsDelete: true, titlePolicy },
+      ]) {
+        const remaining = build(scope).find((item) => item.id === "thread-naming")?.children;
+        expect(remaining?.map((option) => option.id)).toEqual([
+          "naming:decline",
+          "naming:undo",
+          "naming:clearActivity",
+        ]);
+      }
+      expect(
+        build({ ...input, canOperate: false }).some((item) => item.id === "thread-naming"),
+      ).toBe(false);
+      expect(
+        build({ ...input, titlePolicy: undefined }).some((item) => item.id === "thread-naming"),
+      ).toBe(false);
+    }
+    expect(threadNamingChange("naming:accept", titlePolicy)).toEqual({
+      action: "accept",
+      expectedRevision: 7,
+    });
+    expect(threadNamingChange("naming:fixed", titlePolicy)).toEqual({
+      action: "mode",
+      mode: "fixed",
+      expectedRevision: 7,
+    });
+    expect(threadNamingChange("naming:undo", { mode: "fixed", revision: 8 })).toBeNull();
+  });
+
   it.each([false, true])(
     "disables both lifecycle directions without permission (reversed: %s)",
     (reversed) => {
