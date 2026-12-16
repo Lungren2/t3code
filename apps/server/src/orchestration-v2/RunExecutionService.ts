@@ -47,6 +47,7 @@ import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CheckpointService from "./CheckpointService.ts";
+import { clearGroupSteers, settleGroupSteer } from "./GroupChatReads.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -1879,6 +1880,8 @@ export const layer: Layer.Layer<
                   }
               : {}),
           });
+          if (deliveredEvent.type === "steer.updated" && deliveredEvent.runId === input.run.id)
+            yield* settleGroupSteer(eventSink, input.attempt.id, deliveredEvent);
           if (isRootProviderThreadUpdate && rootTerminalAlreadySeen && storedEvents.length === 0) {
             yield* Ref.set(providerThreadOwnerLost, true);
           }
@@ -2307,6 +2310,7 @@ export const layer: Layer.Layer<
                   );
                 }),
             ),
+            Effect.ensuring(clearGroupSteers(eventSink, input.attempt.id)),
             Effect.ensuring(endPreviewActivity),
             Effect.ensuring(eventSubscription.close),
             Effect.forkDetach,

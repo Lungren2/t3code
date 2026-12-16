@@ -23527,5 +23527,7 @@
   "7c606e5410c6368d": "Se sustituirá el mensaje. No se revertirán los archivos.",
   "070a7325eabffb12": "Turnos de mensajes directos que se eliminarán",
   "059ac4fdcf745ead": "Retroceder y enviar",
-  "b528be65e934e7b3": "Enviar edición"
+  "b528be65e934e7b3": "Enviar edición",
+  "cd9dddf4cc1a3fe9": ["Visto por: ", ["count"]],
+  "2815dbcfe93dcc0b": "Todavía no hay lecturas confirmadas."
 }

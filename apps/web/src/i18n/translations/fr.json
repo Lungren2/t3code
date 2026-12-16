@@ -23631,5 +23631,7 @@
   "7c606e5410c6368d": "Votre message sera remplacé. Les fichiers resteront inchangés.",
   "070a7325eabffb12": "Tours de discussion privée à supprimer",
   "059ac4fdcf745ead": "Revenir en arrière et envoyer",
-  "b528be65e934e7b3": "Envoyer la modification"
+  "b528be65e934e7b3": "Envoyer la modification",
+  "cd9dddf4cc1a3fe9": ["Lu par : ", ["count"]],
+  "2815dbcfe93dcc0b": "Aucune lecture confirmée pour le moment."
 }

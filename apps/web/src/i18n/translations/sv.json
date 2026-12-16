@@ -23365,5 +23365,7 @@
   "7c606e5410c6368d": "Meddelandet ersätts. Filer återställs inte.",
   "070a7325eabffb12": "Turer att ta bort i direktmeddelanden",
   "059ac4fdcf745ead": "Spola tillbaka och skicka",
-  "b528be65e934e7b3": "Skicka ändring"
+  "b528be65e934e7b3": "Skicka ändring",
+  "cd9dddf4cc1a3fe9": ["Läst av ", ["count"]],
+  "2815dbcfe93dcc0b": "Inga läskvitton ännu."
 }

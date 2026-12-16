@@ -13,7 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerSettingsService } from "../serverSettings.ts";
-import { groupMentionPrompt, handlingChatMessage } from "./GroupChat.ts";
+import { groupMentionPrompt, handlingChatMessage, recordChatReads } from "./GroupChat.ts";
 import { noteGroupActivity } from "./GroupChatAttention.ts";
 import { makeGroupHistory } from "./GroupChatHistory.ts";
 
@@ -24,6 +24,7 @@ interface CatchUpRequest {
   readonly newMemberGroup?: string | undefined;
   readonly naturalGroup?: string | undefined;
   readonly prompt: string;
+  readonly steer?: boolean;
 }
 
 type CatchUpTarget = { room: string; seq: number; payload: string | null };
@@ -94,7 +95,14 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
             OR json_extract(i.payload_json,'$.completedAt') > json_extract(i.payload_json,'$.startedAt'))))
       ORDER BY d.through_seq DESC LIMIT 1`;
     const after = last?.seq ?? 0;
-    if (after >= seq) return { text: prompt, accepted: Effect.void };
+    const delivered = (seqs: readonly number[]) => {
+      const confirmed =
+        attemptId !== null && seqs.length
+          ? recordChatReads(sql, room, threadId, seqs)
+          : Effect.void;
+      return request.steer ? { accepted: Effect.void, onRead: confirmed } : { accepted: confirmed };
+    };
+    if (after >= seq) return { text: prompt, ...delivered(mentionId ? [seq] : []) };
     if (countOnly) {
       const [unread] = yield* sql<{ n: number }>`SELECT COUNT(*) AS n FROM group_chat_messages
         WHERE room=${room} AND seq<=${seq} AND seq>MAX(${after},COALESCE((
@@ -122,6 +130,7 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
       modelSelection: resolveProjectSettings(config, member.projectId).settings
         .textGenerationModelSelection,
     });
+    const receipt = delivered(mentionId ? [...history.verbatimSeqs, seq] : history.verbatimSeqs);
     const itemId = derive.userTurnItem({ messageId });
     const accepted =
       !history.complete || attemptId === null
@@ -140,10 +149,15 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
           );
     return {
       text: history.text ? history.text + "\n\nCurrent request: " + prompt : prompt,
-      accepted:
-        mentionId && attemptId
-          ? accepted.pipe(Effect.andThen(handlingChatMessage(sql, room, threadId, attemptId)))
-          : accepted,
+      ...receipt,
+      accepted: accepted.pipe(
+        Effect.andThen(receipt.accepted),
+        Effect.andThen(
+          mentionId && attemptId
+            ? handlingChatMessage(sql, room, threadId, attemptId)
+            : Effect.void,
+        ),
+      ),
     };
   });
 });

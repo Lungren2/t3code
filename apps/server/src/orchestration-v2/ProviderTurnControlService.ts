@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import { trackGroupSteer } from "./GroupChatReads.ts";
 import { GroupChatCatchUp } from "./GroupChatCatchUp.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -447,9 +448,19 @@ export const layer: Layer.Layer<
           const catchUp = yield* groupChatCatchUp({
             threadId: input.threadId,
             attemptId: loaded.providerTurn.runAttemptId,
+            steer: true,
             messageId: message.id,
             prompt,
           });
+          const cleanup =
+            loaded.providerTurn.runAttemptId && catchUp && "onRead" in catchUp && catchUp.onRead
+              ? trackGroupSteer(
+                  eventSink,
+                  loaded.providerTurn.runAttemptId,
+                  message.id,
+                  catchUp.onRead,
+                )
+              : undefined;
           yield* loaded.session.value
             .steerTurn({
               threadId: input.threadId,
@@ -475,6 +486,7 @@ export const layer: Layer.Layer<
               },
             })
             .pipe(
+              Effect.onError(() => (cleanup ? Effect.sync(cleanup) : Effect.void)),
               Effect.catchTags({
                 ProviderAdapterSteerDeclinedError: (cause) =>
                   Effect.fail(

@@ -23535,5 +23535,7 @@
   "7c606e5410c6368d": "A mensagem será substituída. Os arquivos não serão revertidos.",
   "070a7325eabffb12": "Turnos de mensagens diretas a excluir",
   "059ac4fdcf745ead": "Voltar e enviar",
-  "b528be65e934e7b3": "Enviar edição"
+  "b528be65e934e7b3": "Enviar edição",
+  "cd9dddf4cc1a3fe9": ["Visto por: ", ["count"]],
+  "2815dbcfe93dcc0b": "Nenhuma leitura confirmada ainda."
 }

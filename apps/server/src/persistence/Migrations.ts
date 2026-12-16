@@ -150,6 +150,7 @@ import Migration0136 from "./Migrations/136_GroupChat.ts";
 import Migration0137 from "./Migrations/137_GroupChatReceipts.ts";
 import Migration0138 from "./Migrations/138_GroupChatPreviews.ts";
 import Migration0140 from "./Migrations/140_GroupChatRewind.ts";
+import Migration0141 from "./Migrations/141_GroupChatReads.ts";
 import Migration0139 from "./Migrations/139_GroupChatAttention.ts";
 
 const migrationEntries = [
@@ -294,6 +295,7 @@ const migrationEntries = [
   [138, "GroupChatPreviews", Migration0138],
   [139, "GroupChatAttention", Migration0139],
   [140, "GroupChatRewind", Migration0140],
+  [141, "GroupChatReads", Migration0141],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

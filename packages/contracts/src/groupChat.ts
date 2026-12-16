@@ -54,6 +54,8 @@ export const GroupChatMessage = Schema.Struct({
   forwarded: Schema.optional(Schema.Struct({ id: Id, author: Author })),
   reactions: Schema.Array(GroupChatReaction),
   undelivered: Schema.Array(ThreadId),
+  // Only returned to the human client. Omitted on older servers.
+  seenBy: Schema.optional(Schema.Array(ThreadId)),
 });
 export type GroupChatMessage = typeof GroupChatMessage.Type;
 export const GroupChatEditPreview = Schema.Struct({
@@ -67,6 +69,10 @@ export type GroupChatEditPreview = typeof GroupChatEditPreview.Type;
 export const GroupChatInput = Schema.Struct({
   room: GroupChatRoom,
   action: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("receipts"),
+      seqs: Schema.Array(PositiveInt).check(Schema.isMaxLength(200)),
+    }),
     Schema.Struct({
       type: Schema.Literal("read"),
       before: Schema.optional(Schema.Number),
@@ -110,6 +116,9 @@ export const GroupChatInput = Schema.Struct({
 });
 export type GroupChatInput = typeof GroupChatInput.Type;
 export const GroupChatResult = Schema.Struct({
+  receipts: Schema.optional(
+    Schema.Array(Schema.Struct({ seq: PositiveInt, seenBy: Schema.Array(ThreadId) })),
+  ),
   editPreview: Schema.optional(GroupChatEditPreview),
   members: Schema.optional(Schema.Array(Schema.Struct({ id: ThreadId, title: Schema.String }))),
   messages: Schema.Array(GroupChatMessage),
@@ -121,6 +130,7 @@ export const GroupChatHeads = Schema.Array(
     room: Schema.String,
     last: Schema.Number,
     version: Schema.Number,
+    receiptVersion: Schema.optional(NonNegativeInt),
     rewindSeq: Schema.optional(PositiveInt),
     // Transient provider acceptances, not messages. Match against the live thread shell.
     responding: Schema.optional(Schema.Array(Schema.Struct({ threadId: ThreadId, runId: RunId }))),

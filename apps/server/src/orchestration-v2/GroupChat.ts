@@ -8,6 +8,7 @@ import {
   type GroupChatInlineMention,
   type GroupChatInput,
   type GroupChatRoom,
+  type GroupChatResult,
   type RunAttemptId,
   type RunId,
   groupChatKey,
@@ -24,6 +25,7 @@ import type { ServerSettingsService } from "../serverSettings.ts";
 import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ordinaryChatWrite, exclusiveChatEdit, planEdit, removeSuffix } from "./GroupChatEdit.ts";
+import { GROUP_READ_PREVIEW_CHARS, readersFor, saveReads } from "./GroupChatReads.ts";
 import { applyGroupRollback } from "./GroupChatRollback.ts";
 import { noteGroupActivity, recordAttention } from "./GroupChatAttention.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
@@ -54,6 +56,13 @@ type ChatResponse = { room: string; attemptId: RunAttemptId };
 const responses = new WeakMap<Sql, Map<ThreadId, ChatResponse>>();
 const sinks = new Set<() => Effect.Effect<unknown>>();
 const notifyHeads = () => Effect.forEach(sinks, (notify) => notify(), { discard: true });
+
+export const recordChatReads = Effect.fn("GroupChat.recordReads")(
+  function* (sql: Sql, key: string, thread: ThreadId, seqs: readonly number[]) {
+    if (yield* saveReads(sql, key, thread, seqs)) yield* notifyHeads();
+  },
+  Effect.catchCause(() => Effect.logWarning("Unable to save group read receipts.")),
+);
 
 export const handlingChatMessage = Effect.fn("GroupChat.handling")(function* (
   sql: Sql,
@@ -103,11 +112,12 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
     room: string;
     last: number;
     version: number;
+    receiptVersion: number;
     rewindSeq: number | null;
     sender: string | null;
     text: string | null;
     previews: string;
-  }>`SELECT h.room,h.last,h.version,h.rewind_seq AS rewindSeq,
+  }>`SELECT h.room,h.last,h.version,h.receipt_version AS receiptVersion,h.rewind_seq AS rewindSeq,
       CASE WHEN latest.from_user=0 THEN substr(json_extract(latest.payload,'$.author.title'),1,80) END AS sender,
       substr(json_extract(latest.payload,'$.text'),1,160) AS text,
       json_group_object(t.thread_id,substr(json_extract(post.payload,'$.text'),1,160))
@@ -124,10 +134,11 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
       ORDER BY p.seq DESC LIMIT 1)
     GROUP BY h.room`;
   const responding = yield* chatResponses(sql);
-  return rows.map(({ room, last, version, rewindSeq, sender, text, previews }) => ({
+  return rows.map(({ room, last, version, receiptVersion, rewindSeq, sender, text, previews }) => ({
     room,
     last,
     version,
+    receiptVersion,
     ...(rewindSeq === null ? {} : { rewindSeq }),
     ...(responding.has(room) ? { responding: responding.get(room)! } : {}),
     ...(text === null
@@ -336,6 +347,15 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
       : [yield* liveThread(threads, room.threadId)];
   if (!members.length) return yield* error("This group has no active members.");
 
+  if (action.type === "receipts") {
+    if (actor) return yield* error("Read receipts are for the chat owner.");
+    const readers = yield* readersFor(sql, key, action.seqs);
+    return {
+      messages: [],
+      more: false,
+      receipts: Array.from(readers, ([seq, seenBy]) => ({ seq, seenBy })),
+    };
+  }
   if (action.type === "read") {
     if (action.messageId) {
       const message = yield* findMessage(sql, room, action.messageId);
@@ -583,8 +603,51 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
 }, Effect.mapError(fail));
 
 export function groupChat(sql: Sql, threads: Threads, input: GroupChatInput, actorId?: ThreadId) {
-  const operation = applyChat(sql, threads, input, actorId);
-  if (input.action.type === "read" || input.action.type === "previewEdit") return operation;
+  const operation = applyChat(sql, threads, input, actorId).pipe(
+    Effect.flatMap((result: GroupChatResult) =>
+      Effect.gen(function* () {
+        const key = groupChatKey(input.room);
+        const own = result.messages.filter((m) => m.author.threadId === null);
+        if (!own.length) return result;
+        if (actorId !== undefined) {
+          const action = input.action;
+          if (action.type === "read")
+            yield* recordChatReads(
+              sql,
+              key,
+              actorId,
+              own
+                .filter(
+                  (m) =>
+                    !m.imageOnly &&
+                    (action.messageId !== undefined || m.text.length <= GROUP_READ_PREVIEW_CHARS),
+                )
+                .map((m) => m.seq),
+            );
+          return result;
+        }
+        // Hydrate only client responses: readers never become stored message bodies, quotes or model context.
+        const readers = yield* readersFor(
+          sql,
+          key,
+          own.map((m) => m.seq),
+        ).pipe(Effect.orElseSucceed(() => null));
+        if (!readers) return result;
+        return {
+          ...result,
+          messages: result.messages.map((m) =>
+            m.author.threadId === null ? { ...m, seenBy: readers.get(m.seq) ?? [] } : m,
+          ),
+        };
+      }),
+    ),
+  );
+  if (
+    input.action.type === "read" ||
+    input.action.type === "receipts" ||
+    input.action.type === "previewEdit"
+  )
+    return operation;
   return input.action.type === "post" && input.action.edit
     ? exclusiveChatEdit(operation)
     : ordinaryChatWrite(operation);

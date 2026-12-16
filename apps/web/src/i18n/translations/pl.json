@@ -25172,5 +25172,7 @@
   "7c606e5410c6368d": "Wiadomość zostanie zastąpiona. Pliki pozostaną bez zmian.",
   "070a7325eabffb12": "Tury do usunięcia z prywatnych rozmów",
   "059ac4fdcf745ead": "Cofnij i wyślij",
-  "b528be65e934e7b3": "Wyślij zmianę"
+  "b528be65e934e7b3": "Wyślij zmianę",
+  "cd9dddf4cc1a3fe9": ["Przeczytano: ", ["count"]],
+  "2815dbcfe93dcc0b": "Brak potwierdzeń odczytu."
 }

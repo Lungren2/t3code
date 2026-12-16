@@ -23227,5 +23227,7 @@
   "7c606e5410c6368d": "This replaces your message. Files won’t be reverted.",
   "070a7325eabffb12": "DM turns to remove",
   "059ac4fdcf745ead": "Rewind and send",
-  "b528be65e934e7b3": "Send edit"
+  "b528be65e934e7b3": "Send edit",
+  "cd9dddf4cc1a3fe9": ["Seen by ", ["count"]],
+  "2815dbcfe93dcc0b": "No confirmed reads yet."
 }

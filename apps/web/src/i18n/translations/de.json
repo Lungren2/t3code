@@ -23594,5 +23594,7 @@
   "7c606e5410c6368d": "Die Nachricht wird ersetzt. Dateien bleiben unverändert.",
   "070a7325eabffb12": "Zu entfernende DM-Züge",
   "059ac4fdcf745ead": "Zurücksetzen und senden",
-  "b528be65e934e7b3": "Änderung senden"
+  "b528be65e934e7b3": "Änderung senden",
+  "cd9dddf4cc1a3fe9": ["Gelesen von: ", ["count"]],
+  "2815dbcfe93dcc0b": "Noch keine Lesebestätigungen."
 }

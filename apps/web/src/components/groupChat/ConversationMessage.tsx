@@ -24,6 +24,8 @@ import {
 import { useClientSettings } from "../../hooks/useSettings";
 import { useGT, T } from "gt-react";
 import {
+  CheckIcon,
+  CheckCheckIcon,
   ForwardIcon,
   PencilIcon,
   ReplyIcon,
@@ -38,6 +40,64 @@ import { spring } from "~/lib/springs";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
+
+interface ReceiptProps {
+  readers: readonly ThreadId[];
+  names: ReadonlyMap<ThreadId, string>;
+}
+
+function ReaderList({ readers, names }: ReceiptProps) {
+  return (
+    <ul className="mt-2 flex flex-col gap-2">
+      {readers.map((id) => (
+        <li key={id} className="flex items-center gap-2 text-sm">
+          <GroupAvatar id={id} badge />
+          <bdi className="min-w-0 wrap-anywhere">{names.get(id) ?? id}</bdi>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ReadReceipt({ readers, names }: ReceiptProps) {
+  const gt = useGT();
+  const count = readers.length;
+  const label = count ? gt`Seen by ${{ count }}` : gt`Sent`;
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label={label}
+        title={label}
+        className="group/receipt inline-flex h-6 w-10 shrink-0 cursor-pointer"
+      >
+        <span
+          aria-hidden
+          className="inline-flex size-full items-center justify-center gap-1 rounded-sm text-2xs font-medium tabular-nums group-hover/receipt:bg-group-ink/10 group-focus-visible/receipt:ring-2 group-focus-visible/receipt:ring-inset group-focus-visible/receipt:ring-current"
+        >
+          {count ? (
+            <>
+              <CheckCheckIcon className="size-4 shrink-0 text-group-owner" />
+              {count}
+            </>
+          ) : (
+            <CheckIcon className="size-4 text-group-ink/75" />
+          )}
+        </span>
+      </PopoverTrigger>
+      <PopoverPopup align="end" side="top" width="sm" padding="compact" touchBackdrop>
+        <PopoverTitle>{label}</PopoverTitle>
+        {count ? (
+          <ReaderList readers={readers} names={names} />
+        ) : (
+          <p className="mt-1 text-xs text-muted-foreground">
+            <T>No confirmed reads yet.</T>
+          </p>
+        )}
+      </PopoverPopup>
+    </Popover>
+  );
+}
 
 const mentionClass = "text-xs font-medium wrap-anywhere";
 
@@ -352,13 +412,16 @@ export function ConversationMessage({
                 <div className="clear-both pt-1 text-xs font-medium">{gt`Not notified: ${{ titles: message.undelivered.map((t) => names.get(t) ?? t).join(", ") }}`}</div>
               )}
             </div>
-            <TimelineRowTimestamp
-              createdAt={new Date(message.at).toISOString()}
-              timestampFormat={timestampFormat}
-              className="ms-auto me-0 text-2xs leading-4 text-group-ink/90 select-none"
-              alwaysVisible
-              timeOnly
-            />
+            <div className="ms-auto flex shrink-0 items-center gap-1">
+              <TimelineRowTimestamp
+                createdAt={new Date(message.at).toISOString()}
+                timestampFormat={timestampFormat}
+                className="me-0 text-2xs leading-4 text-group-ink/90 select-none"
+                alwaysVisible
+                timeOnly
+              />
+              {mine && message.seenBy && <ReadReceipt readers={message.seenBy} names={names} />}
+            </div>
           </div>
           <div
             role="group"

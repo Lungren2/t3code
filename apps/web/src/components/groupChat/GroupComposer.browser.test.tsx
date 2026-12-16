@@ -14,6 +14,60 @@ import { ConversationMessage } from "./ConversationMessage";
 import { editIn, GroupComposer } from "./GroupComposer";
 import "~/index.css";
 
+it("updates an open receipt without counting mentions or changing the message height", async () => {
+  const { environmentId } = makeThreadFixture();
+  const writer = ThreadId.make("writer");
+  const reviewer = ThreadId.make("reviewer");
+  const message: GroupChatMessage = {
+    id: "read-status",
+    seq: 1,
+    at: 1,
+    author: { threadId: null, title: "You" },
+    text: "Please check the latest changes.",
+    mentions: [writer],
+    undelivered: [],
+    reactions: [],
+  };
+  const row = (post: GroupChatMessage) => (
+    <div className="w-80">
+      <ConversationMessage
+        environmentId={environmentId}
+        message={post}
+        sender={undefined}
+        names={
+          new Map([
+            [writer, "Writer"],
+            [reviewer, "Review team"],
+          ])
+        }
+        group
+        onOpen={vi.fn()}
+        react={vi.fn()}
+        onReply={vi.fn()}
+        onPrivate={vi.fn()}
+        onForward={vi.fn()}
+        onJump={vi.fn()}
+      />
+    </div>
+  );
+  await using screen = await render(row({ ...message, seenBy: [] }));
+  const article = screen.getByRole("article").element();
+  const height = article.getBoundingClientRect().height;
+  await userEvent.click(screen.getByRole("button", { name: "Sent", exact: true }));
+  const dialog = page.getByRole("dialog");
+  await expect.element(dialog.getByText("No confirmed reads yet.")).toBeVisible();
+  await screen.rerender(row({ ...message, seenBy: [reviewer] }));
+  await expect.element(dialog.getByText("Review team")).toBeVisible();
+  expect(dialog.getByText("Writer").query()).toBeNull();
+  await screen.rerender(row({ ...message, seenBy: [reviewer, writer] }));
+  await expect.element(dialog.getByText("Writer")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("button", { name: "Seen by 2" })).toBeVisible();
+  expect(article.getBoundingClientRect().height).toBe(height);
+  await screen.rerender(row(message));
+  expect(screen.getByRole("button", { name: /^(Sent|Seen by)/ }).query()).toBeNull();
+});
+
 it("confirms inbox edits against a fresh preview without losing tags, images or the unsent draft", async () => {
   const member = makeThreadFixture({ id: ThreadId.make("inbox-edit"), title: "Review" });
   const { environmentId } = member;

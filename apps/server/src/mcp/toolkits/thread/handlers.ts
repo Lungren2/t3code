@@ -10,6 +10,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
+import { GROUP_READ_PREVIEW_CHARS } from "../../../orchestration-v2/GroupChatReads.ts";
 import { groupChat } from "../../../orchestration-v2/GroupChat.ts";
 import { fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as Option from "effect/Option";
@@ -237,9 +238,11 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               messages: result.messages.map((m) => ({
                 id: m.id,
                 author: m.author.title.slice(0, 80),
-                text: input.messageId ? m.text : m.text.slice(0, 480),
+                text: input.messageId ? m.text : m.text.slice(0, GROUP_READ_PREVIEW_CHARS),
                 ...(m.attachments?.length ? { images: m.attachments.length } : {}),
-                ...(m.text.length > 480 && !input.messageId ? { truncated: true } : {}),
+                ...(m.text.length > GROUP_READ_PREVIEW_CHARS && !input.messageId
+                  ? { truncated: true }
+                  : {}),
                 replyTo: m.reply?.id,
                 forwarded: m.forwarded?.author.title,
                 mentions: m.mentionAll ? ["@all"] : m.mentions,

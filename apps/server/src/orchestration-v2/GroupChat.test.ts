@@ -28,6 +28,7 @@ import {
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
+import reads from "../persistence/Migrations/141_GroupChatReads.ts";
 import rewind from "../persistence/Migrations/140_GroupChatRewind.ts";
 import attention from "../persistence/Migrations/139_GroupChatAttention.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
@@ -35,6 +36,7 @@ import { sweepAttention } from "./GroupChatAttention.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { groupChat, groupChatHeads } from "./GroupChat.ts";
+import { trackGroupSteer, settleGroupSteer, clearGroupSteers } from "./GroupChatReads.ts";
 import { makeGroupChatCatchUp } from "./GroupChatCatchUp.ts";
 
 it.effect(
@@ -46,6 +48,7 @@ it.effect(
       yield* receipts;
       yield* attention;
       yield* rewind;
+      yield* reads;
       yield* sql`CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT, thread_id TEXT, run_id TEXT, status TEXT)`;
       yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT,thread_id TEXT)`;
       yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT,thread_id TEXT)`;
@@ -132,7 +135,11 @@ it.effect(
       const readHeads = Stream.runHead(groupChatHeads(sql, settings.getSettings)).pipe(
         Effect.map(Option.getOrThrow),
       );
-      yield* act({ type: "post", id: "passive", text: "Note", mentions: [] });
+      const readers = Effect.fn("readers")(function* (messageId: string) {
+        return (yield* act({ type: "read", messageId })).messages[0]?.seenBy;
+      });
+      const passive = (yield* act({ type: "post", id: "passive", text: "Note", mentions: [] }))
+        .messages[0]!;
       expect(wakes).toEqual([]);
       const natural = {
         threadId: a,
@@ -145,6 +152,7 @@ it.effect(
       expect(count?.text).toContain("1 new message");
       expect(count?.text).not.toContain("Note");
       yield* count!.accepted;
+      expect(yield* readers("passive")).toEqual([]);
       expect((yield* readHeads)[0]?.responding).toBeUndefined();
       expect(yield* catchUp(natural)).toBeUndefined();
       expect(summaries).toEqual([]);
@@ -173,6 +181,11 @@ it.effect(
       expect(history.messages[3]?.undelivered).toEqual([a]);
       expect(notices[0]).toContain("Note");
       expect(notices[1]).toContain("Check this");
+      expect(yield* readers("passive")).toEqual([a, b]);
+      expect((yield* act({ type: "receipts", seqs: [passive.seq] })).receipts).toEqual([
+        { seq: passive.seq, seenBy: [a, b] },
+      ]);
+      expect(yield* Effect.isFailure(act({ type: "receipts", seqs: [passive.seq] }, b))).toBe(true);
       const inbox = { threadId: b };
       yield* groupChat(
         sql,
@@ -314,7 +327,18 @@ it.effect(
       expect(countTokens(notices[10]!.split("\n\nCurrent request: ")[0]!)).toBeLessThanOrEqual(
         4096,
       );
+      expect(yield* readers("latest")).toEqual([b]);
+      yield* act({ type: "read" }, b);
+      expect(yield* readers("details")).toEqual([]);
+      const beforeRead = (yield* readHeads).find((h) => h.room === "group:room")!;
       const original = yield* act({ type: "read", messageId: "details" }, b);
+      expect(original.messages[0]?.seenBy).toBeUndefined();
+      yield* act({ type: "read", messageId: "details" }, b);
+      expect(yield* readers("details")).toEqual([b]);
+      expect((yield* readHeads).find((h) => h.room === "group:room")).toEqual({
+        ...beforeRead,
+        receiptVersion: beforeRead.receiptVersion + 1,
+      });
       expect(original.messages[0]?.text).toBe(long);
       // Two new members see the same range. The second one reuses the first's saved summary.
       const firstId = ThreadId.make("first");
@@ -508,6 +532,7 @@ it.effect(
       expect(photo).toMatchObject({ text: "📷", imageOnly: true });
       expect(wakes).toHaveLength(priorImages);
       expect(photo.attachments?.[0]?.id).not.toEqual(pending);
+      yield* act({ type: "read", messageId: post.id }, a);
       expect((yield* act({ type: "read", messageId: post.id })).messages).toEqual([photo]);
       const forward = { type: "forward", id: "photo-copy", source: { room, id: post.id } } as const;
       expect(
@@ -540,6 +565,33 @@ it.effect(
         (yield* fs.readDirectory(attachmentsDir)).filter((name) => name.endsWith(".png")),
       ).toHaveLength(3);
 
+      // A running agent gets a check only when the adapter confirms a prompt boundary.
+      const sink = {} as Parameters<typeof trackGroupSteer>[0];
+      const messageId = MessageId.make("group-chat:image-mention:a");
+      const attempt = RunAttemptId.make("active");
+      const steer = yield* catchUp({
+        threadId: a,
+        messageId,
+        attemptId: attempt,
+        steer: true,
+        prompt: "@a",
+      });
+      if (!steer || !("onRead" in steer) || !steer.onRead) throw new Error("Missing steer");
+      const accepted = () => trackGroupSteer(sink, attempt, messageId, steer.onRead!);
+      yield* sql`DELETE FROM group_chat_reads WHERE seq=${sent.seq}`;
+      accepted();
+      yield* steer.accepted;
+      expect(yield* readers(tagged.id)).toEqual([]);
+      yield* settleGroupSteer(sink, attempt, { messageId, status: "completed" });
+      expect(yield* readers(tagged.id)).toEqual([]);
+      accepted();
+      yield* clearGroupSteers(sink, attempt);
+      const confirmed = { messageId, status: "completed", atPromptStart: true };
+      yield* settleGroupSteer(sink, attempt, confirmed);
+      expect(yield* readers(tagged.id)).toEqual([]);
+      accepted();
+      yield* settleGroupSteer(sink, attempt, confirmed);
+      expect(yield* readers(tagged.id)).toEqual([a]);
       const start = yield* act({ type: "post", id: "original", text: "draft", mentions: [] });
       const preview = { type: "previewEdit", id: "original" } as const;
       expect(yield* Effect.isFailure(act(preview, a))).toBe(true);
