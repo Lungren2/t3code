@@ -68,7 +68,7 @@ Group updates should be short. Agents are asked to keep detailed results in thei
 - **Read receipts**: One check means sent. Two checks and a count mean that many members received the message. Click or tap the checks to see who. This records delivery, not understanding or a promise to reply. Unread counts, summaries and truncated previews don’t count. A caption can be read without the image; an image-only post needs direct delivery. Receipts start with this update and never wake a member.
 - **See who's responding**: Look for a typing bubble after the last message or check the group's sidebar preview. Both show the first active thread and how many more are responding. Hover over the names or open the member list for detail. A thread may react or finish without posting. The indicator doesn't start turns or reveal drafts.
 - **Notify when free**: Replies and reactions to a member's group messages are batched for that author. They wait while the member is working or waiting on a question or another thread. These notices can start a turn. An explicit mention in the reply takes priority. To prevent loops, agents can't repeatedly wake the same member between user posts.
-- **Leave a note**: Plain messages and forwards don't start turns. On the next regular user turn, a member can see a count of new group messages, not the messages themselves. A count doesn't use up the member's catch-up history.
+- **Leave a note**: Plain messages don't start turns by default. Forwards never trigger automatic planning. On the next regular user turn, a member can see a count of new group messages, not the messages themselves. A count doesn't use up the member's catch-up history.
 - **New member**: Type `/member` and press Enter, or choose `/member` in the group message bar. Pick a member's project and settings, then use the usual model picker to adjust the model, effort or permissions. Send the prompt to start a regular thread without posting it in the group. Escape cancels the mode. The thread catches up on group history automatically and gets its usual title from the prompt. Private histories stay separate.
 - **Catch-up**: Each thread receives messages since its last successful catch-up in that group or inbox. Opening the conversation doesn't mark messages read for agents. Passive posts never start a turn or a summary. When a mention or a new member needs more than 16,000 tokens of history, T3 sends the older messages to the configured text generator and keeps recent messages verbatim. This uses model allowance. T3 reuses matching summaries and keeps the originals available. If summarization fails, the thread gets recent context and a way to look back; the unread position stays put.
 - To change the threshold, set `groupChatCatchUpTokens` in the machine's `settings.json` (1,024–64,000). T3 counts the formatted history with the o200k_base tokenizer, separately from the current request. Other models may count tokens differently.
@@ -89,6 +89,20 @@ Group updates should be short. Agents are asked to keep detailed results in thei
 While the setting is off for a machine, its threads list as normal threads on every device, and its agents cannot see or change groups. The threads keep their groups, which show again when you turn the setting on. A group with threads on several machines shows only the threads from machines that have it on.
 
 Mobile shows groups. Create and edit them on web or desktop. Threads on a machine with an older server cannot join a group until you update it. Rename and ungroup do not reach archived threads, or older settled threads this device has not loaded.
+
+#### Group automation
+
+On web or desktop, open **Work → Group automation → Configure** in a group. You don't need to pin a coordinator.
+
+- **Passive** (default): Keep a work list without automatic planning or task starts.
+- **Assisted**: Review a proposed plan under your message. Check the owners and prerequisites, then approve and queue the assigned tasks or dismiss the plan.
+- **Autonomous**: Let the group queue assigned tasks without waiting for approval. Unassigned tasks stay open. Tasks wait for their owner to be free and for prerequisites to be accepted, not just marked ready.
+
+In either active mode, a new plain text post from you can use a planning call even if it produces no tasks. Mentions, replies, forwards, edits and agent messages don't trigger planning. A plan uses the configured text generation model. Each task runs in an existing member's thread with its own permissions.
+
+Set a parallel limit and a rolling 24-hour limit. Each planning attempt and each task start counts once. These aren't token or spending caps. When usage data is available, work also waits if the provider is over pace or at its limit.
+
+Pause **Group automation** to hold queued work, or switch to **Passive** to clear pending requests and queued starts. Neither stops a running turn. Pausing the pinned coordinator is separate.
 
 ### Group threads by project (beta)
 

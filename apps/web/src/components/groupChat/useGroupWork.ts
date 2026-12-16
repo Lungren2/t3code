@@ -1,3 +1,4 @@
+import { DEFAULT_GROUP_COORDINATION } from "@t3tools/contracts";
 import type {
   GroupChatMessage,
   GroupChatRoom,
@@ -13,6 +14,7 @@ import type { useChatCommand } from "./useGroupChat";
 
 type WorkView =
   | { type: "list" }
+  | { type: "coordination" }
   | { type: "create"; source?: GroupChatMessage }
   | { type: "edit"; item: GroupWorkItem };
 
@@ -26,10 +28,11 @@ export function useGroupWork(
   const gt = useGT();
   const m = useMessages();
   const [work, setWork] = useState<GroupWork>();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; source?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<WorkView | null>(null);
   const coordinator = work?.coordinatorId;
+  const coordination = work?.coordination ?? DEFAULT_GROUP_COORDINATION;
   const missing = !!coordinator && !members.has(coordinator);
 
   // The timeline read and work-only subscription can resolve in either order.
@@ -40,7 +43,7 @@ export function useGroupWork(
   const onRefresh = useEffectEvent(receive);
   const failed = (cause: unknown) =>
     thrownErrorMessage(cause, m) ?? gt`Could not update group work.`;
-  const onError = useEffectEvent((cause: unknown) => setError(failed(cause)));
+  const onError = useEffectEvent((cause: unknown) => setError({ message: failed(cause) }));
   const current = work?.revision;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reconcile changes from other clients without rereading messages or affecting scroll.
   useEffect(() => {
@@ -65,7 +68,7 @@ export function useGroupWork(
   }, [revision, current, missing, enabled]);
 
   async function save(change?: GroupWorkChange) {
-    if (busy || !work) return false;
+    if (!enabled || busy || !work) return false;
     setBusy(true);
     setError(null);
     try {
@@ -77,7 +80,10 @@ export function useGroupWork(
       receive(result.work);
       return true;
     } catch (cause) {
-      setError(failed(cause));
+      setError({
+        message: failed(cause),
+        ...(change?.type === "reviewPlan" && { source: change.sourceMessageId }),
+      });
       return false;
     } finally {
       setBusy(false);
@@ -87,12 +93,19 @@ export function useGroupWork(
     setError(null);
     setView(next);
   }
+  async function setPaused(paused: boolean) {
+    if (!work?.coordination || coordination.mode === "passive") return false;
+    return save({ type: "coordination", config: { ...coordination, paused } });
+  }
   return {
     work,
+    coordination,
+    setPaused,
     receive,
     save,
     busy,
-    error,
+    error: error?.message ?? null,
+    errorSource: error?.source ?? null,
     view,
     show,
     activeCoordinator: work?.paused || missing ? null : coordinator,

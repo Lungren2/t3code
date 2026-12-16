@@ -50,6 +50,13 @@ export const planGroupRollback = Effect.fn("GroupChat.planRollback")(function* (
       AND m.message_id >= 'group-chat:' || p.id || ':' AND m.message_id < 'group-chat:' || p.id || ';'
       AND m.message_id='group-chat:' || p.id || ':' || m.thread_id
       AND m.role='user' AND r.status IS NOT 'rolled_back'`;
+  const assignments = yield* sql<Delivery>`
+    SELECT m.thread_id AS threadId, m.run_id AS runId, m.message_id AS messageId
+    FROM group_chat_messages p CROSS JOIN orchestration_v2_projection_messages m
+    LEFT JOIN orchestration_v2_projection_runs r ON r.thread_id=m.thread_id AND r.run_id=m.run_id
+    WHERE p.room=${room} AND p.seq>=${fromSeq}
+      AND m.message_id >= 'group-work:' || p.seq || ':' AND m.message_id < 'group-work:' || p.seq || ';'
+      AND m.role='user' AND r.status IS NOT 'rolled_back'`;
   const notices = yield* sql<Delivery & { created: string; cut: number }>`
     SELECT m.thread_id AS threadId, m.run_id AS runId, m.message_id AS messageId,
       m.created_at AS created, json_extract(p.payload,'$.at') AS cut
@@ -68,6 +75,7 @@ export const planGroupRollback = Effect.fn("GroupChat.planRollback")(function* (
     return true;
   };
   for (const row of direct) if (!add(row)) return yield* blocked();
+  for (const row of assignments) if (!add(row)) return yield* blocked();
   for (const row of notices) {
     const range = /^group-activity:\d+:(\d+)-(\d+):/u.exec(row.messageId ?? "");
     if (!range) {

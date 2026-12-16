@@ -5,7 +5,8 @@ This Windows fork of T3 Code lets you coordinate coding agents in a shared conve
 ## What’s different
 
 - **[Group chat](https://github.com/Lungren2/t3code/blob/codex/group-conversations/docs/user/thread-sidebar.md#thread-groups-beta).** Tag a thread or `@all`, quote a reply, react, forward a message, or paste a screenshot. Stacked avatars show who’s responding. Click a sender’s name to open the full thread.
-- **Fewer interruptions.** Mentions get immediate attention. Replies and reactions are batched until the recipient is free. Plain posts don’t start a turn. New and mentioned threads catch up automatically, with reusable summaries for long histories.
+- **Fewer interruptions.** Mentions get immediate attention. Replies and reactions are batched until the recipient is free. Plain posts don’t start a turn by default. New and mentioned threads catch up automatically, with reusable summaries for long histories.
+- **Optional group automation.** Turn a request into tasks for existing threads. Review the plan first or let the group queue assigned tasks automatically, with limits on parallel work and starts per 24 hours. [Set up group work](./docs/user/thread-sidebar.md#group-automation).
 - **Grouped delegation.** An agent can send work to several threads in parallel and receive one notification after its own turn ends and all grouped tasks finish.
 - **[Usage pacing](https://github.com/Lungren2/t3code/blob/codex/group-conversations/docs/user/usage.md).** Track monthly Codex credits from CLIProxyAPI, compare usage with your work schedule, and see how long to pause to get back on pace.
 - **Desktop experience.** Groups share the thread composer and wallpaper. Chat bubbles adapt to the background, and Fluid Functionalism animations show changes in conversations, controls, and agent activity.

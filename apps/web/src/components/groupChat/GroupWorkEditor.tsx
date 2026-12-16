@@ -1,5 +1,6 @@
 import type {
   GroupChatMessage,
+  GroupCoordination,
   GroupWork,
   GroupWorkChange,
   GroupWorkItem,
@@ -31,23 +32,39 @@ export const workStates = {
   accepted: msg("Accepted"),
   stale: msg("Needs review"),
 } satisfies Record<GroupWorkStatus, string>;
+export const activationStates = {
+  queued: msg("Queued"),
+  starting: msg("Starting"),
+  started: msg("Running"),
+  deferred: msg("Deferred"),
+  failed: msg("Run failed"),
+  finished: msg("Run finished"),
+} satisfies Record<NonNullable<GroupWorkItem["activation"]>["state"], string>;
+export const coordinationModes = {
+  passive: msg("Passive"),
+  assisted: msg("Assisted"),
+  autonomous: msg("Autonomous"),
+} satisfies Record<GroupCoordination["mode"], string>;
 
 function Choice<Value extends string>({
   label,
   options,
   value,
   choose,
+  disabled,
 }: {
   label: string;
   options: readonly { value: Value; label: string }[];
   value: Value;
   choose: (value: Value) => void;
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
     <div className="min-w-0 space-y-2">
       <Label htmlFor={id}>{label}</Label>
       <Select<Value>
+        disabled={disabled}
         items={options}
         value={value}
         onValueChange={(next) => {
@@ -66,6 +83,160 @@ function Choice<Value extends string>({
         </SelectPopup>
       </Select>
     </div>
+  );
+}
+
+export function CoordinationEditor({
+  config,
+  busy,
+  submit,
+  back,
+}: {
+  config: GroupCoordination;
+  busy: boolean;
+  submit: (change: GroupWorkChange) => void;
+  back: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const id = useId();
+  const [original] = useState(config);
+  const [mode, setMode] = useState(config.mode);
+  const [daily, setDaily] = useState(String(config.dailyLimit));
+  const [parallel, setParallel] = useState(String(config.maxParallel));
+  const stale =
+    original.mode !== config.mode ||
+    original.paused !== config.paused ||
+    original.dailyLimit !== config.dailyLimit ||
+    original.maxParallel !== config.maxParallel;
+  const active = mode !== "passive";
+  const dailyLimit = active ? Number(daily) : config.dailyLimit;
+  const maxParallel = active ? Number(parallel) : config.maxParallel;
+  const valid =
+    Number.isInteger(dailyLimit) &&
+    dailyLimit >= 1 &&
+    dailyLimit <= 100 &&
+    Number.isInteger(maxParallel) &&
+    maxParallel >= 1 &&
+    maxParallel <= 5;
+  const changed =
+    mode !== config.mode || dailyLimit !== config.dailyLimit || maxParallel !== config.maxParallel;
+  const disabled = busy || stale || !valid || !changed;
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!disabled)
+          submit({
+            type: "coordination",
+            config: { mode, paused: active && config.paused, dailyLimit, maxParallel },
+          });
+      }}
+    >
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-3 text-sm">
+        <Choice<GroupCoordination["mode"]>
+          label={gt`Mode`}
+          value={mode}
+          choose={setMode}
+          disabled={busy}
+          options={(["passive", "assisted", "autonomous"] as const).map((value) => ({
+            value,
+            label: m(coordinationModes[value]),
+          }))}
+        />
+        <p>
+          {mode === "passive" ? (
+            config.mode === "passive" ? (
+              <T>No automatic planning or task runs.</T>
+            ) : (
+              <T>
+                Switching to passive clears pending plans and queued runs. Runs already in progress
+                continue.
+              </T>
+            )
+          ) : mode === "assisted" ? (
+            <T>
+              New messages you send without mentions can use model credits to draft a plan. Tasks
+              wait for your approval.
+            </T>
+          ) : (
+            <T>
+              New messages you send without mentions can use model credits to plan and start
+              assigned tasks without your approval.
+            </T>
+          )}
+        </p>
+        {active && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label htmlFor={id + "-daily"}>
+                  <T>Daily limit</T>
+                </Label>
+                <Input
+                  nativeInput
+                  disabled={busy}
+                  id={id + "-daily"}
+                  type="number"
+                  required
+                  min={1}
+                  max={100}
+                  value={daily}
+                  onChange={(event) => setDaily(event.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor={id + "-parallel"}>
+                  <T>At once</T>
+                </Label>
+                <Input
+                  nativeInput
+                  disabled={busy}
+                  id={id + "-parallel"}
+                  type="number"
+                  required
+                  min={1}
+                  max={5}
+                  value={parallel}
+                  onChange={(event) => setParallel(event.target.value)}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              <T>Each plan and task start counts once. These limits don’t cap tokens or cost.</T>
+            </p>
+            {!valid && (
+              <p role="alert">
+                <T>Use whole numbers: 1–100 per day and 1–5 at once.</T>
+              </p>
+            )}
+            {config.paused && (
+              <p>
+                <T>Automation will stay paused.</T>
+              </p>
+            )}
+          </>
+        )}
+        {stale && (
+          <p role="alert">
+            <T>Automation settings changed. Go back and reopen them to review.</T>
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap justify-end gap-2 border-t px-4 py-2">
+        <Button variant="outline" disabled={busy} onClick={back}>
+          <T>Back</T>
+        </Button>
+        <Button type="submit" disabled={disabled}>
+          {mode !== config.mode ? (
+            gt`Switch to ${{ mode: m(coordinationModes[mode]) }}`
+          ) : (
+            <T>Save changes</T>
+          )}
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -103,8 +274,11 @@ export function GroupWorkEditor({
   const [evidence, setEvidence] = useState(item?.evidence ?? []);
   const [note, setNote] = useState("");
   const proof = note.trim() ? [...new Set([...evidence, note.trim()])] : evidence;
+  const running = item?.activation?.state === "starting" || item?.activation?.state === "started";
+  const latest = item && work.items.find((entry) => entry.id === item.id);
   const changed =
-    item && work.items.find((entry) => entry.id === item.id)?.revision !== item.revision;
+    item &&
+    (latest?.revision !== item.revision || latest.activation?.state !== item.activation?.state);
   const others = work.items.filter((entry) => entry.id !== item?.id);
   const prerequisite = others.find(
     (entry) => dependencies.includes(entry.id) && entry.status !== "accepted",
@@ -129,7 +303,7 @@ export function GroupWorkEditor({
         ? {
             type: "update",
             id: item.id,
-            ...fields,
+            ...(!running && fields),
             status,
             evidence: proof,
             blocker: status === "blocked" ? blocker.trim() : null,
@@ -155,12 +329,18 @@ export function GroupWorkEditor({
           }}
         >
           <fieldset disabled={busy} className="min-w-0 space-y-3">
+            {running && (
+              <p className="text-xs text-muted-foreground">
+                <T>Title, owner and dependencies are locked during a run.</T>
+              </p>
+            )}
             <div className="space-y-2">
               <Label htmlFor={id + "-title"}>
                 <T>Title</T>
               </Label>
               <Input
                 id={id + "-title"}
+                disabled={running}
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 required
@@ -197,6 +377,7 @@ export function GroupWorkEditor({
                 />
               )}
               <Choice<ThreadId | "">
+                disabled={running}
                 label={gt`Owner`}
                 value={owner}
                 choose={(next) => {
@@ -272,7 +453,7 @@ export function GroupWorkEditor({
                       <Label key={entry.id} className="flex">
                         <Checkbox
                           checked={selected}
-                          disabled={!selected && dependencies.length >= 20}
+                          disabled={running || (!selected && dependencies.length >= 20)}
                           onCheckedChange={(checked) =>
                             setDependencies(
                               checked

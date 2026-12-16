@@ -26,7 +26,12 @@ import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ordinaryChatWrite, exclusiveChatEdit, planEdit, removeSuffix } from "./GroupChatEdit.ts";
 import { GROUP_READ_PREVIEW_CHARS, readersFor, saveReads } from "./GroupChatReads.ts";
-import { readGroupWork, changeGroupWork, invalidateGroupSources } from "./GroupWork.ts";
+import {
+  recordGroupRequest,
+  readGroupWork,
+  changeGroupWork,
+  invalidateGroupSources,
+} from "./GroupWork.ts";
 import { applyGroupRollback } from "./GroupChatRollback.ts";
 import { noteGroupActivity, recordAttention } from "./GroupChatAttention.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
@@ -57,6 +62,7 @@ type ChatResponse = { room: string; attemptId: RunAttemptId };
 const responses = new WeakMap<Sql, Map<ThreadId, ChatResponse>>();
 const sinks = new Set<() => Effect.Effect<unknown>>();
 const notifyHeads = () => Effect.forEach(sinks, (notify) => notify(), { discard: true });
+export { notifyHeads as notifyGroupWork };
 
 export const recordChatReads = Effect.fn("GroupChat.recordReads")(
   function* (sql: Sql, key: string, thread: ThreadId, seqs: readonly number[]) {
@@ -538,6 +544,18 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           return { message: prior, deliver: false, duplicate: true };
         }
         yield* mark(sql, key, row.seq);
+        // Only an original, unaddressed user post can request a plan. Duplicates returned above.
+        if (
+          "groupId" in room &&
+          action.type === "post" &&
+          !actor &&
+          !original &&
+          !ref &&
+          !bare &&
+          !all &&
+          !mentions.length
+        )
+          yield* recordGroupRequest(sql, room.groupId, action.id);
         if (original)
           yield* sql`UPDATE group_chat_heads SET rewind_seq=${row.seq} WHERE room=${key}`;
         const recipient = payload.reply?.author.threadId;
@@ -671,7 +689,7 @@ export function groupChat(sql: Sql, threads: Threads, input: GroupChatInput, act
     input.action.type === "previewEdit"
   )
     return operation;
-  return input.action.type === "post" && input.action.edit
+  return input.action.type === "work" || (input.action.type === "post" && input.action.edit)
     ? exclusiveChatEdit(operation)
     : ordinaryChatWrite(operation);
 }

@@ -28,6 +28,7 @@ import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { revealConversation } from "../conversationMotion";
 import { springTiming } from "~/lib/springTiming";
 import { ConversationMessage } from "./ConversationMessage";
+import { GroupPlan } from "./GroupPlan";
 import { GroupWorkPanel, GroupWorkToggle } from "./GroupWorkPanel";
 import { useGroupWork } from "./useGroupWork";
 import { ForwardDialog } from "./ChatActions";
@@ -199,6 +200,14 @@ function RoomHistory({
   const { readers, remember } = useRoomReceipts(room, run, messages, receiptVersion);
   const groupWork = useGroupWork(room, run, head?.workRevision, membersById, enabled && !!groupId);
   const work = groupId && enabled && canPost ? groupWork.work : undefined;
+  const memberNames = new Map(members.map((member) => [member.id, member.title]));
+  const requests = work?.coordination ? work.requests : undefined;
+  const plans = new Map(requests?.map((request) => [request.sourceMessageId, request]));
+  const timeline = messages.map((message) => ({
+    message,
+    date: shortDate.format(message.at),
+    request: message.author.threadId === null ? plans.get(message.id) : undefined,
+  }));
 
   const load = useEffectEvent(async () => ({
     requestedReceipts: receiptVersion,
@@ -257,7 +266,7 @@ function RoomHistory({
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserve scroll position when older messages are prepended
   useLayoutEffect(() => {
     const el = viewport.current;
-    if (!el || (!messages.length && !working.length)) return;
+    if (!el || (!timeline.length && !working.length)) return;
     const tail = el.firstElementChild?.lastElementChild ?? null;
     const previous = previousTail.current;
     previousTail.current = tail;
@@ -272,7 +281,7 @@ function RoomHistory({
         shiftVisibleRows(el, previous, distance);
       }
     }
-  }, [messages, working.length, groupWork.view !== null]);
+  }, [timeline, working.length, groupWork.view !== null]);
   const earlier = async () => {
     const before = messages[0]?.seq;
     if (!before || moreBusy) return;
@@ -443,12 +452,11 @@ function RoomHistory({
                       </p>
                     </div>
                   ) : null}
-                  {messages.map((message, index) => {
-                    const date = shortDate.format(message.at);
+                  {timeline.map(({ message, date, request }, index) => {
                     const read = readers.get(message.seq);
                     return (
                       <Fragment key={message.id}>
-                        {(index === 0 || shortDate.format(messages[index - 1]!.at) !== date) && (
+                        {timeline[index - 1]?.date !== date && (
                           <time
                             dateTime={new Date(message.at).toISOString()}
                             className="self-center rounded-full bg-card px-3 py-1 text-xs font-medium text-foreground/90 shadow-xs ring-1 ring-inset ring-foreground/10"
@@ -498,6 +506,18 @@ function RoomHistory({
                             )
                           }
                         />
+                        {request && work && (
+                          <div className="@container/plan-row flex justify-end">
+                            <div className="min-w-0 w-full max-w-lg @lg/plan-row:me-14">
+                              <GroupPlan
+                                request={request}
+                                work={work}
+                                model={groupWork}
+                                names={memberNames}
+                              />
+                            </div>
+                          </div>
+                        )}
                       </Fragment>
                     );
                   })}
@@ -534,7 +554,7 @@ function RoomHistory({
               <GroupWorkPanel
                 work={work}
                 model={groupWork}
-                names={new Map(members.map((t) => [t.id, t.title]))}
+                names={memberNames}
                 openThread={openThread}
                 readSource={async (messageId) =>
                   messages.find((row) => row.id === messageId) ??

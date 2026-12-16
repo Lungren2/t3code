@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
+  DEFAULT_GROUP_COORDINATION,
   ChatAttachmentId,
   MessageId,
   RunAttemptId,
@@ -8,6 +9,8 @@ import {
   type ChatAttachment,
   type GroupChatInput,
   type GroupWorkChange,
+  type GroupWork,
+  type GroupWorkItem,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Layer from "effect/Layer";
@@ -29,6 +32,7 @@ import {
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
+import coordinationMigration from "../persistence/Migrations/144_GroupCoordination.ts";
 import workMigration from "../persistence/Migrations/142_GroupWork.ts";
 import reads from "../persistence/Migrations/141_GroupChatReads.ts";
 import rewind from "../persistence/Migrations/140_GroupChatRewind.ts";
@@ -39,22 +43,38 @@ import * as ServerSettings from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { groupChat, groupChatHeads } from "./GroupChat.ts";
 import { trackGroupSteer, settleGroupSteer, clearGroupSteers } from "./GroupChatReads.ts";
+import { saveGroupWork, readGroupWork } from "./GroupWork.ts";
 import { makeGroupChatCatchUp } from "./GroupChatCatchUp.ts";
+
+const groupLayer = Layer.mergeAll(
+  ServerSettings.layerTest({ threadGroupsEnabled: true, groupChatCatchUpTokens: 4096 }),
+  ServerConfig.layerTest(process.cwd(), { prefix: "t3-group-chat-" }),
+  DocumentText.layer,
+  NodeSqliteClient.layer({ filename: ":memory:" }),
+).pipe(Layer.provideMerge(NodeServices.layer));
+const groupTables = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* migration;
+  yield* receipts;
+  yield* attention;
+  yield* rewind;
+  yield* reads;
+  yield* sql`CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT, thread_id TEXT, run_id TEXT, status TEXT)`;
+  yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT,thread_id TEXT)`;
+  yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT,thread_id TEXT)`;
+  yield* sql`CREATE TABLE orchestration_v2_projection_messages(message_id TEXT,thread_id TEXT,run_id TEXT,created_at TEXT,role TEXT)`;
+  yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT, payload_json TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`;
+  yield* previews;
+  yield* workMigration;
+  yield* coordinationMigration;
+  return sql;
+});
 
 it.effect(
   "keeps private context out of the group and bounds mention fan-out without losing messages",
   () =>
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* migration;
-      yield* receipts;
-      yield* attention;
-      yield* rewind;
-      yield* reads;
-      yield* sql`CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT, thread_id TEXT, run_id TEXT, status TEXT)`;
-      yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT,thread_id TEXT)`;
-      yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT,thread_id TEXT)`;
-      yield* sql`CREATE TABLE orchestration_v2_projection_messages(message_id TEXT,thread_id TEXT,run_id TEXT,created_at TEXT,role TEXT)`;
+      const sql = yield* groupTables;
       const summaries: string[] = [];
       let unavailable = false;
       const generator = fromRunner("fixture", (request) => {
@@ -84,9 +104,6 @@ it.effect(
         yield* sql`INSERT INTO orchestration_v2_projection_turn_items VALUES(${itemId},${attemptId},'completed','{}',${threadId})`;
         return delivery.text;
       });
-      yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT, payload_json TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`;
-      yield* previews;
-      yield* workMigration;
       const a = ThreadId.make("a"),
         b = ThreadId.make("b"),
         joiningId = ThreadId.make("joining"),
@@ -144,7 +161,13 @@ it.effect(
       const work = (change: GroupWorkChange, revision: number, caller?: ThreadId) =>
         act({ type: "work", revision, change }, caller);
       const initial = yield* act({ type: "read" });
-      expect(initial.work).toEqual({ revision: 0, coordinatorId: null, paused: false, items: [] });
+      expect(initial.work).toEqual({
+        revision: 0,
+        coordination: DEFAULT_GROUP_COORDINATION,
+        coordinatorId: null,
+        paused: false,
+        items: [],
+      });
       const pin = { type: "coordinator", threadId: a, paused: false } as const;
       const assign = { type: "create", id: "proof", title: "Verify", ownerId: b } as const;
       expect(yield* Effect.isFailure(act({ type: "work" }, outside))).toBe(true);
@@ -741,14 +764,176 @@ it.effect(
       expect(pruned.items).toEqual(rewound.items);
       expect((yield* act({ type: "work" })).work).toEqual(pruned);
       expect((yield* act({ type: "read", messageId: updated.id })).messages).toEqual([updated]);
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          ServerSettings.layerTest({ threadGroupsEnabled: true, groupChatCatchUpTokens: 4096 }),
-          ServerConfig.layerTest(process.cwd(), { prefix: "t3-group-chat-" }),
-          DocumentText.layer,
-          NodeSqliteClient.layer({ filename: ":memory:" }),
-        ).pipe(Layer.provideMerge(NodeServices.layer)),
+    }).pipe(Effect.provide(groupLayer)),
+);
+
+it.effect("keeps coordination explicit, scoped to the plan and revocable on rewind", () =>
+  Effect.gen(function* () {
+    const sql = yield* groupTables;
+    const room = { groupId: "release" };
+    const actor = ThreadId.make("a");
+    const shell = {
+      id: actor,
+      group: { id: room.groupId, name: "Release" },
+      title: "A",
+      archivedAt: null,
+      deletedAt: null,
+    };
+    yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) VALUES(${actor},${JSON.stringify(shell)})`;
+    const threads = {
+      getThreadShell: () => Effect.succeed(shell),
+      sendToThread: () => Effect.void,
+    } as unknown as Parameters<typeof groupChat>[1];
+    const act = (action: GroupChatInput["action"], caller?: ThreadId) =>
+      groupChat(sql, threads, { room, action }, caller);
+    const read = readGroupWork(sql, room.groupId);
+    const change = Effect.fn("change")(function* (change: GroupWorkChange, caller?: ThreadId) {
+      return (yield* act({ type: "work", revision: (yield* read).revision, change }, caller)).work!;
+    });
+    const due = sql<{
+      due: number | null;
+    }>`SELECT coordination_due AS due FROM group_chat_heads WHERE room='group:release'`;
+    const post = { type: "post", id: "source", text: "Prepare release", mentions: [] } as const;
+    const config = { ...DEFAULT_GROUP_COORDINATION, mode: "assisted" } as const;
+    const enable = { type: "coordination", config } as const;
+    yield* act({ ...post, id: "passive" });
+    expect((yield* read).requests).toBeUndefined();
+    expect(yield* Effect.isFailure(change(enable, actor))).toBe(true);
+    expect(
+      yield* Effect.isFailure(change({ ...enable, config: { ...config, maxParallel: 6 } })),
+    ).toBe(true);
+    yield* change(enable);
+    yield* change({ type: "coordinator", threadId: actor, paused: false });
+    yield* act({ ...post, id: "reply", reply: { room, id: "passive" } });
+    yield* act({ ...post, id: "agent" }, actor);
+    yield* act({ ...post, id: "addressed", mentions: [actor] });
+    yield* act({ type: "forward", id: "copy", source: { room, id: "passive" } });
+    yield* act(post);
+    yield* act(post);
+    const pending = yield* read;
+    expect(pending.requests).toMatchObject([
+      { sourceMessageId: post.id, state: "pending", requiresApproval: true },
+    ]);
+    expect(yield* due).toEqual([{ due: 0 }]);
+    const switched = yield* change({ ...enable, config: { ...config, mode: "autonomous" } });
+    expect(switched.requests).toEqual(pending.requests);
+    const approve = { type: "reviewPlan", action: "approve", sourceMessageId: post.id } as const;
+    expect(yield* Effect.isFailure(change(approve))).toBe(true);
+    const task = (id: string, dependencies: readonly string[] = []): GroupWorkItem => ({
+      id,
+      title: id,
+      dependencies,
+      sourceMessageId: post.id,
+      status: "open",
+      ownerId: actor,
+      blocker: null,
+      evidence: [],
+      revision: 1,
+    });
+    const proposal: GroupWork = {
+      ...switched,
+      revision: switched.revision + 1,
+      requests: [
+        { ...pending.requests![0]!, state: "proposed", itemIds: ["build", "verify", "unassigned"] },
+      ],
+      items: [
+        task("build"),
+        task("verify", ["build"]),
+        { ...task("unassigned"), ownerId: null },
+        task("manual"),
+      ],
+    };
+    yield* saveGroupWork(sql, "group:release", proposal);
+    expect(yield* Effect.isFailure(saveGroupWork(sql, "group:release", proposal))).toBe(true);
+    expect(yield* due).toEqual([{ due: null }]);
+    const queue = { type: "activation", action: "queue", id: "build" } as const;
+    const cancel = { ...queue, action: "cancel" } as const;
+    const mutate = { type: "update", id: "build", status: "working" } as const;
+    for (const input of [queue, approve, mutate])
+      expect(yield* Effect.isFailure(change(input, actor))).toBe(true);
+    expect(
+      yield* Effect.isFailure(change({ type: "update", id: "build", ownerId: null }, actor)),
+    ).toBe(true);
+    expect(yield* Effect.isFailure(change(queue))).toBe(true);
+    const approved = yield* change(approve);
+    expect(approved.items.map((i) => i.activation?.state)).toEqual([
+      "queued",
+      "queued",
+      undefined,
+      undefined,
+    ]);
+    expect(yield* Effect.isFailure(change(approve))).toBe(true);
+    expect(yield* Effect.isFailure(change(cancel, actor))).toBe(true);
+    expect(yield* Effect.isFailure(change(mutate, actor))).toBe(true);
+    yield* change({ ...enable, config: { ...config, paused: true } });
+    expect(yield* due).toEqual([{ due: null }]);
+    yield* change(cancel);
+    expect(yield* Effect.isFailure(change(queue))).toBe(true);
+    yield* change(enable);
+    const changed = yield* change({ type: "update", id: "build", title: "Revise build" });
+    expect(changed.items[1]?.status).toBe("stale");
+    expect(changed.items[1]?.activation).toBeUndefined();
+    const requeued = yield* change(queue);
+    expect(requeued.items[0]?.activation?.key).not.toBe(approved.items[0]?.activation?.key);
+    expect(yield* due).toEqual([{ due: 0 }]);
+    yield* act({ ...post, id: "later" });
+    const preview = (yield* act({ type: "previewEdit", id: post.id })).editPreview!;
+    yield* act({ ...post, id: "replacement", edit: { id: post.id, token: preview.token } });
+    const edited = yield* read;
+    expect(edited.requests).toEqual([]);
+    expect(
+      edited.items.every(
+        (i) => i.status === "stale" && !i.activation && i.sourceMessageId === "replacement",
       ),
-    ),
+    ).toBe(true);
+    expect(yield* due).toEqual([{ due: null }]);
+    yield* act({ ...post, id: "retry" });
+    const failed = yield* read;
+    yield* saveGroupWork(sql, "group:release", {
+      ...failed,
+      revision: failed.revision + 1,
+      requests: [{ ...failed.requests![0]!, state: "failed" }],
+    });
+    const retried = yield* change({ ...approve, sourceMessageId: "retry", action: "retry" });
+    expect(retried.requests![0]!.key).not.toEqual(failed.requests![0]!.key);
+    yield* saveGroupWork(sql, "group:release", {
+      ...retried,
+      revision: retried.revision + 1,
+      items: ["untouched", "kept", "prerequisite"].map((id) => ({
+        ...task(id, id === "kept" ? ["prerequisite"] : []),
+        sourceMessageId: "retry",
+        revision: id === "kept" ? 2 : 1,
+      })),
+      requests: [
+        {
+          ...retried.requests![0]!,
+          state: "proposed",
+          itemIds: ["untouched", "kept", "prerequisite"],
+        },
+      ],
+    });
+    const dismissed = yield* change({ ...approve, sourceMessageId: "retry", action: "dismiss" });
+    expect(dismissed.items.map((i) => i.id)).toEqual(["kept", "prerequisite"]);
+    yield* change({ ...queue, id: "kept" });
+    yield* act({ ...post, id: "awaiting" });
+    const stopped = yield* change({ ...enable, config: DEFAULT_GROUP_COORDINATION });
+    expect(stopped.items.some((i) => i.activation)).toBe(false);
+    expect(stopped.requests?.map((r) => r.state)).toEqual(["dismissed", "dismissed"]);
+    expect(yield* due).toEqual([{ due: null }]);
+    // Passive mode still reconciles an already running dispatch, without authorizing another.
+    yield* saveGroupWork(sql, "group:release", {
+      ...stopped,
+      revision: stopped.revision + 1,
+      items: stopped.items.map((i) =>
+        i.id === "kept" ? { ...i, activation: { key: "running", state: "started" } } : i,
+      ),
+    });
+    expect(yield* due).toEqual([{ due: 0 }]);
+    expect(
+      yield* Effect.isFailure(change({ type: "update", id: "prerequisite", title: "Replace" })),
+    ).toBe(true);
+    const active = yield* read;
+    yield* saveGroupWork(sql, "group:release", { ...stopped, revision: active.revision + 1 });
+    expect(yield* due).toEqual([{ due: null }]);
+  }).pipe(Effect.provide(groupLayer)),
 );

@@ -8115,6 +8115,34 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     effects: Ref.Ref<Array<PendingOrchestrationEffectV2>>,
   ) {
     yield* ensureWithinTurnInputLimit(command, command.text);
+    const assignment = (yield* DispatchModeLimit)?.assignment;
+    if (assignment) {
+      // The member may have moved or received a direct request while the workspace was restored.
+      const current = yield* projectionStore
+        .getThreadShell(command.threadId)
+        .pipe(mapDispatchError(command));
+      if (
+        !current?.group ||
+        current.group.id !== assignment.group?.id ||
+        current.projectId !== assignment.projectId ||
+        !modelSelectionsEqual(current.modelSelection, assignment.modelSelection) ||
+        current.archivedAt ||
+        current.deletedAt ||
+        current.settledAt ||
+        current.snoozedAt ||
+        current.activeRunId ||
+        current.pendingRuntimeRequest ||
+        current.blockedOnThreadWait ||
+        current.status === "queued" ||
+        !(yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "The group assignment is no longer eligible.",
+        });
+      }
+    }
     const keepRunIds = [
       command.manualContinuationOfRunId,
       command.restartContinuationOfRunId,

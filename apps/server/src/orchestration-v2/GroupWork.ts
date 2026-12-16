@@ -1,5 +1,7 @@
 import {
+  DEFAULT_GROUP_COORDINATION,
   GROUP_WORK_MAX_ITEMS,
+  type GroupWorkRequest,
   GroupChatError,
   GroupWork,
   GroupWorkChange,
@@ -15,7 +17,13 @@ type Sql = SqlClient.SqlClient;
 const invalid = (message: string) => new GroupChatError({ message });
 const conflict = () => invalid("Group work changed. Refresh and review your change.");
 const stored = Schema.fromJsonString(GroupWork);
-const empty: GroupWork = { revision: 0, coordinatorId: null, paused: false, items: [] };
+const empty: GroupWork = {
+  revision: 0,
+  coordination: DEFAULT_GROUP_COORDINATION,
+  coordinatorId: null,
+  paused: false,
+  items: [],
+};
 const decode = Schema.decodeUnknownEffect(stored);
 const encode = Schema.encodeEffect(stored);
 const validChange = Schema.is(GroupWorkChange);
@@ -26,19 +34,204 @@ export const readGroupWork = Effect.fn("GroupWork.read")(function* (sql: Sql, gr
     payload: string | null;
   }>`SELECT work_json AS payload FROM group_chat_heads WHERE room=${groupChatKey({ groupId })}`;
   if (!row?.payload) return empty;
-  return yield* decode(row.payload);
+  return { coordination: DEFAULT_GROUP_COORDINATION, ...(yield* decode(row.payload)) };
 });
 
 // One bounded snapshot per room. Chat counters (including unread) never advance for work.
-const save = Effect.fn("GroupWork.save")(function* (sql: Sql, room: string, work: GroupWork) {
+export const saveGroupWork = Effect.fn("GroupWork.save")(function* (
+  sql: Sql,
+  room: string,
+  work: GroupWork,
+) {
+  const config = work.coordination ?? DEFAULT_GROUP_COORDINATION;
+  const due =
+    work.items.some(running) ||
+    (config.mode !== "passive" &&
+      !config.paused &&
+      (work.requests?.some((r) => r.state === "pending" || r.state === "planning") ||
+        work.items.some(waiting)))
+      ? 0
+      : null;
   const payload = yield* encode(work);
   const [written] =
-    yield* sql`INSERT INTO group_chat_heads(room,last,version,work_revision,work_json)
- VALUES(${room},0,0,${work.revision},${payload})
- ON CONFLICT(room) DO UPDATE SET work_revision=excluded.work_revision,work_json=excluded.work_json
+    yield* sql`INSERT INTO group_chat_heads(room,last,version,work_revision,work_json,coordination_due)
+ VALUES(${room},0,0,${work.revision},${payload},${due})
+ ON CONFLICT(room) DO UPDATE SET work_revision=excluded.work_revision,work_json=excluded.work_json,coordination_due=excluded.coordination_due
  WHERE work_revision=excluded.work_revision-1 RETURNING room`;
   if (!written) return yield* conflict();
   return work;
+});
+
+// Called in the post transaction. Never evict an unresolved proposal or block normal chat
+// when all 100 review slots are occupied.
+export const recordGroupRequest = Effect.fn("GroupWork.request")(function* (
+  sql: Sql,
+  groupId: string,
+  sourceMessageId: string,
+) {
+  const room = groupChatKey({ groupId });
+  // Skip decoding the entire work map for ordinary passive chat.
+  const [row] = yield* sql<{ payload: string }>`SELECT work_json AS payload FROM group_chat_heads
+    WHERE room=${room} AND json_extract(work_json,'$.coordination.mode') IN ('assisted','autonomous')
+    AND json_extract(work_json,'$.coordination.paused')=0`;
+  if (!row) return;
+  const work = yield* decode(row.payload);
+  const config = work.coordination ?? DEFAULT_GROUP_COORDINATION;
+  const requests = [...(work.requests ?? [])];
+  if (requests.length >= 100) {
+    const retired =
+      requests.find((r) => r.state === "dismissed") ?? requests.find((r) => r.state === "approved");
+    if (!retired) return;
+    requests.splice(requests.indexOf(retired), 1);
+  }
+  requests.push({
+    sourceMessageId,
+    state: "pending",
+    requiresApproval: config.mode === "assisted",
+    key: "post:" + work.revision + ":" + sourceMessageId,
+  });
+  yield* saveGroupWork(sql, room, {
+    ...work,
+    revision: work.revision + 1,
+    requests,
+  });
+});
+
+function clearActivation({ activation: _, ...item }: GroupWorkItem): GroupWorkItem {
+  return { ...item, revision: item.revision + 1 };
+}
+
+const waiting = (item: GroupWorkItem) =>
+  item.activation?.state === "queued" || item.activation?.state === "deferred";
+const running = (item: GroupWorkItem) =>
+  item.activation?.state === "starting" || item.activation?.state === "started";
+const proposed = (work: GroupWork, id: string) =>
+  work.requests?.some((r) => r.state === "proposed" && r.itemIds?.includes(id));
+const queueable = (item: GroupWorkItem) =>
+  item.status === "open" &&
+  (item.kind ?? "task") === "task" &&
+  item.ownerId !== null &&
+  !waiting(item) &&
+  !running(item);
+
+// Only untouched planner output may disappear. Keep even unedited prerequisites if a
+// surviving record depends on them, including via a chain of generated items.
+function dismiss(items: GroupWork["items"], request: GroupWorkRequest) {
+  const removable = new Set(
+    items
+      .filter(
+        (item) =>
+          request.itemIds?.includes(item.id) &&
+          item.sourceMessageId === request.sourceMessageId &&
+          item.revision === 1 &&
+          item.status === "open" &&
+          !item.activation &&
+          !item.evidence.length,
+      )
+      .map((item) => item.id),
+  );
+  const keep = new Set(items.filter((item) => !removable.has(item.id)).map((item) => item.id));
+  for (const id of keep) {
+    for (const dep of items.find((item) => item.id === id)!.dependencies) keep.add(dep);
+  }
+  return items.filter((item) => keep.has(item.id));
+}
+
+const userAction = Effect.fn("GroupWork.userAction")(function* (
+  work: GroupWork,
+  change: Extract<GroupWorkChange, { type: "coordination" | "reviewPlan" | "activation" }>,
+) {
+  const config = work.coordination ?? DEFAULT_GROUP_COORDINATION;
+  const requests = work.requests ?? [];
+  const items = work.items;
+  if (change.type === "coordination") {
+    const coordination = change.config;
+    if (
+      coordination.mode === config.mode &&
+      coordination.paused === config.paused &&
+      coordination.maxParallel === config.maxParallel &&
+      coordination.dailyLimit === config.dailyLimit
+    )
+      return work;
+    if (coordination.mode === "assisted" && config.mode === "autonomous")
+      return {
+        ...work,
+        coordination,
+        requests: requests.map((r) =>
+          r.state === "pending" || r.state === "planning" ? { ...r, requiresApproval: true } : r,
+        ),
+      };
+    if (coordination.mode !== "passive") return { ...work, coordination };
+    return {
+      ...work,
+      coordination,
+      requests: requests.map((r): GroupWorkRequest =>
+        r.state === "pending" || r.state === "planning"
+          ? { sourceMessageId: r.sourceMessageId, state: "dismissed" }
+          : r,
+      ),
+      items: items.map((item) => (waiting(item) ? clearActivation(item) : item)),
+    };
+  }
+  if (
+    change.action !== "cancel" &&
+    change.action !== "dismiss" &&
+    (config.paused || config.mode === "passive")
+  )
+    return yield* invalid("Enable and resume coordination first.");
+  const queue = (item: GroupWorkItem): GroupWorkItem => ({
+    ...item,
+    revision: item.revision + 1,
+    activation: { state: "queued", key: "manual:" + work.revision + ":" + item.id },
+  });
+  if (change.type === "activation") {
+    const item = items.find((i) => i.id === change.id);
+    if (!item) return yield* invalid("Work item not found in this group.");
+    if (change.action === "cancel") {
+      if (!waiting(item)) return yield* invalid("Only queued or deferred work can be cancelled.");
+      return { ...work, items: items.map((i) => (i === item ? clearActivation(i) : i)) };
+    }
+    if (proposed(work, item.id)) return yield* invalid("Review the proposed plan first.");
+    if (!queueable(item))
+      return yield* invalid("Select an open, assigned task that is not already active.");
+    return { ...work, items: items.map((i) => (i === item ? queue(i) : i)) };
+  }
+  const { sourceMessageId } = change;
+  const request = requests.find((r) => r.sourceMessageId === sourceMessageId);
+  if (!request || request.state === "approved" || request.state === "dismissed")
+    return yield* invalid("No outstanding plan for this message.");
+  const replace = (next: GroupWorkRequest) => requests.map((r) => (r === request ? next : r));
+  if (change.action === "dismiss") {
+    return {
+      ...work,
+      requests: replace({ sourceMessageId, state: "dismissed" }),
+      items: request.state === "proposed" ? dismiss(items, request) : items,
+    };
+  }
+  if (change.action === "retry") {
+    if (request.state !== "failed") return yield* invalid("Only failed plans can be retried.");
+    return {
+      ...work,
+      requests: replace({
+        sourceMessageId,
+        state: "pending",
+        key: "retry:" + work.revision + ":" + sourceMessageId,
+        requiresApproval: request.requiresApproval === true || config.mode === "assisted",
+      }),
+    };
+  }
+  if (request.state !== "proposed") return yield* invalid("Only proposed plans can be approved.");
+  return {
+    ...work,
+    requests: replace({ ...request, state: "approved" }),
+    items: items.map((item) =>
+      request.itemIds?.includes(item.id) &&
+      item.sourceMessageId === sourceMessageId &&
+      queueable(item)
+        ? queue(item)
+        : item,
+    ),
+  };
 });
 
 function downstream(items: readonly GroupWorkItem[], seeds: ReadonlySet<string>) {
@@ -54,13 +247,17 @@ const same = (a: readonly string[], b: readonly string[]) =>
 
 const updateItems = Effect.fn("GroupWork.updateItems")(function* (
   work: GroupWork,
-  change: Exclude<GroupWorkChange, { type: "coordinator" }>,
+  change: Extract<GroupWorkChange, { type: "create" | "update" | "remove" }>,
   actor: ThreadId | undefined,
 ) {
   const { items } = work;
   const manager = actor === undefined || (!work.paused && actor === work.coordinatorId);
   const prior = items.find((item) => item.id === change.id);
+  if (prior && waiting(prior))
+    return yield* invalid("Cancel the queued activation before changing this task.");
   if (change.type === "remove") {
+    if (prior && running(prior))
+      return yield* invalid("Wait for this task to finish before removing it.");
     if (actor !== undefined) return yield* invalid("Only the user can remove work.");
     if (!prior) return yield* invalid("Work item not found in this group.");
     if (items.some((item) => item.dependencies.includes(change.id)))
@@ -107,6 +304,8 @@ const updateItems = Effect.fn("GroupWork.updateItems")(function* (
     sourceMessageId !== prior.sourceMessageId ||
     !same(deps, prior.dependencies);
   const ownerChanged = ownerId !== prior.ownerId;
+  if (running(prior) && (scopeChanged || ownerChanged))
+    return yield* invalid("Wait for this task to finish before changing its scope or owner.");
   const claim = prior.ownerId === null && ownerId === actor && prior.status !== "ready";
   if (
     !manager &&
@@ -125,6 +324,8 @@ const updateItems = Effect.fn("GroupWork.updateItems")(function* (
     scopeChanged || ownerChanged || (prior.status === "accepted" && evidenceChanged);
   const status =
     change.status ?? (requiresReview && prior.status !== "open" ? "stale" : prior.status);
+  if (running(prior) && status === "stale")
+    return yield* invalid("Wait for this task to finish before invalidating it.");
   if (status === "accepted") {
     if (!manager || prior.status !== "ready" || changed || actor === prior.ownerId)
       return yield* invalid(
@@ -155,10 +356,21 @@ const updateItems = Effect.fn("GroupWork.updateItems")(function* (
     status === "stale" ||
     prior.status === "accepted" ||
     (prior.status === "ready" && status !== "accepted");
+  if (invalidate || ownerChanged) {
+    for (const item of items) {
+      if (item === prior || !dependents.has(item.id)) continue;
+      if (running(item))
+        return yield* invalid("Wait for dependent tasks to finish before changing this item.");
+      if (actor !== undefined && (proposed(work, item.id) || waiting(item)))
+        return yield* invalid(
+          "This change would invalidate an active plan. Ask the user to review it.",
+        );
+    }
+  }
   return items.map((item): GroupWorkItem => {
     if (item.id === prior.id)
       return {
-        ...prior,
+        ...(scopeChanged || ownerChanged || status === "stale" ? clearActivation(prior) : prior),
         revision: prior.revision + 1,
         title,
         dependencies: deps,
@@ -168,10 +380,23 @@ const updateItems = Effect.fn("GroupWork.updateItems")(function* (
         evidence,
         blocker,
       };
-    return invalidate && dependents.has(item.id)
-      ? { ...item, revision: item.revision + 1, status: "stale", blocker: null }
+    return (invalidate || (ownerChanged && waiting(item))) && dependents.has(item.id)
+      ? { ...clearActivation(item), status: "stale", blocker: null }
       : item;
   });
+});
+
+const checkMembers = Effect.fn("GroupWork.checkMembers")(function* (
+  sql: Sql,
+  groupId: string,
+  required: Set<ThreadId>,
+) {
+  if (!required.size) return;
+  const members = yield* sql`SELECT thread_id FROM orchestration_v2_projection_threads WHERE
+  thread_id IN ${sql.in([...required])} AND archived_at IS NULL AND deleted_at IS NULL
+  AND json_extract(payload_json,'$.group.id')=${groupId}`;
+  if (members.length !== required.size)
+    return yield* invalid("Select a current member of this group.");
 });
 
 export const changeGroupWork = Effect.fn("GroupWork.change")(
@@ -186,34 +411,55 @@ export const changeGroupWork = Effect.fn("GroupWork.change")(
     const room = groupChatKey({ groupId });
     const work = yield* readGroupWork(sql, groupId);
     if (revision !== work.revision) return yield* conflict();
+    const required = new Set<ThreadId>();
+    if (
+      change.type === "coordination" ||
+      change.type === "reviewPlan" ||
+      change.type === "activation"
+    ) {
+      if (actor !== undefined)
+        return yield* invalid("Only the user can authorize group coordination.");
+      const next: GroupWork = yield* userAction(work, change);
+      if (next === work) return work;
+      for (const item of next.items)
+        if (item.activation?.state === "queued" && item.ownerId && !work.items.includes(item))
+          required.add(item.ownerId);
+      yield* checkMembers(sql, groupId, required);
+      return yield* saveGroupWork(sql, room, { ...next, revision: revision + 1 });
+    }
     const target =
       change.type === "coordinator"
         ? change.threadId
         : change.type === "remove"
           ? null
           : change.ownerId;
-    const required = new Set<ThreadId>();
     if (actor !== undefined) required.add(actor);
     if (target) required.add(target);
-    if (required.size) {
-      const members = yield* sql`SELECT thread_id FROM orchestration_v2_projection_threads WHERE
-  thread_id IN ${sql.in([...required])} AND archived_at IS NULL AND deleted_at IS NULL
-  AND json_extract(payload_json,'$.group.id')=${groupId}`;
-      if (members.length !== required.size)
-        return yield* invalid("Select a current member of this group.");
-    }
+    yield* checkMembers(sql, groupId, required);
     if (change.type === "coordinator") {
       if (actor !== undefined) return yield* invalid("Only the user can change the coordinator.");
       if (change.paused && !change.threadId)
         return yield* invalid("Select a coordinator before pausing.");
       if (work.coordinatorId === change.threadId && work.paused === change.paused) return work;
-      return yield* save(sql, room, {
+      return yield* saveGroupWork(sql, room, {
         ...work,
         revision: revision + 1,
         coordinatorId: change.threadId,
         paused: change.paused,
       });
     }
+    const previousSource = work.items.find((item) => item.id === change.id)?.sourceMessageId;
+    if (
+      actor !== undefined &&
+      change.type !== "remove" &&
+      (proposed(work, change.id) ||
+        work.requests?.some(
+          (r) =>
+            (r.state === "pending" || r.state === "planning" || r.state === "proposed") &&
+            (r.sourceMessageId === change.sourceMessageId || previousSource === r.sourceMessageId),
+        ))
+    )
+      return yield* invalid("Only the user can edit a pending plan.");
     if (change.type !== "remove" && change.sourceMessageId) {
       const [source] =
         yield* sql`SELECT 1 FROM group_chat_messages WHERE room=${room} AND id=${change.sourceMessageId}`;
@@ -221,7 +467,21 @@ export const changeGroupWork = Effect.fn("GroupWork.change")(
     }
     const items = yield* updateItems(work, change, actor);
     if (items === work.items) return work;
-    return yield* save(sql, room, { ...work, revision: revision + 1, items });
+    // A removed item ID must never authorize a later record with the same ID.
+    const requests =
+      change.type === "remove"
+        ? work.requests?.map((r) =>
+            r.itemIds?.includes(change.id)
+              ? { ...r, itemIds: r.itemIds.filter((id) => id !== change.id) }
+              : r,
+          )
+        : work.requests;
+    return yield* saveGroupWork(sql, room, {
+      ...work,
+      revision: revision + 1,
+      items,
+      ...(requests ? { requests } : {}),
+    });
   },
   (effect, sql) => sql.withTransaction(effect),
 );
@@ -236,6 +496,7 @@ export const invalidateGroupSources = Effect.fn("GroupWork.rewind")(function* (
 ) {
   const work = yield* readGroupWork(sql, groupId);
   const ids = work.items.flatMap((item) => (item.sourceMessageId ? [item.sourceMessageId] : []));
+  for (const request of work.requests ?? []) ids.push(request.sourceMessageId);
   if (!ids.length) return;
   const room = groupChatKey({ groupId });
   const rows = yield* sql<{ id: string; seq: number }>`SELECT id,seq FROM group_chat_messages
@@ -252,13 +513,18 @@ export const invalidateGroupSources = Effect.fn("GroupWork.rewind")(function* (
     if (!affected.has(item.id)) return item;
     const cut = item.sourceMessageId ? removed.get(item.sourceMessageId) : undefined;
     return {
-      ...item,
-      revision: item.revision + 1,
+      ...clearActivation(item),
       status: "stale",
       blocker: null,
       sourceMessageId:
         cut === undefined ? item.sourceMessageId : cut === seq ? replacementId : null,
     };
   });
-  yield* save(sql, room, { ...work, revision: work.revision + 1, items });
+  const requests = work.requests?.filter((r) => !removed.has(r.sourceMessageId));
+  yield* saveGroupWork(sql, room, {
+    ...work,
+    revision: work.revision + 1,
+    items,
+    ...(requests ? { requests } : {}),
+  });
 });

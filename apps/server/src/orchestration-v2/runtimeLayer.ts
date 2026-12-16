@@ -1,6 +1,7 @@
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GroupChatCatchUp from "./GroupChatCatchUp.ts";
 import * as GroupChatAttention from "./GroupChatAttention.ts";
+import * as GroupCoordination from "./GroupCoordination.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
@@ -448,6 +449,7 @@ export const layerProduction = Layer.mergeAll(
     Layer.provide(Layer.merge(layerThreadManagementProvided, layerOrchestratorProvided)),
   ),
   GroupChatAttention.layer.pipe(Layer.provide(layerThreadManagementProvided)),
+  GroupCoordination.layer.pipe(Layer.provide(layerThreadManagementProvided)),
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,
   EffectOutbox.layerPruneWorker.pipe(Layer.provide(EffectOutbox.layer)),

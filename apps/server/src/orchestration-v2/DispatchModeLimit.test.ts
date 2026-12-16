@@ -37,7 +37,7 @@ const layerTest = Layer.mergeAll(
   ProviderReplayHarness.layerWithRegistry(
     { name: "dispatch-mode-limit" },
     ProviderAdapterRegistry.layerFromAdapters([adapter]),
-    { databaseLayer: layerDatabase, runEffectWorker: false },
+    { databaseLayer: layerDatabase, runEffectWorker: false, threadGroupsEnabled: true },
   ),
 );
 
@@ -62,6 +62,37 @@ const createThread = (threadId: ThreadId) =>
   });
 
 it.layer(layerTest)("DispatchModeLimit", (it) => {
+  it.effect("rechecks a group assignment under lock if a thread moved before dispatch", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadId = ThreadId.make("thread:assignment");
+      yield* createThread(threadId);
+      const assignment = {
+        projectId: ProjectId.make("project:dispatch-mode-limit"),
+        group: { id: "team", name: "Team" },
+        modelSelection: { instanceId, model: "gpt-5" },
+      };
+      const send = (id: string) =>
+        orchestrator
+          .dispatch({
+            ...sendMessage(threadId, id),
+            createdBy: "system",
+            creationSource: "server",
+            dispatchMode: { type: "queue_after_active" },
+          })
+          .pipe(Effect.provideService(DispatchModeLimit, { ...supervised, assignment }));
+      const error = yield* Effect.flip(send("moved"));
+      assert.equal(error._tag, "OrchestratorDispatchError");
+      yield* orchestrator.dispatch({
+        type: "thread.group.set",
+        threadId,
+        commandId: CommandId.make("join"),
+        group: assignment.group,
+      });
+      yield* send("joined");
+      assert.isNotNull((yield* orchestrator.getThreadShell(threadId))?.activeRunId);
+    }),
+  );
   it.effect("refuses a limited command on a thread its user raised, and records nothing", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

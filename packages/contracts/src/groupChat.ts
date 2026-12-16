@@ -80,6 +80,35 @@ export type GroupWorkStatus = typeof GroupWorkStatus.Type;
 const Dependencies = Schema.Array(Id).check(Schema.isMaxLength(20));
 const Detail = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
 const Evidence = Schema.Array(Detail).check(Schema.isMaxLength(12));
+export const GroupCoordination = Schema.Struct({
+  mode: Schema.Literals(["passive", "assisted", "autonomous"]),
+  paused: Schema.Boolean,
+  dailyLimit: PositiveInt.check(Schema.isLessThanOrEqualTo(100)),
+  maxParallel: PositiveInt.check(Schema.isLessThanOrEqualTo(5)),
+});
+export type GroupCoordination = typeof GroupCoordination.Type;
+export const DEFAULT_GROUP_COORDINATION: GroupCoordination = {
+  mode: "passive",
+  paused: false,
+  dailyLimit: 6,
+  maxParallel: 1,
+};
+export const GroupWorkRequest = Schema.Struct({
+  sourceMessageId: Id,
+  state: Schema.Literals(["pending", "planning", "proposed", "approved", "dismissed", "failed"]),
+  reason: Schema.optional(Detail),
+  key: Schema.optional(Detail),
+  itemIds: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(6))),
+  requiresApproval: Schema.optional(Schema.Boolean),
+});
+export type GroupWorkRequest = typeof GroupWorkRequest.Type;
+export const GroupWorkActivation = Schema.Struct({
+  key: Detail,
+  messageId: Schema.optional(TrimmedNonEmptyString),
+  state: Schema.Literals(["queued", "starting", "started", "deferred", "failed", "finished"]),
+  reason: Schema.optional(Detail),
+});
+export type GroupWorkActivation = typeof GroupWorkActivation.Type;
 export const GroupWorkItem = Schema.Struct({
   id: Id,
   kind: Schema.optional(GroupWorkKind),
@@ -90,12 +119,15 @@ export const GroupWorkItem = Schema.Struct({
   evidence: Evidence,
   sourceMessageId: Schema.NullOr(Id),
   blocker: Schema.NullOr(Detail),
+  activation: Schema.optional(GroupWorkActivation),
   revision: PositiveInt,
 });
 export type GroupWorkItem = typeof GroupWorkItem.Type;
 export const GROUP_WORK_MAX_ITEMS = 100;
 export const GroupWork = Schema.Struct({
   revision: NonNegativeInt,
+  coordination: Schema.optional(GroupCoordination),
+  requests: Schema.optional(Schema.Array(GroupWorkRequest).check(Schema.isMaxLength(100))),
   coordinatorId: Schema.NullOr(ThreadId),
   paused: Schema.Boolean,
   items: Schema.Array(GroupWorkItem).check(Schema.isMaxLength(GROUP_WORK_MAX_ITEMS)),
@@ -128,6 +160,17 @@ export const GroupWorkChange = Schema.Union([
     evidence: Schema.optional(Evidence),
   }),
   Schema.Struct({ type: Schema.Literal("remove"), id: Id }),
+  Schema.Struct({ type: Schema.Literal("coordination"), config: GroupCoordination }),
+  Schema.Struct({
+    type: Schema.Literal("reviewPlan"),
+    sourceMessageId: Id,
+    action: Schema.Literals(["approve", "dismiss", "retry"]),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("activation"),
+    id: Id,
+    action: Schema.Literals(["queue", "cancel"]),
+  }),
 ]);
 export type GroupWorkChange = typeof GroupWorkChange.Type;
 export const GroupChatInput = Schema.Struct({

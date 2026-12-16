@@ -16,6 +16,9 @@ import {
   ArrowUpRightIcon,
   ChevronDownIcon,
   CheckIcon,
+  Settings2Icon,
+  PauseIcon,
+  PlayIcon,
   XIcon,
 } from "lucide-react";
 import { useState } from "react";
@@ -24,7 +27,15 @@ import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsibleTrigger, CollapsiblePanel } from "../ui/collapsible";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/menu";
 import { GroupAvatar } from "./GroupAvatar";
-import { GroupWorkEditor, workKinds, workStates } from "./GroupWorkEditor";
+import { GroupPlan } from "./GroupPlan";
+import {
+  CoordinationEditor,
+  GroupWorkEditor,
+  activationStates,
+  coordinationModes,
+  workKinds,
+  workStates,
+} from "./GroupWorkEditor";
 import type { useGroupWork } from "./useGroupWork";
 
 type WorkControls = ReturnType<typeof useGroupWork>;
@@ -38,6 +49,7 @@ type ItemActions = {
 };
 
 function Coordinator({ work, model, names }: Pick<ItemActions, "work" | "model" | "names">) {
+  const gt = useGT();
   const { coordinatorId, paused } = work;
   const pin = (threadId: ThreadId | null, pause = false) =>
     void model.save({ type: "coordinator", threadId, paused: pause });
@@ -64,6 +76,7 @@ function Coordinator({ work, model, names }: Pick<ItemActions, "work" | "model" 
           size="xs"
           variant="outline"
           disabled={model.busy}
+          aria-label={paused ? gt`Resume pinned coordinator` : gt`Pause pinned coordinator`}
           onClick={() => pin(coordinatorId, !paused)}
         >
           {paused ? <T>Resume</T> : <T>Pause</T>}
@@ -92,6 +105,63 @@ function Coordinator({ work, model, names }: Pick<ItemActions, "work" | "model" 
           )}
         </MenuPopup>
       </Menu>
+    </div>
+  );
+}
+
+function Coordination({ model }: { model: WorkControls }) {
+  const gt = useGT();
+  const m = useMessages();
+  const { mode, paused, dailyLimit, maxParallel } = model.coordination;
+  const pauseLabel = paused ? gt`Resume coordination` : gt`Pause coordination`;
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t pt-2">
+      <div className="min-w-0 flex-1 basis-36">
+        <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <T>Group automation</T>
+          {paused && (
+            <Badge variant="warning">
+              <T>Paused</T>
+            </Badge>
+          )}
+        </p>
+        <p className="text-sm font-medium">
+          {m(coordinationModes[mode])}
+          {mode !== "passive" && (
+            <span className="text-xs font-normal text-muted-foreground">
+              {" · "}
+              {gt`${{ dailyLimit }}/day · ${{ maxParallel }} at once`}
+            </span>
+          )}
+        </p>
+      </div>
+      {mode !== "passive" && (
+        <Button
+          size="icon-xs"
+          variant="outline"
+          disabled={model.busy}
+          aria-label={pauseLabel}
+          title={pauseLabel}
+          onClick={() => void model.setPaused(!paused)}
+        >
+          {paused ? <PlayIcon /> : <PauseIcon />}
+        </Button>
+      )}
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={model.busy}
+        aria-label={gt`Configure coordination`}
+        onClick={() => model.show({ type: "coordination" })}
+      >
+        <Settings2Icon />
+        <T>Configure</T>
+      </Button>
+      {paused && (
+        <p className="basis-full text-xs text-muted-foreground">
+          <T>New plans and runs are on hold. Active runs continue.</T>
+        </p>
+      )}
     </div>
   );
 }
@@ -147,14 +217,29 @@ function WorkRow({
 }: ItemActions & { item: GroupWorkItem }) {
   const gt = useGT();
   const m = useMessages();
-  const { ownerId, status } = item;
+  const { ownerId, status, activation } = item;
   const owner = ownerId && names.get(ownerId);
   const dependencies = item.dependencies.map((id) => work.items.find((entry) => entry.id === id));
+  const waiting = dependencies.some((dep) => dep?.status !== "accepted");
+  const queued = activation?.state === "queued" || activation?.state === "deferred";
+  const running = activation?.state === "starting" || activation?.state === "started";
+  const proposed = work.requests?.some(
+    (request) => request.state === "proposed" && request.itemIds?.includes(item.id),
+  );
+  const runnable =
+    work.coordination &&
+    work.coordination.mode !== "passive" &&
+    !work.coordination.paused &&
+    status === "open" &&
+    (item.kind ?? "task") === "task" &&
+    !queued &&
+    !running &&
+    !proposed;
   const accepted = status === "accepted";
   const [removeRevision, setRemoveRevision] = useState<number | null>(null);
   const dependent = work.items.find((entry) => entry.dependencies.includes(item.id));
   const confirmRemoval = async () => {
-    if (dependent || removeRevision !== item.revision) return;
+    if (queued || running || dependent || removeRevision !== item.revision) return;
     await model.save({ type: "remove", id: item.id });
     setRemoveRevision(null);
   };
@@ -171,13 +256,49 @@ function WorkRow({
                 {owner || (ownerId ? <T>Former member</T> : <T>Unassigned</T>)}
               </span>
             </span>
-            <Badge variant={tones[status]}>{m(workStates[status])}</Badge>
+            <span className="flex flex-wrap items-center gap-1.5">
+              {activation && (!accepted || running) && (
+                <span
+                  className={
+                    activation.state === "failed" || activation.state === "deferred"
+                      ? "text-xs text-warning-foreground"
+                      : "text-xs text-muted-foreground"
+                  }
+                >
+                  {m(activationStates[activation.state])}
+                </span>
+              )}
+              <Badge variant={tones[status]}>{m(workStates[status])}</Badge>
+            </span>
           </span>
         </span>
       </CollapsibleTrigger>
       <CollapsiblePanel animate={false}>
         <div className="space-y-3 px-1 pb-4 ps-7 text-sm wrap-anywhere">
           {item.blocker && <p className="text-warning-foreground">{item.blocker}</p>}
+          {activation?.reason && activation.reason !== item.blocker && (
+            <p className="text-warning-foreground">{activation.reason}</p>
+          )}
+          {proposed && (
+            <p className="text-xs text-muted-foreground">
+              <T>Review the plan above to approve this task.</T>
+            </p>
+          )}
+          {queued && (
+            <p className="text-xs text-muted-foreground">
+              <T>Cancel the queued run before editing or removing this item.</T>
+            </p>
+          )}
+          {runnable && !owner && (
+            <p className="text-xs text-muted-foreground">
+              <T>Assign a current member to queue a run.</T>
+            </p>
+          )}
+          {waiting && (runnable || queued) && (
+            <p className="text-xs text-muted-foreground">
+              <T>The run waits until all dependencies are accepted.</T>
+            </p>
+          )}
           {dependencies.length > 0 && (
             <div>
               <p className="text-xs font-medium text-muted-foreground">
@@ -220,10 +341,39 @@ function WorkRow({
             />
           )}
           <div className="flex flex-wrap items-center gap-2">
+            {runnable && owner && (
+              <Button
+                size="sm"
+                disabled={model.busy}
+                onClick={() =>
+                  void model.save({ type: "activation", id: item.id, action: "queue" })
+                }
+              >
+                {activation?.state === "failed" ? (
+                  <T>Retry run</T>
+                ) : activation?.state === "finished" ? (
+                  <T>Queue another run</T>
+                ) : (
+                  <T>Approve and queue</T>
+                )}
+              </Button>
+            )}
+            {queued && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={model.busy}
+                onClick={() =>
+                  void model.save({ type: "activation", id: item.id, action: "cancel" })
+                }
+              >
+                <T>Cancel queued run</T>
+              </Button>
+            )}
             {status === "ready" && (
               <Button
                 size="sm"
-                disabled={model.busy || dependencies.some((dep) => dep?.status !== "accepted")}
+                disabled={model.busy || queued || waiting}
                 onClick={() => void model.save({ type: "update", id: item.id, status: "accepted" })}
               >
                 <CheckIcon />
@@ -234,7 +384,7 @@ function WorkRow({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={model.busy}
+                disabled={model.busy || queued}
                 onClick={() => void model.save({ type: "update", id: item.id, status: "open" })}
               >
                 <T>Reopen</T>
@@ -243,7 +393,7 @@ function WorkRow({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={model.busy}
+                disabled={model.busy || queued}
                 onClick={() => model.show({ type: "edit", item })}
               >
                 <T>Edit work item</T>
@@ -266,7 +416,7 @@ function WorkRow({
             <Button
               size="sm"
               variant="ghost-destructive"
-              disabled={model.busy || !!dependent}
+              disabled={model.busy || !!dependent || queued || running}
               onClick={() => setRemoveRevision(item.revision)}
             >
               <T>Remove</T>
@@ -275,7 +425,7 @@ function WorkRow({
           {dependent && (
             <p className="text-xs text-muted-foreground">{gt`Can’t remove this item while ${{ title: dependent.title }} depends on it.`}</p>
           )}
-          {removeRevision === item.revision && !dependent && (
+          {removeRevision === item.revision && !dependent && !queued && !running && (
             <div
               className="space-y-2 rounded-lg border border-destructive/30 p-3"
               role="group"
@@ -316,14 +466,23 @@ function summarize(work: GroupWork) {
       item.status === "ready" ||
       item.status === "stale" ||
       item.status === "blocked" ||
+      item.activation?.state === "failed" ||
+      item.activation?.state === "deferred" ||
       ((item.kind ?? "task") === "task" && !item.ownerId),
   );
-  return { items, open, attention };
+  const plans =
+    work.requests?.filter(
+      (request) => request.state !== "approved" && request.state !== "dismissed",
+    ) ?? [];
+  const needsAttention =
+    attention.length +
+    plans.filter((plan) => plan.state === "proposed" || plan.state === "failed").length;
+  return { items, open, attention, plans, needsAttention };
 }
 
 export function GroupWorkToggle({ work, model }: Pick<ItemActions, "work" | "model">) {
   const gt = useGT();
-  const { items, open, attention } = summarize(work);
+  const { items, open, needsAttention } = summarize(work);
   return (
     <Button
       variant={model.view ? "secondary" : "ghost-muted"}
@@ -337,8 +496,10 @@ export function GroupWorkToggle({ work, model }: Pick<ItemActions, "work" | "mod
       <span className="max-sm:hidden">
         <T>Work</T>
       </span>
-      {items.length > 0 && (
-        <Badge variant={attention.length ? "warning" : "secondary"}>{open.length}</Badge>
+      {(items.length > 0 || needsAttention > 0) && (
+        <Badge variant={needsAttention ? "warning" : "secondary"}>
+          {open.length || (needsAttention ? "!" : 0)}
+        </Badge>
       )}
     </Button>
   );
@@ -348,7 +509,7 @@ export function GroupWorkPanel(props: ItemActions) {
   const gt = useGT();
   const { work, model, names } = props;
   const { view, show, busy, error } = model;
-  const { items, open, attention } = summarize(work);
+  const { items, open, attention, plans, needsAttention } = summarize(work);
   const list = () => show({ type: "list" });
   const submit = async (change: GroupWorkChange) => {
     if (await model.save(change)) list();
@@ -362,7 +523,9 @@ export function GroupWorkPanel(props: ItemActions) {
       <div className="flex items-center gap-2 px-4 py-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">
-            {view?.type === "create" ? (
+            {view?.type === "coordination" ? (
+              <T>Group coordination</T>
+            ) : view?.type === "create" ? (
               <T>Create work item</T>
             ) : view?.type === "edit" ? (
               <T>Edit work item</T>
@@ -373,7 +536,9 @@ export function GroupWorkPanel(props: ItemActions) {
           {view?.type === "list" && (
             <p className="text-xs text-muted-foreground">
               {items.length ? (
-                gt`${{ accepted: items.length - open.length }} of ${{ total: items.length }} accepted · Needs attention: ${{ review: attention.length }}`
+                gt`${{ accepted: items.length - open.length }} of ${{ total: items.length }} accepted · Needs attention: ${{ review: needsAttention }}`
+              ) : needsAttention ? (
+                gt`Needs attention: ${{ count: needsAttention }}`
               ) : (
                 <T>Track tasks, decisions and constraints across conversations.</T>
               )}
@@ -400,7 +565,14 @@ export function GroupWorkPanel(props: ItemActions) {
           </Button>
         </div>
       )}
-      {view && view.type !== "list" ? (
+      {view?.type === "coordination" ? (
+        <CoordinationEditor
+          config={model.coordination}
+          busy={busy}
+          submit={(change) => void submit(change)}
+          back={list}
+        />
+      ) : view && view.type !== "list" ? (
         <GroupWorkEditor
           key={view.type === "edit" ? view.item.id : (view.source?.id ?? "new")}
           work={work}
@@ -414,6 +586,20 @@ export function GroupWorkPanel(props: ItemActions) {
       ) : (
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-4 pb-3">
           <Coordinator {...props} />
+          {work.coordination && <Coordination model={model} />}
+          {plans.length > 0 && (
+            <div className="space-y-3 border-t pt-2">
+              <h3 className="text-sm font-semibold">
+                <T>Plans</T>
+              </h3>
+              {plans.map((request) => (
+                <div key={request.sourceMessageId} className="space-y-1.5 text-xs">
+                  <GroupPlan inPanel request={request} work={work} names={names} model={model} />
+                  <WorkSource id={request.sourceMessageId} readSource={props.readSource} />
+                </div>
+              ))}
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2 border-t pt-2">
             <h3 className="text-sm font-semibold">
               <T>Work items</T>
