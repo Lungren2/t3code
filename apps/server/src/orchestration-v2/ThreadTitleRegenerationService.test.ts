@@ -330,6 +330,14 @@ describe("ThreadTitleRegenerationService", () => {
           kind: { type: "bio" as const, runId, instanceId: modelSelection.instanceId },
         };
         yield* titles.execute(job);
+        assert.isUndefined((yield* threads.getThreadShell(threadId))?.dmBio);
+        yield* threads.dispatch({
+          type: "thread.group.set",
+          commandId: CommandId.make("bio:join"),
+          threadId,
+          group: { id: "group", name: "Group" },
+        });
+        yield* titles.execute(job);
         const shell = yield* threads.getThreadShell(threadId);
         assert.equal(shell?.dmName, name);
         assert.equal(shell?.dmBio, "Generated title");

@@ -4036,7 +4036,7 @@ export default function ChatView(props: ChatViewProps) {
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
               activeThreadTitle={activeThread.title}
-              dmName={activeThread.dmName}
+              dmName={activeThread.group ? activeThread.dmName : undefined}
               activeThreadLinkOrigin={
                 activeThreadShell?.linkOrigin == null
                   ? null

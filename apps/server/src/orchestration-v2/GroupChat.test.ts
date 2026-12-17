@@ -1,3 +1,4 @@
+import { dmNameFor } from "./DmIdentity.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
@@ -126,6 +127,7 @@ it.effect(
             settledOverride: id === "settled-during-send" ? "settled" : null,
             id,
             title: id,
+            dmName: id === joiningId ? dmNameFor(id) : id,
             projectId: "example",
             group: { id: id === outside ? "other" : "room", name: "Design" },
             archivedAt: null,
@@ -819,6 +821,17 @@ it.effect(
       yield* act({ ...plain, id: "response-to-user", reply: { room, id: "plain" } });
       yield* act({ type: "react", id: "peer", emoji: "👍" });
       expect(wakes.slice(beforePin)).toEqual([a, b, b]);
+      // Existing threads get a generated shell name before the projection stores it.
+      yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.dmName') WHERE thread_id=${joiningId}`;
+      const tag = "@" + dmNameFor(joiningId);
+      yield* act({
+        ...plain,
+        id: "legacy-name",
+        text: tag + " ready to do better?",
+        mentions: [joiningId],
+        inlineMentions: [{ start: 0, end: tag.length, threadId: joiningId }],
+      });
+      expect(wakes.slice(beforePin)).toEqual([a, b, b, joiningId]);
     }).pipe(Effect.provide(groupLayer)),
 );
 

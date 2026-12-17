@@ -184,7 +184,7 @@ export function TypingSummary({
           {working.length > 1 && "+" + (working.length - 1)}
           <span className={compact ? "sr-only" : undefined}>
             {working.length > 1 ? " · " : ""}
-            {gt`typing`}
+            {gt`working`}
           </span>
         </span>
         <ResponseDots />

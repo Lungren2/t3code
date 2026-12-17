@@ -1,3 +1,4 @@
+import { dmNameFor } from "./DmIdentity.ts";
 import {
   CommandId,
   MessageId,
@@ -221,7 +222,7 @@ const liveThread = Effect.fn("GroupChat.liveThread")(function* (threads: Threads
   const t = yield* threads.getThreadShell(id);
   if (!t || t.deletedAt !== null || t.archivedAt !== null)
     return yield* error("Thread is no longer available.");
-  return t.dmName ? { ...t, title: t.dmName } : t;
+  return t.group && t.dmName ? { ...t, title: t.dmName } : t;
 });
 
 const findMessage = Effect.fn("GroupChat.findMessage")(function* (
@@ -239,11 +240,11 @@ const findMessage = Effect.fn("GroupChat.findMessage")(function* (
 
 const roomMembers = (sql: Sql, groupId: string) => sql<{
   id: ThreadId;
-  title: string;
+  dmName: string | null;
   settledAt: string | null;
   settledOverride: string | null;
 }>`
- SELECT thread_id AS id, COALESCE(json_extract(payload_json,'$.dmName'),json_extract(payload_json,'$.title')) AS title,
+ SELECT thread_id AS id, json_extract(payload_json,'$.dmName') AS dmName,
  json_extract(payload_json,'$.settledAt') AS settledAt,json_extract(payload_json,'$.settledOverride') AS settledOverride
  FROM orchestration_v2_projection_threads WHERE archived_at IS NULL AND deleted_at IS NULL
  AND json_valid(payload_json) AND json_extract(payload_json,'$.group.id') IS NOT NULL
@@ -384,7 +385,10 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
   }
   const members =
     "groupId" in room
-      ? yield* roomMembers(sql, room.groupId)
+      ? (yield* roomMembers(sql, room.groupId)).map(({ dmName, ...member }) => ({
+          ...member,
+          title: dmName ?? dmNameFor(member.id),
+        }))
       : [yield* liveThread(threads, room.threadId)];
   if (!members.length) return yield* error("This group has no active members.");
 

@@ -106,6 +106,7 @@ import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
   hasUnseenCompletion,
   resolveThreadListRowStatus,
+  resolveThreadListStatus,
   shouldRecedeThreadListRow,
 } from "@t3tools/client-runtime/state/thread-status";
 import {
@@ -331,13 +332,17 @@ export function threadModelDetails(
   };
 }
 
+function memberTitle(thread: SidebarThreadSummary) {
+  return (thread.group && thread.dmName) || thread.title;
+}
+
 function MemberPin({ thread, groupId }: { thread: SidebarThreadSummary; groupId: string }) {
   const gt = useGT();
   const { enabled, head, error } = useRoomSnapshot(thread.environmentId, groupChatKey({ groupId }));
   const { setPin, pinBusy } = useMemberPin(thread.environmentId, groupId, head?.workRevision);
   if (!enabled) return null;
   const pinned = head?.pinnedThreadId === thread.id;
-  const name = thread.dmName ?? thread.title;
+  const name = memberTitle(thread);
   const label = pinned
     ? gt`Unpin ${{ name }} from this group`
     : gt`Pin ${{ name }} to receive unaddressed messages when idle`;
@@ -428,7 +433,7 @@ export function SidebarThreadTooltip({
   return (
     <>
       <ThreadHoverCard
-        title={thread.dmName ?? thread.title}
+        title={memberTitle(thread)}
         footer={
           supportsMultiplePullRequests &&
           thread.pullRequests.some((link) => link.source !== "stack-dismissed") ? (
@@ -781,6 +786,67 @@ function TopStatusIcon(props: { icon: keyof typeof TOP_STATUS_ICONS; className: 
   );
 }
 
+function ThreadProfile({
+  thread,
+  status,
+}: {
+  thread: SidebarThreadSummary;
+  status: { icon: keyof typeof TOP_STATUS_ICONS; label: string; className: string } | null;
+}) {
+  const gt = useGT();
+  const completed = thread.latestRun?.status === "completed" && thread.latestRun.completedAt;
+  const deadline = completed
+    ? Date.parse(completed) - toServerClock(thread.environmentId, 0) + 4000
+    : null;
+  const expired = useDeadlinePassed(deadline);
+  const recent = deadline !== null && Number.isFinite(deadline) && !expired;
+  const state = status?.icon === "done" || !status ? (recent ? "done" : "idle") : status.icon;
+  const tone =
+    state === "done"
+      ? "text-success-foreground"
+      : state === "input"
+        ? "text-warning-foreground"
+        : status?.className;
+  const label = status?.label ?? (recent ? gt({ context: "thread status" })`Done` : undefined);
+  const Icon = state === "idle" ? null : TOP_STATUS_ICONS[state];
+  return (
+    <span
+      className="relative inline-flex size-5 shrink-0"
+      role={label ? "img" : undefined}
+      aria-label={label}
+    >
+      <SidebarSwap value={state} icon className="size-5">
+        <span
+          className={cn(
+            "relative grid size-5 place-items-center rounded-full",
+            tone,
+            state !== "idle" && "bg-group-label shadow-md shadow-current/35 ring-1 ring-current/60",
+          )}
+        >
+          {state === "working" || state === "idle" ? (
+            <GroupAvatar id={thread.id} badge />
+          ) : state === "input" || state === "failed" ? (
+            <span className="text-sm font-bold leading-none">{state === "input" ? "?" : "!"}</span>
+          ) : state === "done" ? (
+            <CheckIcon className="size-3.5" />
+          ) : (
+            Icon && <Icon className="size-3.5" />
+          )}
+          {state === "working" && (
+            <span
+              className="absolute -inset-0.75 rounded-full border-2 border-transparent border-t-current border-r-current motion-safe:animate-spin"
+              style={{ animationIterationCount: 3 }}
+            />
+          )}
+        </span>
+      </SidebarSwap>
+      {state === "idle" && status?.icon === "done" && (
+        <span className="absolute end-0 bottom-0 size-1.5 rounded-full bg-success-foreground ring-1 ring-sidebar" />
+      )}
+    </span>
+  );
+}
+
 type SidebarThreadRowProps = {
   thread: SidebarThreadSummary;
   // "folder" is a one-line row inside a boring sidebar project folder;
@@ -1026,7 +1092,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : null;
 
   const isUnread = hasUnseenCompletion({ ...thread, lastVisitedAt });
-  const status = resolveThreadListRowStatus({ ...thread, lastVisitedAt });
+  // Opening a failed thread acknowledges the message, not the failure on its profile.
+  const status =
+    variant === "outline" && thread.group
+      ? resolveThreadListStatus(thread)
+      : resolveThreadListRowStatus({ ...thread, lastVisitedAt });
   const lastVisitedDate = lastVisitedAt === undefined ? null : parseTimestampDate(lastVisitedAt);
   const wokeAtDate = props.wokeAt === null ? null : parseTimestampDate(props.wokeAt);
   const isWoke =
@@ -1132,7 +1202,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const policy =
     canOperateThread && !props.preview && thread.group ? thread.titlePolicy : undefined;
-  const activity = thread.dmBio ?? (thread.dmName ? thread.title : policy?.activity);
+  const activity = !thread.group
+    ? undefined
+    : runStatus?.icon === "working"
+      ? gt`working`
+      : (thread.dmBio ?? (thread.dmName ? thread.title : policy?.activity));
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
@@ -1348,7 +1422,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </div>
     ) : null;
   const accessibility = resolveSidebarRowAccessibility({
-    title: thread.dmName ?? thread.title,
+    title: memberTitle(thread),
     statusLabel: pendingSync
       ? gt`Pending`
       : [topStatus?.label, activity].filter(Boolean).join(", ") || null,
@@ -1412,16 +1486,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       : "text-secondary-label/70",
               ),
       )}
-      dir={textDirection(thread.dmName ?? thread.title)}
+      dir={textDirection(memberTitle(thread))}
     >
       <SidebarSwap
-        value={thread.dmName ?? thread.title}
+        value={memberTitle(thread)}
         title={titleWraps && !isRegeneratingTitle ? "wrap" : "truncate"}
       />
       {isRegeneratingTitle ? (
-        <ActivityShimmerOverlay className="truncate">
-          {thread.dmName ?? thread.title}
-        </ActivityShimmerOverlay>
+        <ActivityShimmerOverlay className="truncate">{memberTitle(thread)}</ActivityShimmerOverlay>
       ) : null}
     </span>
   );
@@ -1550,7 +1622,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Components are created here rather than in itemNode, where the compiler cannot cache them:
   // a fresh element would re-render each one whenever the row does.
   // Keep the persisted projectIcon slot so saved layouts retain their placement.
-  const profileBadge = <GroupAvatar id={thread.id} badge />;
+  const statusOnProfile =
+    variant === "outline" &&
+    !!thread.group &&
+    !props.layout.hidden.some((token) => token.id === "projectIcon") &&
+    !isWokeStatus;
+  const profileBadge = statusOnProfile ? (
+    <ThreadProfile thread={thread} status={topStatus} />
+  ) : thread.group ? (
+    <GroupAvatar id={thread.id} badge />
+  ) : props.project ? (
+    <ProjectFavicon
+      project={props.project}
+      fallbackProjects={projectIconFallbacks}
+      className="size-4 shrink-0"
+    />
+  ) : null;
   const compactEnvironment =
     props.environmentLabel === null ? null : (
       <SharedTooltipTrigger
@@ -1970,7 +2057,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={stacked ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {shows("projectIcon") ? profileBadge : null}
+            {thread.group ? (
+              shows("projectIcon") ? (
+                profileBadge
+              ) : null
+            ) : inFolder ? null : (
+              <span
+                className={cn(
+                  "flex shrink-0 items-center transition-opacity",
+                  (!props.isActive || variantAction === "unsettle") &&
+                    "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
+                )}
+              >
+                {profileBadge}
+              </span>
+            )}
             {draftIndicator}
             {title}
             {multiline && !outline ? titleLineItems : null}
@@ -2046,7 +2147,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         </>
                       }
                     />
-                  ) : inFolder && topStatus ? (
+                  ) : inFolder && topStatus && !statusOnProfile ? (
                     // Folder rows have no status line, so the status takes the time slot.
                     // Outline rows keep the room for the title and show the icon alone.
                     <span
@@ -2405,7 +2506,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   const thread =
     useThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ?? props.thread;
   const accessibility = resolveSidebarRowAccessibility({
-    title: thread.dmName ?? thread.title,
+    title: memberTitle(thread),
     statusLabel: null,
     projectDisplayName: props.projectDisplayName,
     isActive: props.isRouteActive,
@@ -2543,7 +2644,21 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
           />
         }
       >
-        <GroupAvatar id={thread.id} badge />
+        {thread.group ? (
+          <GroupAvatar id={thread.id} badge />
+        ) : props.project ? (
+          <ProjectFavicon
+            project={props.project}
+            fallbackProjects={projectIconFallbacks}
+            className={cn(
+              "size-4 shrink-0 transition-opacity",
+              props.isSettled &&
+                !props.isRouteActive &&
+                !props.isHighlighted &&
+                "opacity-40 grayscale group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0",
+            )}
+          />
+        ) : null}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-2.5">
             <span
@@ -2558,10 +2673,10 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                     : "text-foreground",
               )}
             >
-              <SidebarSwap value={thread.dmName ?? thread.title} title="truncate" />
+              <SidebarSwap value={memberTitle(thread)} title="truncate" />
               {isRegeneratingTitle ? (
                 <ActivityShimmerOverlay className="truncate">
-                  {thread.dmName ?? thread.title}
+                  {memberTitle(thread)}
                 </ActivityShimmerOverlay>
               ) : null}
             </span>

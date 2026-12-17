@@ -447,8 +447,8 @@ export function presentThreadShell(
       ? {}
       : { lastVisitedAt: nullableIso(thread.lastVisitedAt) }),
     opens: thread.opens ?? null,
-    dmName: thread.dmName,
-    dmBio: thread.dmBio,
+    dmName: thread.group ? thread.dmName : undefined,
+    dmBio: thread.group ? thread.dmBio : undefined,
     titlePolicy: thread.titlePolicy,
     titleRegeneration:
       thread.titleRegeneration == null

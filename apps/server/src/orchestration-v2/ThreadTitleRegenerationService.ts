@@ -165,7 +165,7 @@ const make = Effect.gen(function* () {
   ) {
     const shell = yield* threads.getThreadShell(threadId);
     if (
-      !shell ||
+      !shell?.group ||
       shell.deletedAt ||
       shell.providerInstanceId !== instanceId ||
       shell.latestRunId !== runId ||

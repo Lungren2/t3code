@@ -1338,7 +1338,7 @@ describe("sidebar thread card layout", () => {
     vi.mocked(useProjects).mockReturnValue([proj]);
     vi.mocked(useQuietThreadShells).mockReturnValue([
       workingWithSubagents,
-      workingWithoutSubagents,
+      { ...workingWithoutSubagents, dmName: "Hidden member", dmBio: "Hidden group bio" },
     ]);
     vi.mocked(useThreadRouteTarget).mockReturnValue(null);
     vi.mocked(useHandleNewThread).mockReturnValue({
@@ -1367,6 +1367,8 @@ describe("sidebar thread card layout", () => {
     await expect.element(screen.getByText(workingWithSubagents.title)).toBeVisible();
     await expect.element(screen.getByText(workingWithoutSubagents.title)).toBeVisible();
 
+    expect(screen.container.textContent).not.toContain("Hidden member");
+    expect(screen.container.textContent).not.toContain("Hidden group bio");
     const withBadgeRow = screen.container.querySelector<HTMLElement>(
       '[data-thread-item$="thread-working-subagents"]',
     )!;
