@@ -1,10 +1,10 @@
 name: Codex Dev - private Windows signing
 
-# To request a draft, commit a new stable X.Y.Z to this file on the signing
-# branch. Review the entire SHA before approving its deployment. Never publish.
+# To request a draft, commit a new stable X.Y.Z to this file on main.
+# Review the entire SHA before approving its deployment. Never publish.
 on:
   push:
-    branches: [codex/private-windows-signing]
+    branches: [main]
     paths: [.github/codex-dev-draft.version]
 
 permissions: {}
