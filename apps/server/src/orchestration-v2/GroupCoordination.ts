@@ -14,18 +14,16 @@ import {
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as SqlClient from "effect/sql/SqlClient";
-import * as Scheduler from "../scheduling/Scheduler.ts";
-import * as ServerSettings from "../serverSettings.ts";
+import type * as SqlClient from "effect/sql/SqlClient";
+import type * as ServerSettings from "../serverSettings.ts";
 import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import { reserveGroupActivation } from "./GroupActivationBudget.ts";
 import { notifyGroupWork } from "./GroupChat.ts";
 import { ordinaryChatWrite } from "./GroupChatEdit.ts";
 import { makeGroupPlanner } from "./GroupPlanner.ts";
 import { readGroupWork, saveGroupWork } from "./GroupWork.ts";
-import * as ThreadManagement from "./ThreadManagementService.ts";
+import type * as ThreadManagement from "./ThreadManagementService.ts";
 
 type Sql = SqlClient.SqlClient;
 type Threads = Pick<
@@ -459,17 +457,3 @@ export const sweepGroupCoordination = Effect.fn("GroupCoordination.sweep")(funct
     { discard: true, concurrency: 2 },
   );
 });
-
-export const layer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const scheduler = yield* Scheduler.Scheduler;
-    const sql = yield* SqlClient.SqlClient;
-    const threads = yield* ThreadManagement.ThreadManagementService;
-    const settings = yield* ServerSettings.ServerSettingsService;
-    const plan = yield* makeGroupPlanner;
-    yield* scheduler.register(
-      "group-coordination",
-      sweepGroupCoordination(sql, threads, settings.getSettings, plan),
-    );
-  }),
-);

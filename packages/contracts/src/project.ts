@@ -299,6 +299,15 @@ export const ProjectSearchEntriesResult = Schema.Struct({
 });
 export type ProjectSearchEntriesResult = typeof ProjectSearchEntriesResult.Type;
 
+export const ProjectBlastRadiusInput = Schema.Struct({ target: Schema.String });
+export const ProjectBlastRadiusResult = Schema.Struct({
+  references: Schema.Array(
+    Schema.Struct({ path: Schema.String, line: PositiveInt, reason: Schema.String }),
+  ),
+  truncated: Schema.Boolean,
+});
+export type ProjectBlastRadiusResult = typeof ProjectBlastRadiusResult.Type;
+
 export const ProjectSearchContentsInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   // Preserve whitespace because it is significant in content queries.

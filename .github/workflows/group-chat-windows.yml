@@ -1,7 +1,6 @@
 name: Group conversations - Windows desktop
 on:
-  push:
-    branches: [codex/group-conversations]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

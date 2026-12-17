@@ -44,6 +44,7 @@ import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSc
 import * as Contracts from "@t3tools/contracts";
 import {
   EnvironmentId,
+  ORCHESTRATOR_MCP_GROUPED_TASK_NEXT,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   PullRequestState,
   ThreadId,
@@ -1509,6 +1510,7 @@ export const t3Default = (
       const n = sample.nextTask++;
       const target = isRecord(input.target) ? input.target : {};
       return {
+        ...(input.mode === "grouped" ? { next: ORCHESTRATOR_MCP_GROUPED_TASK_NEXT } : {}),
         taskId: `task-${n}`,
         childThreadId: uuid(n),
         childRunId: `run-${n}`,

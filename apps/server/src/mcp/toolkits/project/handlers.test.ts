@@ -24,6 +24,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as WorkspaceEntries from "../../../workspace/WorkspaceEntries.ts";
+import * as WorkspacePaths from "../../../workspace/WorkspacePaths.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -651,6 +653,72 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
     // Without a key every launch is new.
     expect(ids[3]).not.toEqual(ids[4]);
   }),
+);
+
+it.effect("blast radius follows a tool into consumers in the calling worktree only", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-impact-" });
+    const worktree = path.join(root, "feature");
+    yield* fs.makeDirectory(worktree);
+    yield* fs.writeFileString(path.join(root, "outside.ts"), 'case "open_report":');
+    yield* fs.writeFileString(path.join(worktree, "api.ts"), 'import { open } from "./tools";');
+    yield* fs.writeFileString(path.join(worktree, "tools.ts"), 'Tool.make("open_report", {});');
+    yield* fs.writeFileString(path.join(worktree, "remote.ts"), "input: OpenReportInput;");
+    yield* fs.writeFileString(
+      path.join(worktree, "fixture.ts"),
+      'const source = "inputSchema: tool.inputSchema,";',
+    );
+    yield* fs.writeFileString(
+      path.join(worktree, "budget.test.ts"),
+      "inputSchema: tool.inputSchema,",
+    );
+    const { dependencies } = clientLaunchHarness({
+      runtimeModeCeiling: "full-access",
+      workspaceRoot: root,
+      launched: [],
+      callerThread: {
+        id: ThreadId.make("thread:impact"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        activeRunId: "run:impact",
+        archivedAt: null,
+        projectId: ProjectId.make("project:client-target"),
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
+        worktreePath: worktree,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        deletedAt: null,
+      } as unknown as OrchestrationV2ThreadShell,
+    });
+    const services = WorkspaceEntries.layer.pipe(
+      Layer.provide(WorkspacePaths.layer),
+      Layer.provideMerge(dependencies),
+    );
+    const toolkit = yield* ProjectToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(Layer.provide(services)),
+      ),
+    );
+    const result = yield* toolkit
+      .handle("t3_blast_radius", { target: "open_report" })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(services));
+    expect(result.at(-1)?.result).toEqual({
+      references: [
+        { path: "tools.ts", line: 1, reason: "tool registration or parameters" },
+        { path: "budget.test.ts", line: 1, reason: "possible schema-wide consumer" },
+        { path: "remote.ts", line: 1, reason: "input consumer" },
+      ],
+      truncated: false,
+    });
+    const file = yield* toolkit
+      .handle("t3_blast_radius", { target: "tools.ts" })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(services));
+    expect(file.at(-1)?.result).toEqual({
+      references: [{ path: "api.ts", line: 1, reason: "import" }],
+      truncated: false,
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect("a launch binds only an existing checkout that is one of the project's worktrees", () =>
