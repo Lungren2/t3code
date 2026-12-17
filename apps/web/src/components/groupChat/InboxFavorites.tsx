@@ -1,153 +1,133 @@
 import type { ChatFavorite, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { StarIcon } from "lucide-react";
 import { useState, useEffect, useEffectEvent } from "react";
-import { useGT, useMessages } from "gt-react";
-import { Dialog, DialogPopup, DialogPanel, DialogTitle, DialogHeader } from "../ui/dialog";
+import { useGT } from "gt-react";
 import { Button } from "../ui/button";
 import ChatMarkdown from "../ChatMarkdown";
 import { GroupImages } from "./ConversationMessage";
 import { useSupportsFavorites } from "./FavoriteStar";
-import { useChatCommand } from "./useGroupChat";
+import type { useChatCommand } from "./useGroupChat";
 
-type Props = { environmentId: EnvironmentId; threadId: ThreadId; version: number };
-
-export function InboxFavorites(props: Props) {
-  const supported = useSupportsFavorites(props.environmentId);
-  const [open, setOpen] = useState(false);
-  const gt = useGT();
-  if (!supported) return null;
-  return (
-    <>
-      <Button
-        variant="ghost-muted"
-        size="sm"
-        aria-label={gt`Favorites`}
-        title={gt`Favorites`}
-        onClick={() => setOpen(true)}
-      >
-        <StarIcon />
-        <span className="hidden sm:inline">{gt`Favorites`}</span>
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{gt`Favorites`}</DialogTitle>
-          </DialogHeader>
-          <DialogPanel>{open && <SavedResponses {...props} key={props.threadId} />}</DialogPanel>
-        </DialogPopup>
-      </Dialog>
-    </>
-  );
-}
-
-function SavedResponses({ environmentId, threadId, version }: Props) {
-  const gt = useGT(),
-    m = useMessages();
-  const [rows, setRows] = useState<readonly ChatFavorite[]>([]);
-  const [more, setMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+// Stars and messages have independent cursors. Keep stars as references: they
+// must never count as posts, unread messages or prompts for the thread.
+export function useInboxFavorites(
+  environmentId: EnvironmentId,
+  threadId: ThreadId | null,
+  version: number,
+  run: ReturnType<typeof useChatCommand>,
+  failed: (cause: unknown) => string,
+) {
+  const enabled = useSupportsFavorites(environmentId) && !!threadId;
+  const [saved, setSaved] = useState<{
+    rows: readonly ChatFavorite[];
+    more: boolean;
+    version: number;
+  }>({ rows: [], more: false, version });
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState<{ before: number; version: number }>();
-
-  const run = useChatCommand(environmentId);
-  const room = { threadId };
-  const fail = (cause: unknown) =>
-    setError(thrownErrorMessage(cause, m) ?? gt`Could not update the conversation.`);
-  const load = useEffectEvent((cursor: number | undefined) =>
-    run({ room, action: { type: "favorites", ...(cursor ? { before: cursor } : {}) } }),
-  );
-  const onError = useEffectEvent(fail);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The server revision includes agent saves and source rewinds.
+  const read = async (before?: number) => {
+    const result = await run({
+      room: { threadId: threadId! },
+      action: { type: "favorites", ...(before ? { before } : {}) },
+    });
+    return { rows: result.favorites ?? [], more: result.more };
+  };
+  // Reconcile the loaded window on a save, removal or source rewind, even
+  // when it affects a page above the newest ten items.
+  const refresh = useEffectEvent(async (signal: AbortSignal) => {
+    const items: ChatFavorite[] = [];
+    const oldest = saved.rows.at(-1)?.seq;
+    let page;
+    do {
+      page = await read(items.at(-1)?.seq);
+      if (signal.aborted) return;
+      items.push(...page.rows);
+    } while (page.more && page.rows.length && oldest !== undefined && items.at(-1)!.seq > oldest);
+    return { rows: items, more: page.more };
+  });
+  const onError = useEffectEvent((cause: unknown) => setError(failed(cause)));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The inbox head carries independent revisions for agent and user saves.
   useEffect(() => {
-    let active = true;
-    const before = page?.version === version ? page.before : undefined;
-    void load(before).then(
+    if (!enabled) return;
+    const controller = new AbortController();
+    void refresh(controller.signal).then(
       (result) => {
-        if (!active) return;
-        setRows((old) =>
-          before ? [...old, ...(result.favorites ?? [])] : (result.favorites ?? []),
-        );
-        setMore(result.more);
+        if (!result || controller.signal.aborted) return;
+        setSaved({ ...result, version });
         setLoading(false);
         setError(null);
       },
       (cause) => {
-        if (active) {
-          setLoading(false);
-          onError(cause);
-        }
+        if (controller.signal.aborted) return;
+        setLoading(false);
+        onError(cause);
       },
     );
-    return () => {
-      active = false;
-    };
-  }, [version, page]);
+    return () => controller.abort();
+  }, [enabled, version]);
+
+  async function earlier() {
+    const page = await read(saved.rows.at(-1)?.seq);
+    setSaved((previous) =>
+      previous.version === version
+        ? { rows: [...previous.rows, ...page.rows], more: page.more, version }
+        : previous,
+    );
+  }
   async function remove(seq: number) {
     try {
-      await run({ room, action: { type: "removeFavorite", seq } });
-      setRows((old) => old.filter((r) => r.seq !== seq));
+      await run({ room: { threadId: threadId! }, action: { type: "removeFavorite", seq } });
+      setSaved((old) => ({ ...old, rows: old.rows.filter((r) => r.seq !== seq) }));
     } catch (cause) {
-      fail(cause);
+      setError(failed(cause));
     }
   }
+  return {
+    rows: enabled ? saved.rows : [],
+    more: enabled && saved.more,
+    loading: enabled && loading,
+    error,
+    earlier,
+    remove,
+  };
+}
+
+export function InboxFavorite({
+  environmentId,
+  row,
+  remove,
+}: {
+  environmentId: EnvironmentId;
+  row: ChatFavorite;
+  remove: (seq: number) => Promise<void>;
+}) {
+  const gt = useGT();
   return (
-    <div className="flex flex-col gap-4">
-      {error && (
-        <p role="alert" className="text-sm text-destructive-foreground">
-          {error}
-        </p>
-      )}
-      {!error && !loading && !rows.length && (
-        <p className="text-sm text-muted-foreground">{gt`No favorites yet`}</p>
-      )}
-      {rows.map((row) => (
-        <article
-          key={row.seq}
-          className="space-y-2 rounded-xl border bg-card p-3 text-sm text-card-foreground"
+    <article className="w-full max-w-2xl min-w-0 space-y-2 self-center rounded-xl border bg-card p-3 text-sm text-card-foreground">
+      <div className="flex items-center gap-2 text-xs">
+        <strong className="min-w-0 truncate">
+          {row.author.threadId ? row.author.title : gt`You`}
+        </strong>
+        <span className="shrink-0 text-muted-foreground">
+          {"groupId" in row.source ? gt`Group chat` : gt`Thread`}
+        </span>
+        <span className="ms-auto text-muted-foreground">
+          {[row.userSaved && gt`You`, row.agentSaved && gt`Agent`].filter(Boolean).join(" + ")}
+        </span>
+        <Button
+          size="icon-xs"
+          variant="ghost-muted"
+          onClick={() => void remove(row.seq)}
+          aria-label={gt`Remove from favorites`}
+          title={gt`Remove from favorites`}
         >
-          <div className="flex items-center gap-2 text-xs">
-            <strong className="min-w-0 truncate">
-              {row.author.threadId ? row.author.title : gt`You`}
-            </strong>
-            <span className="text-muted-foreground">
-              {"groupId" in row.source ? gt`Group chat` : gt`Thread`}
-            </span>
-            <span className="ms-auto text-muted-foreground">
-              {[row.userSaved && gt`You`, row.agentSaved && gt`Agent`].filter(Boolean).join(" + ")}
-            </span>
-            <Button
-              size="icon-xs"
-              variant="ghost-muted"
-              onClick={() => void remove(row.seq)}
-              aria-label={gt`Remove from favorites`}
-              title={gt`Remove from favorites`}
-            >
-              <StarIcon className="fill-current" />
-            </Button>
-          </div>
-          {row.attachments?.length ? (
-            <GroupImages environmentId={environmentId} attachments={row.attachments} />
-          ) : null}
-          {row.text && (
-            <ChatMarkdown text={row.text} cwd={undefined} lineBreaks parseRawHtml={false} />
-          )}
-        </article>
-      ))}
-      {loading ? (
-        <p className="text-sm">{gt`Loading…`}</p>
-      ) : (
-        more && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setLoading(true);
-              setPage({ before: rows.at(-1)!.seq, version });
-            }}
-          >{gt`Load more`}</Button>
-        )
-      )}
-    </div>
+          <StarIcon className="fill-current" />
+        </Button>
+      </div>
+      {row.attachments?.length ? (
+        <GroupImages environmentId={environmentId} attachments={row.attachments} />
+      ) : null}
+      {row.text && <ChatMarkdown text={row.text} cwd={undefined} lineBreaks parseRawHtml={false} />}
+    </article>
   );
 }

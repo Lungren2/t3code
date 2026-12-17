@@ -215,6 +215,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 
   [data-app-sidebar] > [data-slot="sidebar-inner"] {
+    padding-top: 2px;
     border: 0;
     border-radius: 16px;
     box-shadow:

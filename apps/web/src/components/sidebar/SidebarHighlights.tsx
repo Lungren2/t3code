@@ -8,7 +8,7 @@ function trackHighlights(surface: HTMLDivElement) {
   const group = surface.parentElement;
   if (!group || !surface.animate) return;
   const reduce = surface.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)");
-  function layer(fill: HTMLElement, tier: "moderate" | "slow") {
+  function layer(fill: HTMLElement, tier: "fast" | "slow") {
     const timing = springTiming(surface, tier);
     let animation: Animation | null = null;
     let target: HTMLElement | null = null;
@@ -20,7 +20,8 @@ function trackHighlights(surface: HTMLDivElement) {
       fill.hidden = true;
     };
     const move = (from: HTMLElement | null, to: HTMLElement | null) => {
-      const previous = animation ? fill.getBoundingClientRect() : from?.getBoundingClientRect();
+      const previous =
+        animation && target ? fill.getBoundingClientRect() : from?.getBoundingClientRect();
       clear();
       if (reduce?.matches || group?.hasAttribute("data-sidebar-dragging")) return;
       const next = to?.getBoundingClientRect();
@@ -47,30 +48,85 @@ function trackHighlights(surface: HTMLDivElement) {
     };
     return { clear, move };
   }
-  const hover = layer(surface.children[0] as HTMLElement, "moderate");
+  const hover = layer(surface.children[0] as HTMLElement, "fast");
   const selection = layer(surface.children[1] as HTMLElement, "slow");
   let hovered: HTMLElement | null = null;
+  // Only bridge the gap between two rows, never padding, the end of the list or a control.
+  function inSeam(event: MouseEvent, row: HTMLElement) {
+    if (
+      !group?.contains(row) ||
+      row.dataset.sidebarGlide !== "hover" ||
+      !(event.target instanceof Element) ||
+      !event.target.matches("ul, li")
+    )
+      return false;
+    const box = row.getBoundingClientRect();
+    const { clientX: x, clientY: y } = event;
+    if (
+      x < box.left ||
+      x >= box.right ||
+      (y >= box.top && y < box.bottom) ||
+      y < box.top - 4 ||
+      y > box.bottom + 4
+    )
+      return false;
+    const across = y < box.top ? box.top - 4 : box.bottom + 4;
+    const next = surface.ownerDocument.elementFromPoint(x, across)?.closest("[data-sidebar-glide]");
+    return next != null && next !== row && group.contains(next);
+  }
+  function clearSeam() {
+    hovered?.removeAttribute("data-sidebar-held");
+  }
   function onPointer(event: PointerEvent) {
     if (
       event.pointerType === "touch" ||
-      event.buttons ||
-      reduce?.matches ||
+      (event.buttons && event.type !== "pointerleave") ||
       group?.hasAttribute("data-sidebar-dragging")
     )
       return;
     const row =
-      event.target instanceof Element
+      event.type !== "pointerleave" && event.target instanceof Element
         ? event.target.closest<HTMLElement>('[data-sidebar-glide="hover"]')
         : null;
-    if (row === hovered) return;
-    if (!row && hovered && event.type !== "pointerleave") {
-      const box = hovered.getBoundingClientRect();
-      if (event.clientY >= box.top - 4 && event.clientY <= box.bottom + 4) return;
+    if (!row && hovered && event.type !== "pointerleave" && inSeam(event, hovered)) {
+      hovered.toggleAttribute("data-sidebar-held", true);
+      return;
     }
+    clearSeam();
+    if (row === hovered) return;
     hover.move(hovered, row);
     hovered = row;
   }
+  function onPointerMove(event: PointerEvent) {
+    if (hovered?.hasAttribute("data-sidebar-held")) onPointer(event);
+  }
+  function onPointerDown(event: PointerEvent) {
+    if (
+      event.pointerType !== "touch" &&
+      hovered?.hasAttribute("data-sidebar-held") &&
+      inSeam(event, hovered)
+    )
+      return;
+    reset();
+  }
+  function onClick(event: MouseEvent) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    if (hovered?.hasAttribute("data-sidebar-held") && inSeam(event, hovered)) {
+      const row = hovered;
+      reset();
+      row.click();
+    }
+  }
   function reset() {
+    clearSeam();
     hover.clear();
     selection.clear();
     hovered = null;
@@ -86,6 +142,7 @@ function trackHighlights(surface: HTMLDivElement) {
         entry.target instanceof HTMLElement && entry.target.dataset.sidebarGlide === "current",
     )?.target;
     if (next instanceof HTMLElement) {
+      clearSeam();
       hover.clear();
       hovered = null;
       selection.move(old instanceof HTMLElement && old.isConnected ? old : null, next);
@@ -101,13 +158,17 @@ function trackHighlights(surface: HTMLDivElement) {
   });
   group.addEventListener("pointerover", onPointer);
   group.addEventListener("pointerleave", onPointer);
-  group.addEventListener("pointerdown", reset);
+  group.addEventListener("pointermove", onPointerMove);
+  group.addEventListener("pointerdown", onPointerDown);
+  group.addEventListener("click", onClick);
   reduce?.addEventListener("change", reset);
   return () => {
     observer.disconnect();
     group.removeEventListener("pointerover", onPointer);
     group.removeEventListener("pointerleave", onPointer);
-    group.removeEventListener("pointerdown", reset);
+    group.removeEventListener("pointermove", onPointerMove);
+    group.removeEventListener("pointerdown", onPointerDown);
+    group.removeEventListener("click", onClick);
     reduce?.removeEventListener("change", reset);
     reset();
   };

@@ -29,7 +29,7 @@ import { revealConversation } from "../conversationMotion";
 import { springTiming } from "~/lib/springTiming";
 import { ConversationMessage } from "./ConversationMessage";
 import { FavoriteProvider } from "./FavoriteStar";
-import { InboxFavorites } from "./InboxFavorites";
+import { InboxFavorite, useInboxFavorites } from "./InboxFavorites";
 import { GroupPlan } from "./GroupPlan";
 import { GroupWorkPanel, GroupWorkToggle } from "./GroupWorkPanel";
 import { useGroupWork } from "./useGroupWork";
@@ -212,11 +212,29 @@ function RoomHistory({
   const memberNames = new Map(members.map((member) => [member.id, member.title]));
   const requests = work?.coordination ? work.requests : undefined;
   const plans = new Map(requests?.map((request) => [request.sourceMessageId, request]));
-  const timeline = messages.map((message) => ({
+  const favorites = useInboxFavorites(
+    environmentId,
+    enabled ? threadId : null,
+    head?.favoriteVersion ?? 0,
+    run,
+    failed,
+  );
+  const notes = messages.map((message) => ({
     message,
+    at: message.at,
     date: shortDate.format(message.at),
     request: message.author.threadId === null ? plans.get(message.id) : undefined,
   }));
+  const timeline = favorites.rows.length
+    ? [
+        ...notes,
+        ...favorites.rows.map((favorite) => ({
+          favorite,
+          at: favorite.savedAt,
+          date: shortDate.format(favorite.savedAt),
+        })),
+      ].toSorted((a, b) => a.at - b.at)
+    : notes;
 
   const load = useEffectEvent(async () => ({
     requestedReceipts: receiptVersion,
@@ -293,9 +311,19 @@ function RoomHistory({
   }, [timeline, working.length, groupWork.view !== null]);
   const earlier = async () => {
     const before = messages[0]?.seq;
-    if (!before || moreBusy) return;
+    if (moreBusy) return;
     setMoreBusy(true);
     try {
+      if (
+        favorites.more &&
+        (!older || !before || (favorites.rows.at(-1)?.savedAt ?? 0) >= messages[0]!.at)
+      ) {
+        await favorites.earlier();
+        const el = viewport.current;
+        if (el) offset.current = el.scrollHeight - el.scrollTop;
+        return;
+      }
+      if (!before) return;
       const result = await run({ room, action: { type: "read", before } });
       const el = viewport.current;
       if (el) offset.current = el.scrollHeight - el.scrollTop;
@@ -378,13 +406,6 @@ function RoomHistory({
             {groupId && picture.picker}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
-            {enabled && threadId && (
-              <InboxFavorites
-                environmentId={environmentId}
-                threadId={threadId}
-                version={head?.favoriteVersion ?? 0}
-              />
-            )}
             {work && <GroupWorkToggle work={work} model={groupWork} />}
             {groupId ? (
               <Menu>
@@ -434,7 +455,7 @@ function RoomHistory({
                   role="log"
                   aria-label={title}
                 >
-                  {older && (
+                  {(older || favorites.more) && (
                     <Button
                       className="self-center"
                       size="xs"
@@ -452,11 +473,11 @@ function RoomHistory({
                         Labs.
                       </T>
                     </p>
-                  ) : loading ? (
+                  ) : loading || favorites.loading ? (
                     <p className="m-auto text-sm text-foreground">
                       <T>Loading messages…</T>
                     </p>
-                  ) : !messages.length && !error ? (
+                  ) : !timeline.length && !error && !favorites.error ? (
                     <div className="m-auto max-w-sm text-center">
                       <h2 className="mb-2 text-base font-semibold">
                         {groupId ? gt`Start the conversation` : gt`Thread inbox`}
@@ -468,18 +489,31 @@ function RoomHistory({
                       </p>
                     </div>
                   ) : null}
-                  {timeline.map(({ message, date, request }, index) => {
+                  {timeline.map((entry, index) => {
+                    const day = timeline[index - 1]?.date !== entry.date && (
+                      <time
+                        dateTime={new Date(entry.at).toISOString()}
+                        className="self-center rounded-full bg-card px-3 py-1 text-xs font-medium text-foreground/90 shadow-xs ring-1 ring-inset ring-foreground/10"
+                      >
+                        {entry.date}
+                      </time>
+                    );
+                    if ("favorite" in entry)
+                      return (
+                        <Fragment key={`saved:${entry.favorite.seq}`}>
+                          {day}
+                          <InboxFavorite
+                            environmentId={environmentId}
+                            row={entry.favorite}
+                            remove={favorites.remove}
+                          />
+                        </Fragment>
+                      );
+                    const { message, request } = entry;
                     const read = readers.get(message.seq);
                     return (
-                      <Fragment key={message.id}>
-                        {timeline[index - 1]?.date !== date && (
-                          <time
-                            dateTime={new Date(message.at).toISOString()}
-                            className="self-center rounded-full bg-card px-3 py-1 text-xs font-medium text-foreground/90 shadow-xs ring-1 ring-inset ring-foreground/10"
-                          >
-                            {date}
-                          </time>
-                        )}
+                      <Fragment key={`post:${message.id}`}>
+                        {day}
                         <ConversationMessage
                           environmentId={environmentId}
                           message={read ? { ...message, seenBy: read.seenBy } : message}
@@ -540,9 +574,9 @@ function RoomHistory({
                   <ConversationPresence ordered={working} members={membersById} />
                 </div>
               </div>
-              {(error || streamError) && (
+              {(error || favorites.error || streamError) && (
                 <p role="alert" className="mx-auto p-2 text-sm text-destructive-foreground">
-                  {error ?? streamError}
+                  {error ?? favorites.error ?? streamError}
                 </p>
               )}
               {enabled && canPost && (

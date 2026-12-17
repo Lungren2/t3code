@@ -3581,7 +3581,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   id="sidebar-thread-search-results"
                   role="listbox"
                   aria-label={gt`Thread search results`}
-                  className="relative flex flex-col gap-px **:data-sidebar-gliding:bg-transparent!"
+                  className="relative flex flex-col gap-0.5 **:data-sidebar-gliding:bg-transparent! **:data-sidebar-held:bg-sidebar-row-hover"
                 >
                   {threadSearchResults.map((thread, index) => {
                     const threadKey = scopedThreadKey(
@@ -3717,7 +3717,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   // controls.
                   role="presentation"
                   className={cn(
-                    "relative flex flex-col gap-px **:data-sidebar-gliding:bg-transparent!",
+                    "relative flex flex-col gap-0.5 **:data-sidebar-gliding:bg-transparent! **:data-sidebar-held:bg-sidebar-row-hover",
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
