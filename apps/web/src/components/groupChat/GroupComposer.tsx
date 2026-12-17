@@ -228,6 +228,9 @@ export function GroupComposer({
   const [cursor, setCursor] = useState<number | null>(null);
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const group = "groupId" in room ? members[0]?.group : null;
+  const broadcastCount = members.filter(
+    (t) => !t.settledAt && t.settledOverride !== "settled",
+  ).length;
   const startMember = useStartGroupMember();
   const template = member && members.find((t) => t.id === member.source);
   const canCreate = !!group && !editing && !member && !reply && !hasMentions && !hasImages;
@@ -283,7 +286,7 @@ export function GroupComposer({
       id: "@all",
       type: "action",
       label: "@all",
-      description: gt`Notify everyone (${{ count: names.size }})`,
+      description: gt`Notify everyone (${{ count: broadcastCount }})`,
     });
   }
   if (command)
@@ -515,7 +518,7 @@ export function GroupComposer({
           exit={{ opacity: 0, y: -2, transition: spring.fast.exit }}
         >
           {post.all ? (
-            gt`Notify everyone (${{ count: names.size }})`
+            gt`Notify everyone (${{ count: broadcastCount }})`
           ) : (
             <T>Notifies now · can start a turn</T>
           )}

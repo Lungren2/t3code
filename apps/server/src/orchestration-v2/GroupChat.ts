@@ -237,8 +237,14 @@ const findMessage = Effect.fn("GroupChat.findMessage")(function* (
   return readRow(row);
 });
 
-const roomMembers = (sql: Sql, groupId: string) => sql<{ id: ThreadId; title: string }>`
- SELECT thread_id AS id, json_extract(payload_json,'$.title') AS title
+const roomMembers = (sql: Sql, groupId: string) => sql<{
+  id: ThreadId;
+  title: string;
+  settledAt: string | null;
+  settledOverride: string | null;
+}>`
+ SELECT thread_id AS id, json_extract(payload_json,'$.title') AS title,
+ json_extract(payload_json,'$.settledAt') AS settledAt,json_extract(payload_json,'$.settledOverride') AS settledOverride
  FROM orchestration_v2_projection_threads WHERE archived_at IS NULL AND deleted_at IS NULL
  AND json_valid(payload_json) AND json_extract(payload_json,'$.group.id') IS NOT NULL
  AND json_extract(payload_json,'$.group.id')=${groupId} ORDER BY updated_at DESC`;
@@ -312,6 +318,9 @@ const deliver = Effect.fn("GroupChat.deliver")(function* (
   id: ThreadId,
 ) {
   const target = yield* liveThread(threads, id);
+  // A recipient can settle while we deliver the broadcast to earlier members.
+  if (message.mentionAll && (target.settledAt || target.settledOverride === "settled"))
+    return "skipped";
   if ("groupId" in room ? target.group?.id !== room.groupId : id !== room.threadId)
     return yield* error("The mentioned thread is not in this chat.");
   const key = groupChatKey(room);
@@ -466,7 +475,12 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
       const mentions =
         action.type === "post" && action.mentions !== "all" ? [...new Set(action.mentions)] : [];
       const targets = all
-        ? members.map((member) => member.id).filter((id) => id !== actorId)
+        ? members
+            .filter(
+              (member) =>
+                member.id !== actorId && !member.settledAt && member.settledOverride !== "settled",
+            )
+            .map((member) => member.id)
         : mentions;
       const inline = action.type === "post" ? action.inlineMentions : undefined;
       const kind =
@@ -583,6 +597,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
         if (
           recipient &&
           recipient !== actorId &&
+          !all &&
           !targets.includes(recipient) &&
           "groupId" in room &&
           ref &&

@@ -121,6 +121,7 @@ it.effect(
           Effect.succeed({
             ...modes,
             blockedOnThreadWait: waiting,
+            settledOverride: id === "settled-during-send" ? "settled" : null,
             id,
             title: id,
             projectId: "example",
@@ -453,6 +454,16 @@ it.effect(
         const shell = yield* threads.getThreadShell(id);
         yield* sql`INSERT INTO orchestration_v2_projection_threads (thread_id,payload_json) VALUES(${id},${JSON.stringify(shell)})`;
       }
+      // The projection and the live shell can disagree during settlement. Neither
+      // snapshot may turn a broadcast into a wake of a settled member.
+      for (const [id, fields] of [
+        ["settled-explicit", { settledOverride: "settled" }],
+        ["settled-time", { settledAt: "2026-12-17T00:00:00.000Z" }],
+        ["settled-during-send", {}],
+      ] as const) {
+        const payload = { group: { id: room.groupId }, title: id, ...fields };
+        yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) VALUES(${id},${JSON.stringify(payload)})`;
+      }
       const prior = wakes.length;
       const all = { type: "post", id: "everyone", text: "", mentions: "all" } as const;
       const broadcast = yield* act(all);
@@ -465,6 +476,9 @@ it.effect(
       });
       expect(wakes.slice(prior).toSorted()).toEqual(everyone.toSorted());
       expect(notices.at(-1)).toContain("replyTo everyone");
+      expect(
+        yield* sql`SELECT 1 FROM group_chat_mentions WHERE thread_id LIKE 'settled-%'`,
+      ).toEqual([]);
       expect(
         yield* Effect.isFailure(
           groupChat(sql, threads, { room: inbox, action: { ...all, id: "invalid" } }),
