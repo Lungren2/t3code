@@ -1,8 +1,8 @@
 import { generateLinearEasing, spring as createSpring } from "motion";
 import plugin from "tailwindcss/plugin";
 
-import { fontWeights } from "../src/lib/font-weight";
-import { spring } from "../src/lib/springs";
+import { fontWeights } from "../src/lib/font-weight.ts";
+import { spring } from "../src/lib/springs.ts";
 
 // Base UI waits for CSS transitions before unmounting its portals. Sample Motion's
 // springs at build time so those portals keep their native focus and exit lifecycle.

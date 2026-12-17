@@ -14,7 +14,7 @@ import { UsersIcon, InboxIcon, ArrowUpRightIcon } from "lucide-react";
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { isElectron } from "../../env";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
-import { useThreadShells } from "../../state/entities";
+import { useVisibleThreadShells } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
@@ -165,7 +165,7 @@ function RoomHistory({
   const { enabled, head, seen, setSeen, error: streamError } = snapshot;
   const editing = useEditingGroupMessage(environmentId, room);
   const canPost = useAtomValue(orchestrationEnvironment.groupChat.permissionAtom(environmentId));
-  const threads = useThreadShells().filter(
+  const threads = useVisibleThreadShells().filter(
     (t) => t.environmentId === environmentId && t.archivedAt === null,
   );
   const members = threads.filter((t) => (groupId ? t.group?.id === groupId : t.id === threadId));

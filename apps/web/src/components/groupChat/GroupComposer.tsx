@@ -49,7 +49,10 @@ import {
   detectComposerTrigger,
 } from "../../composer-logic";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useSoftwareKeyboardOpen } from "../../hooks/useSoftwareKeyboardOpen";
+import {
+  useHasSoftwareKeyboard,
+  useSoftwareKeyboardOpen,
+} from "../../hooks/useSoftwareKeyboardOpen";
 import { useTheme } from "../../hooks/useTheme";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { EMPTY_COMPOSER_CONTEXT_RECORDS } from "../composerContextPresentation";
@@ -191,6 +194,7 @@ export function GroupComposer({
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const sendShortcut = useClientSettings((s) => s.sendShortcut);
   const richText = useClientSettings((s) => s.composerRichTextEnabled);
+  const hasSoftwareKeyboard = useHasSoftwareKeyboard();
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
   const inEdit = useEditingGroupMessage(environmentId, room);
   const key = inEdit ? editKey(environmentId, room) : draftKey(environmentId, room);
@@ -482,6 +486,7 @@ export function GroupComposer({
         keybindings,
         context: {},
         isSoftwareKeyboardOpen,
+        hasSoftwareKeyboard,
         isDraftThread: false,
         sendShortcut,
         prompt: text,
@@ -654,6 +659,8 @@ export function GroupComposer({
                     {retained.length > 0 && (
                       <div key="existing" inert={busy}>
                         <ComposerQueuedAttachmentRow
+                          environmentId={environmentId}
+                          onOpen={() => {}}
                           attachments={retained.map((attachment, index) => ({
                             attachment,
                             url: retainedUrls[index] ?? null,

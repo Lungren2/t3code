@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
 import { isDelegatedAppThread } from "@t3tools/contracts";
-import type { ProviderAdapterV2TurnMessage } from "@t3tools/provider-core/server/ProviderAdapter";
+import type { ProviderAdapterTurnMessage } from "@t3tools/provider-core/server/ProviderAdapter";
 
 const maxFrame = 4096;
 
@@ -23,7 +23,7 @@ export function browserTurnAllowed(
     readonly threadId: string;
     readonly appThread: Parameters<typeof isDelegatedAppThread>[0];
     readonly message: Pick<
-      ProviderAdapterV2TurnMessage,
+      ProviderAdapterTurnMessage,
       "createdBy" | "creationSource" | "scheduledTaskId" | "senderThreadId"
     >;
   },
