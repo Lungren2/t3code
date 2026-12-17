@@ -145,6 +145,7 @@ import {
   WorkGroupToggleTimelineRow,
 } from "./TimelineWorkGroupRows";
 import { ViewedImagesTimelineRow } from "./TimelineWorkEntryRow";
+import { ThreadStars } from "../groupChat/FavoriteStar";
 import { CoordinationHeader, UserMessageRow } from "./TimelineUserMessageRow";
 import {
   AssistantTimelineRow,
@@ -1772,7 +1773,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     );
   }
 
-  return (
+  const timeline = (
     <TooltipProvider>
       {activityAnnouncer}
       <MarkdownFindContext value={findActive}>
@@ -1870,6 +1871,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       </MarkdownFindContext>
     </TooltipProvider>
   );
+  return <ThreadStars thread={citationThreadRef}>{timeline}</ThreadStars>;
 });
 
 function TimelineHistoryControl(props: MessagesTimelineHistoryControls) {

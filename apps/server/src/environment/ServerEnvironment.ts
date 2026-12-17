@@ -308,6 +308,7 @@ export const make = Effect.gen(function* () {
       peerLinks: true,
       threadGroups: true,
       groupChat: true,
+      chatFavorites: true,
       mcpModeLimitHeader: true,
       linkFence: true,
       linkThreadStream: true,

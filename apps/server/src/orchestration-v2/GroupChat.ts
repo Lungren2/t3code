@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import type { ServerSettingsService } from "../serverSettings.ts";
+import { changeFavorite, listFavorites } from "./ChatFavorites.ts";
 import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ordinaryChatWrite, exclusiveChatEdit, planEdit, removeSuffix } from "./GroupChatEdit.ts";
@@ -120,12 +121,13 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
     last: number;
     version: number;
     receiptVersion: number;
+    favoriteVersion: number;
     workRevision: number;
     rewindSeq: number | null;
     sender: string | null;
     text: string | null;
     previews: string;
-  }>`SELECT h.room,h.last,h.version,h.work_revision AS workRevision,h.receipt_version AS receiptVersion,h.rewind_seq AS rewindSeq,
+  }>`SELECT h.room,h.last,h.version,h.favorite_version AS favoriteVersion,h.work_revision AS workRevision,h.receipt_version AS receiptVersion,h.rewind_seq AS rewindSeq,
       CASE WHEN latest.from_user=0 THEN substr(json_extract(latest.payload,'$.author.title'),1,80) END AS sender,
       substr(json_extract(latest.payload,'$.text'),1,160) AS text,
       json_group_object(t.thread_id,substr(json_extract(post.payload,'$.text'),1,160))
@@ -143,11 +145,23 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
     GROUP BY h.room`;
   const responding = yield* chatResponses(sql);
   return rows.map(
-    ({ room, last, version, receiptVersion, workRevision, rewindSeq, sender, text, previews }) => ({
+    ({
       room,
       last,
       version,
       receiptVersion,
+      favoriteVersion,
+      workRevision,
+      rewindSeq,
+      sender,
+      text,
+      previews,
+    }) => ({
+      room,
+      last,
+      version,
+      receiptVersion,
+      ...(favoriteVersion ? { favoriteVersion } : {}),
       ...(workRevision ? { workRevision } : {}),
       ...(rewindSeq === null ? {} : { rewindSeq }),
       ...(responding.has(room) ? { responding: responding.get(room)! } : {}),
@@ -360,6 +374,13 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
 
   if ("groupId" in room && actor && !members.some((member) => member.id === actor.id))
     return yield* error("Not a current member of this group.");
+  if (action.type === "favorite" || action.type === "removeFavorite") {
+    yield* changeFavorite(sql, room, action, actorId);
+    yield* notifyHeads();
+    return { messages: [], more: false };
+  }
+  if (action.type === "favorites" || action.type === "favoriteIds")
+    return yield* listFavorites(sql, room, action, actorId);
   if (action.type === "work") {
     if (!("groupId" in room)) return yield* error("Work belongs to a group, not an inbox.");
     const work = action.change
@@ -685,6 +706,8 @@ export function groupChat(sql: Sql, threads: Threads, input: GroupChatInput, act
   if (
     input.action.type === "read" ||
     input.action.type === "receipts" ||
+    input.action.type === "favorites" ||
+    input.action.type === "favoriteIds" ||
     (input.action.type === "work" && !input.action.change) ||
     input.action.type === "previewEdit"
   )

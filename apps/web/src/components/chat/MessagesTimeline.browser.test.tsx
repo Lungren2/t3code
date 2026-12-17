@@ -1373,6 +1373,45 @@ const SENDER_THREAD_ID = ThreadId.make("thread-sender");
 const AGENT_MESSAGE = "Review finished\n\nThe migration drops the index before backfilling it.";
 
 describe("MessagesTimeline agent messages", () => {
+  it("groups completed steers across continuation dividers without folding the answer", async () => {
+    setup();
+    const runId = RunId.make("coordination");
+    const steer = {
+      runId,
+      createdBy: "agent",
+      senderThreadId: SENDER_THREAD_ID,
+      inputIntent: "steer",
+    } as const;
+    const step = { runId, label: "Ran command", tone: "tool" };
+    await using screen = await renderTimeline(
+      [
+        message("Request", { runId, inputIntent: "turn_start" }, "start"),
+        work("before", step),
+        message("First agent report", steer, "first"),
+        work("between", step),
+        message("Second agent report", steer, "second"),
+        work("after", step),
+        message("Final response", { role: "assistant", runId }, "answer"),
+      ],
+      {
+        latestRun: {
+          runId,
+          status: "completed",
+          startedAt: CREATED_AT,
+          completedAt: "2026-03-17T19:13:29.000Z",
+        },
+      },
+    );
+    const header = screen.button(/^Agent updates/);
+    expect(header.textContent).toContain("Second agent report");
+    expect(screen.text()).toContain("Final response");
+    expect(screen.text()).not.toContain("First agent report");
+    const before = screen.buttons(/^Continued/).length;
+    await click(header);
+    expect(screen.text()).toContain("First agent report");
+    expect(screen.buttons(/^Continued/)).toHaveLength(before + 1);
+  });
+
   it("folds incoming steers together without hiding a user's own steer", async () => {
     setup();
     const incoming = {

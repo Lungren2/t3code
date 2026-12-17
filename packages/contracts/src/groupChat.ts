@@ -173,9 +173,29 @@ export const GroupWorkChange = Schema.Union([
   }),
 ]);
 export type GroupWorkChange = typeof GroupWorkChange.Type;
+export const ChatFavorite = Schema.Struct({
+  seq: PositiveInt,
+  source: GroupChatRoom,
+  messageId: TrimmedNonEmptyString,
+  author: Author,
+  text: Schema.String,
+  attachments: Schema.optional(Images),
+  userSaved: Schema.Boolean,
+  agentSaved: Schema.Boolean,
+  savedAt: NonNegativeInt,
+});
+export type ChatFavorite = typeof ChatFavorite.Type;
 export const GroupChatInput = Schema.Struct({
   room: GroupChatRoom,
   action: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("favorite"),
+      id: TrimmedNonEmptyString,
+      saved: Schema.Boolean,
+    }),
+    Schema.Struct({ type: Schema.Literal("favorites"), before: Schema.optional(PositiveInt) }),
+    Schema.Struct({ type: Schema.Literal("favoriteIds") }),
+    Schema.Struct({ type: Schema.Literal("removeFavorite"), seq: PositiveInt }),
     Schema.Struct({
       type: Schema.Literal("work"),
       revision: Schema.optional(NonNegativeInt),
@@ -229,6 +249,8 @@ export const GroupChatInput = Schema.Struct({
 });
 export type GroupChatInput = typeof GroupChatInput.Type;
 export const GroupChatResult = Schema.Struct({
+  favorites: Schema.optional(Schema.Array(ChatFavorite)),
+  favoriteIds: Schema.optional(Schema.Array(Schema.String)),
   work: Schema.optional(GroupWork),
   receipts: Schema.optional(
     Schema.Array(Schema.Struct({ seq: PositiveInt, seenBy: Schema.Array(ThreadId) })),
@@ -245,6 +267,7 @@ export const GroupChatHeads = Schema.Array(
     last: Schema.Number,
     version: Schema.Number,
     receiptVersion: Schema.optional(NonNegativeInt),
+    favoriteVersion: Schema.optional(NonNegativeInt),
     workRevision: Schema.optional(NonNegativeInt),
     rewindSeq: Schema.optional(PositiveInt),
     // Transient provider acceptances, not messages. Match against the live thread shell.

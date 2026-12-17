@@ -5,6 +5,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { FavoriteStar } from "./FavoriteStar";
 import { GroupAvatar, senderTone } from "./GroupAvatar";
 import { useAssetUrls } from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
@@ -136,7 +137,7 @@ function ThreadMention({
   );
 }
 
-function GroupImages({
+export function GroupImages({
   attachments,
   environmentId,
 }: {
@@ -416,6 +417,7 @@ export function ConversationMessage({
               )}
             </div>
             <div className="ms-auto flex shrink-0 items-center gap-1">
+              {group && id && <FavoriteStar id={message.id} indicator />}
               <TimelineRowTimestamp
                 createdAt={new Date(message.at).toISOString()}
                 timestampFormat={timestampFormat}
@@ -465,6 +467,7 @@ export function ConversationMessage({
                       <T>Edit from here</T>
                     </MenuItem>
                   )}
+                  {group && id && <FavoriteStar id={message.id} menu />}
                   {onCreateWork && (
                     <MenuItem onClick={onCreateWork}>
                       <ListPlusIcon />

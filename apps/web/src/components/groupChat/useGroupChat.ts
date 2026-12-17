@@ -20,7 +20,7 @@ export function useChatEnabled(environmentId: EnvironmentId) {
   );
 }
 
-function useRoomSnapshot(environmentId: EnvironmentId, key: string) {
+export function useRoomSnapshot(environmentId: EnvironmentId, key: string) {
   const enabled = useChatEnabled(environmentId);
   const query = useEnvironmentQuery(
     enabled ? orchestrationEnvironment.groupChatHeads({ environmentId, input: {} }) : null,

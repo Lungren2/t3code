@@ -143,9 +143,17 @@ const GroupWorkTool = Tool.make("t3_group_work", {
 const GroupChatTool = Tool.make("t3_group_chat", {
   ...commandTool,
   description:
-    "Group: 1-2 sentences on decisions, blockers or asks. Point to your thread's final reply for details. Mentions: thread IDs wake now; @all only on request. Replies/reactions wait for idle. Forward group to toThreadId or inbox to group. Silence OK.",
+    "Group: 1-2 sentences on decisions, blockers or asks. Point to your thread's final reply for details. Mentions: thread IDs wake now; @all only on request. Replies/reactions wait for idle. Forward group to toThreadId or inbox to group. Silence OK. favorite/unfavorite by messageId: group post or room inbox for your own thread’s assistant reply. favorites lists your inbox stars.",
   parameters: Schema.Struct({
-    action: Schema.Literals(["read", "post", "react", "forward"]),
+    action: Schema.Literals([
+      "read",
+      "post",
+      "react",
+      "forward",
+      "favorite",
+      "unfavorite",
+      "favorites",
+    ]),
     room: Schema.optional(Schema.Literals(["group", "inbox"])),
     text: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(4000))),
     replyTo: Schema.optional(TrimmedNonEmptyString),

@@ -283,12 +283,45 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         const { threads, caller } = yield* localGroupCaller();
         const sql = yield* SqlClient.SqlClient;
         const group = caller.group ? { groupId: caller.group.id } : null;
-        const room = input.room === "inbox" ? { threadId: caller.id } : group;
+        const room =
+          input.room === "inbox" || input.action === "favorites" ? { threadId: caller.id } : group;
         if (!room) return yield* invalid("This thread is not in a group.");
         const apply = (request: Parameters<typeof groupChat>[2]) =>
           groupChat(sql, threads, request, caller.id).pipe(
             Effect.mapError((e) => invalid(e.message)),
           );
+        if (input.action === "favorite" || input.action === "unfavorite") {
+          if (!input.messageId) return yield* invalid("Provide the messageId of the response.");
+          yield* apply({
+            room,
+            action: { type: "favorite", id: input.messageId, saved: input.action === "favorite" },
+          });
+          return {
+            message:
+              input.action === "favorite" ? "Saved to your thread inbox." : "Removed your star.",
+          };
+        }
+        if (input.action === "favorites") {
+          const result = yield* apply({
+            room,
+            action: { type: "favorites", ...(input.before ? { before: input.before } : {}) },
+          });
+          const saved = result.favorites ?? [];
+          return {
+            message: chatJson({
+              favorites: saved.map((f) => ({
+                messageId: f.messageId,
+                room: "groupId" in f.source ? "group" : "inbox",
+                author: f.author.title.slice(0, 80),
+                text: f.text.slice(0, GROUP_READ_PREVIEW_CHARS),
+                truncated: f.text.length > GROUP_READ_PREVIEW_CHARS,
+                images: f.attachments?.length,
+                starredByYou: f.agentSaved,
+              })),
+              before: result.more ? saved.at(-1)?.seq : undefined,
+            }),
+          };
+        }
         if (input.action === "read") {
           const result = yield* apply({
             room,

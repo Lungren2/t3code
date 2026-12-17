@@ -558,13 +558,14 @@ export type MessagesTimelineRow = MessagesTimelineRowContent & {
 
 type CoordinationRow = Extract<MessagesTimelineRow, { kind: "message" }>;
 
-// Keep tools in place. Only received, completed steers in the same turn can share a disclosure.
+// A settled steer gets a continuation divider. Fold it only between two agent updates in the same turn.
 export function foldCoordinationUpdates(
   rows: MessagesTimelineRow[],
   expanded: ReadonlySet<string>,
 ) {
   const batches = new Map<string, { count: number; latest: CoordinationRow }>();
   let first: CoordinationRow | undefined;
+  let divider: number | undefined;
   let visible: MessagesTimelineRow[] | undefined;
   for (const [index, row] of rows.entries()) {
     if (
@@ -578,16 +579,28 @@ export function foldCoordinationUpdates(
     ) {
       if (!first || first.message.runId !== row.message.runId) {
         first = row;
+        divider = undefined;
       } else {
         const count = (batches.get(first.id)?.count ?? 1) + 1;
         batches.set(first.id, { count, latest: row });
         if (!expanded.has(first.id)) {
           visible ??= rows.slice(0, index);
+          // Restore these rows in their original order on expansion. Leave trailing work visible.
+          if (divider !== undefined) visible.splice(divider, 1);
+          divider = undefined;
           continue;
         }
       }
+    } else if (
+      row.kind === "turn-fold" &&
+      !row.expanded &&
+      first?.message.runId &&
+      row.runId.startsWith(first.message.runId + ":steer:")
+    ) {
+      divider = visible?.length ?? index;
     } else if (row.kind !== "work" && row.kind !== "work-live" && row.kind !== "work-toggle") {
       first = undefined;
+      divider = undefined;
     }
     visible?.push(row);
   }

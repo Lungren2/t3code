@@ -28,6 +28,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { MessageId, RunId } from "@t3tools/contracts";
 import {
   computeStableMessagesTimelineRows,
+  foldCoordinationUpdates,
   deriveMessagesTimelineRows,
   liveAnswerPreview,
   deriveMessagesTimelineRowsWithState,
@@ -567,6 +568,32 @@ describe("deriveMessagesTimelineRows", () => {
     ]);
     expect(collapsed[1]).toMatchObject({ label: "Worked for 30s" });
     expect(collapsed[3]).toMatchObject({ label: "Continued for 20s", createdAt: time(10) });
+    const steer = collapsed[2]!;
+    if (steer.kind !== "message") throw new Error("Missing steer");
+    const update = (id: string): MessagesTimelineRow => ({
+      ...steer,
+      id,
+      message: {
+        ...steer.message,
+        createdBy: "agent",
+        senderThreadId: ThreadId.make("peer"),
+        id: MessageId.make(id),
+      },
+    });
+    const stretch = [
+      update("a"),
+      collapsed[3]!,
+      update("b"),
+      collapsed[3]!,
+      update("c"),
+      steer,
+      update("d"),
+      collapsed[4]!,
+    ];
+    const folded = foldCoordinationUpdates(stretch, new Set());
+    expect(folded.rows.map((r) => r.id)).toEqual(["a", "steer", "d", "final"]);
+    expect(folded.batches.get("a")).toMatchObject({ count: 3, latest: { id: "c" } });
+    expect(foldCoordinationUpdates(stretch, new Set(["a"])).rows).toEqual(stretch);
 
     expect(rows(new Set([segmentKey])).map((row) => row.id)).toEqual([
       "prompt",

@@ -22,6 +22,7 @@ import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { FavoriteStar } from "../groupChat/FavoriteStar";
 import { ForwardText } from "../groupChat/ChatActions";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
@@ -260,6 +261,13 @@ function AssistantMessageMeta({
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
+      {!copyStreaming &&
+        !message.streaming &&
+        ctx.threadRef &&
+        message.text?.trim() &&
+        (!projectedItem || projectedItem.sourceThreadId === ctx.threadRef.threadId) && (
+          <FavoriteStar id={message.id} />
+        )}
       {!copyStreaming && message.text?.trim() && ctx.threadRef && (
         <ForwardText
           threadRef={ctx.threadRef}

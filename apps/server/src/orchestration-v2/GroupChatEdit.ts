@@ -67,6 +67,9 @@ export const removeSuffix = Effect.fn("GroupChat.removeSuffix")(function* (
   yield* sql`DELETE FROM group_chat_attention WHERE room=${key} AND (seq>=${seq} OR generation>=${seq})`;
   yield* sql`DELETE FROM group_chat_receipts WHERE room=${key} AND through_seq>=${seq}`;
   yield* sql`DELETE FROM group_chat_summaries WHERE room=${key} AND through_seq>=${seq}`;
+  yield* sql`UPDATE group_chat_heads SET favorite_version=favorite_version+1 WHERE room IN (
+    SELECT 'thread:'||f.inbox FROM group_chat_messages m JOIN group_chat_favorites f ON f.group_seq=m.seq
+    WHERE m.room=${key} AND m.seq>=${seq})`;
   yield* sql`DELETE FROM group_chat_messages WHERE room=${key} AND seq>=${seq}`;
   // AUTOINCREMENT guarantees the replacement is above every prior unread,
   // awareness and mention cursor, including on clients reconnecting later.

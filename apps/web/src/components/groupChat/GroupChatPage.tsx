@@ -28,6 +28,8 @@ import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
 import { revealConversation } from "../conversationMotion";
 import { springTiming } from "~/lib/springTiming";
 import { ConversationMessage } from "./ConversationMessage";
+import { FavoriteProvider } from "./FavoriteStar";
+import { InboxFavorites } from "./InboxFavorites";
 import { GroupPlan } from "./GroupPlan";
 import { GroupWorkPanel, GroupWorkToggle } from "./GroupWorkPanel";
 import { useGroupWork } from "./useGroupWork";
@@ -142,7 +144,14 @@ interface RoomProps {
 export function GroupChatPage(props: RoomProps) {
   const snapshot = useChatHead(props.environmentId, props.room);
   // A rewind invalidates every cached page, including any older reads still in flight.
-  return <RoomHistory key={snapshot.head?.rewindSeq ?? 0} {...props} snapshot={snapshot} />;
+  const history = (
+    <RoomHistory key={snapshot.head?.rewindSeq ?? 0} {...props} snapshot={snapshot} />
+  );
+  return "groupId" in props.room ? (
+    <FavoriteProvider {...props}>{history}</FavoriteProvider>
+  ) : (
+    history
+  );
 }
 
 function RoomHistory({
@@ -369,6 +378,13 @@ function RoomHistory({
             {groupId && picture.picker}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
+            {enabled && threadId && (
+              <InboxFavorites
+                environmentId={environmentId}
+                threadId={threadId}
+                version={head?.favoriteVersion ?? 0}
+              />
+            )}
             {work && <GroupWorkToggle work={work} model={groupWork} />}
             {groupId ? (
               <Menu>

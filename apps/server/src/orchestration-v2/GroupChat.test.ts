@@ -32,6 +32,7 @@ import {
 } from "@t3tools/provider-core/server/textGenerationOperations";
 import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
+import favoritesMigration from "../persistence/Migrations/145_ChatFavorites.ts";
 import coordinationMigration from "../persistence/Migrations/144_GroupCoordination.ts";
 import workMigration from "../persistence/Migrations/142_GroupWork.ts";
 import reads from "../persistence/Migrations/141_GroupChatReads.ts";
@@ -62,11 +63,12 @@ const groupTables = Effect.gen(function* () {
   yield* sql`CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT, thread_id TEXT, run_id TEXT, status TEXT)`;
   yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT,thread_id TEXT)`;
   yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT,thread_id TEXT)`;
-  yield* sql`CREATE TABLE orchestration_v2_projection_messages(message_id TEXT,thread_id TEXT,run_id TEXT,created_at TEXT,role TEXT)`;
+  yield* sql`CREATE TABLE orchestration_v2_projection_messages(message_id TEXT,thread_id TEXT,run_id TEXT,created_at TEXT,role TEXT,streaming INTEGER,payload_json TEXT)`;
   yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT, payload_json TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`;
   yield* previews;
   yield* workMigration;
   yield* coordinationMigration;
+  yield* favoritesMigration;
   return sql;
 });
 
@@ -765,6 +767,74 @@ it.effect(
       expect((yield* act({ type: "work" })).work).toEqual(pruned);
       expect((yield* act({ type: "read", messageId: updated.id })).messages).toEqual([updated]);
     }).pipe(Effect.provide(groupLayer)),
+);
+
+it.effect("stars only accessible sources in the intended inbox, without copying or waking", () =>
+  Effect.gen(function* () {
+    const sql = yield* groupTables;
+    const group = { groupId: "studio" };
+    const a = ThreadId.make("a"),
+      b = ThreadId.make("b");
+    const shell = (id: ThreadId) => ({
+      id,
+      title: id,
+      group: { id: group.groupId, name: "Studio" },
+      archivedAt: null,
+      deletedAt: null,
+    });
+    for (const id of [a, b])
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) VALUES(${id},${JSON.stringify(shell(id))})`;
+    const threads = {
+      getThreadShell: (id: ThreadId) => Effect.succeed(shell(id)),
+    } as unknown as Parameters<typeof groupChat>[1];
+    const act = (
+      room: GroupChatInput["room"],
+      action: GroupChatInput["action"],
+      actor?: ThreadId,
+    ) => groupChat(sql, threads, { room, action }, actor);
+    const inbox = { threadId: a },
+      other = { threadId: b };
+    const list = { type: "favorites" } as const;
+    const post = { type: "post", id: "prompt", text: "Question", mentions: [] } as const;
+    yield* act(group, post);
+    yield* act(group, { ...post, id: "answer", text: "Group answer" }, a);
+    const star = { type: "favorite", id: "answer", saved: true } as const;
+    yield* act(group, star);
+    yield* act(group, star);
+    yield* act(group, star, b);
+    expect((yield* act(inbox, list)).favorites).toMatchObject([
+      { text: "Group answer", userSaved: true, agentSaved: false },
+    ]);
+    expect((yield* act(other, list, b)).favorites).toMatchObject([
+      { text: "Group answer", userSaved: false, agentSaved: true },
+    ]);
+    expect(yield* Effect.isFailure(act(inbox, list, b))).toBe(true);
+    expect((yield* act(inbox, { type: "read" })).messages).toEqual([]);
+    expect(yield* sql`SELECT last,version FROM group_chat_heads WHERE room='thread:a'`).toEqual([
+      { last: 0, version: 0 },
+    ]);
+    expect(yield* sql`SELECT 1 FROM group_chat_attention`).toEqual([]);
+    const edit = (yield* act(group, { type: "previewEdit", id: "prompt" })).editPreview!;
+    yield* act(group, { ...post, id: "new", edit: { id: "prompt", token: edit.token } });
+    expect((yield* act(inbox, list)).favorites).toEqual([]);
+    expect((yield* act(other, list, b)).favorites).toEqual([]);
+    const text = "x".repeat(9200);
+    yield* sql`INSERT INTO orchestration_v2_projection_runs VALUES('reply-run','completed','a')`;
+    yield* sql`INSERT INTO orchestration_v2_projection_messages VALUES('answer','a','reply-run','now','assistant',0,${JSON.stringify({ text })})`;
+    expect(yield* Effect.isFailure(act(other, star, b))).toBe(true);
+    yield* act(inbox, star, a);
+    yield* act(inbox, star);
+    yield* act(inbox, { ...star, saved: false }, a);
+    const replies = (yield* act(inbox, list)).favorites!;
+    expect(replies).toMatchObject([{ text, userSaved: true, agentSaved: false }]);
+    expect((yield* act(inbox, { type: "favoriteIds" })).favoriteIds).toEqual(["answer"]);
+    yield* act(inbox, { type: "removeFavorite", seq: replies[0]!.seq });
+    expect((yield* act(inbox, list)).favorites).toEqual([]);
+    yield* act(inbox, star);
+    yield* sql`UPDATE orchestration_v2_projection_runs SET status='rolled_back'`;
+    expect((yield* act(inbox, list)).favorites).toEqual([]);
+    expect(yield* Effect.isFailure(act(inbox, star))).toBe(true);
+  }).pipe(Effect.provide(groupLayer)),
 );
 
 it.effect("keeps coordination explicit, scoped to the plan and revocable on rewind", () =>
