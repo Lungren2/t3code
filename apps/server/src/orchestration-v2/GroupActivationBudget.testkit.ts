@@ -2,6 +2,7 @@ import type { ServerProvider, UsageLimitSourceSnapshot } from "@t3tools/contract
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import { assert } from "@effect/vitest";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as UsageLimitSources from "../usage/UsageLimitSources.ts";
 
@@ -20,8 +21,9 @@ export const layerBudgetSnapshots = (
     ).pipe(Layer.provide(ProviderRegistry.layerEmpty)),
     Layer.succeed(UsageLimitSources.UsageLimitSources, {
       current: Effect.succeed(sources),
-      streamChanges: Stream.empty,
-      refresh: Effect.die("Budget checks must not refresh hubs."),
-      consumeResetCredit: () => Effect.die("Budget checks must not spend reset credits."),
+      streamChanges: Stream.make(sources),
+      refresh: Effect.sync(() => assert.fail("Budget checks must not refresh hubs.")),
+      consumeResetCredit: () =>
+        Effect.sync(() => assert.fail("Budget checks must not spend reset credits.")),
     }),
   );
