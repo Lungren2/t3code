@@ -10,6 +10,7 @@ import {
   ProviderSessionId,
   RunAttemptId,
   ProviderApprovalDecision,
+  ProviderInstanceId,
   ProviderUserInputAnswers,
   ProviderThreadId,
   ProviderTurnId,
@@ -138,6 +139,7 @@ export const OrchestrationEffectRequestV2 = Schema.Union([
     type: Schema.Literal("thread-title.generate"),
     kind: Schema.Union([
       Schema.Struct({ type: Schema.Literal("initial"), messageId: MessageId }),
+      Schema.Struct({ type: Schema.Literal("bio"), runId: RunId, instanceId: ProviderInstanceId }),
       Schema.Struct({ type: Schema.Literal("regenerate") }),
     ]),
   }),

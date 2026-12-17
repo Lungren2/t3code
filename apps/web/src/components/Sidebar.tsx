@@ -14,7 +14,8 @@ import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./customSnoozeDialogStore";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { orchestrationEnvironment } from "../state/orchestration";
 import * as Schema from "effect/Schema";
 import {
   DndContext,
@@ -470,6 +471,45 @@ function routeThreadOnly(
 }
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
+const groupPinsAtom = Atom.make((get) => {
+  const pins = new Set<string>();
+  for (const [environmentId, config] of get(environmentPresentations.serverConfigsAtom)) {
+    if (
+      !config.settings.threadGroupsEnabled ||
+      !config.environment.capabilities?.groupChat ||
+      !get(orchestrationEnvironment.groupChat.permissionAtom(environmentId))
+    )
+      continue;
+    const result = get(orchestrationEnvironment.groupChatHeads({ environmentId, input: {} }));
+    for (const head of AsyncResult.getOrElse(result, () => [])) {
+      if (head.pinnedThreadId)
+        pins.add(JSON.stringify([environmentId, head.room, head.pinnedThreadId]));
+    }
+  }
+  const previous = Option.getOrNull(get.self<ReadonlySet<string>>());
+  return previous && pins.size === previous.size && [...pins].every((key) => previous.has(key))
+    ? previous
+    : pins;
+});
+
+function pinFirst(threads: readonly EnvironmentThreadShell[], pins: ReadonlySet<string>) {
+  if (!pins.size) return threads;
+  const ordered = [...threads];
+  for (const [index, thread] of threads.entries()) {
+    const id = thread.group?.id;
+    if (!id || !pins.has(JSON.stringify([thread.environmentId, "group:" + id, thread.id])))
+      continue;
+    const first = threads.findIndex(
+      (t) => t.environmentId === thread.environmentId && t.group?.id === id,
+    );
+    if (first < index) {
+      ordered.splice(index, 1);
+      ordered.splice(first, 0, thread);
+    }
+  }
+  return ordered;
+}
+
 function useSidebarThreads(input: {
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
@@ -552,8 +592,12 @@ function useSidebarThreads(input: {
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const pins = useAtomValue(groupPinsAtom);
+  const pinnedThreads = pinFirst(partition.pinnedThreads, pins);
+  const activeThreads = pinFirst(partition.activeThreads, pins);
+  const snoozedThreads = pinFirst(partition.snoozedThreads, pins);
+  const settledThreads = pinFirst(partition.settledThreads, pins);
+  const { workingThreads } = partition;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -632,6 +676,10 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    pinnedThreads,
+    activeThreads,
+    snoozedThreads,
+    settledThreads,
     threads,
     searchableThreads: [
       ...pinnedThreads,

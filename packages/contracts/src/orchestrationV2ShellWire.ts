@@ -57,6 +57,8 @@ export const THREAD_SHELL_WIRE_POLICY = {
   id: "keep",
   projectId: "keep",
   title: "keep",
+  dmName: "keep",
+  dmBio: "keep",
   titlePolicy: "keep",
   providerInstanceId: "derived",
   modelSelection: "keep",

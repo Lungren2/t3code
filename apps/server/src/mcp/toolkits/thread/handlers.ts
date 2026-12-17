@@ -1,5 +1,6 @@
 import {
   type CommandId,
+  type GroupWorkChange,
   type ProviderUserInputAnswers,
   type RuntimeRequestId,
   ThreadId,
@@ -229,49 +230,55 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         return { sequence: result.sequence };
       }),
   ),
-  t3_group_work: McpToolAccess.writesThreads(
-    (input) => [input.change?.ownerId ?? undefined],
+  t3_group_handoff: McpToolAccess.writesThreads(
+    () => [undefined],
     (input) =>
       Effect.gen(function* () {
         const { threads, caller } = yield* localGroupCaller();
         if (!caller.group) return yield* invalid("This thread is not in a group.");
-        if (
-          input.change &&
-          (input.revision === undefined || input.id || input.cursor !== undefined)
-        )
-          return yield* invalid("Write with revision and change only. Put id inside change.");
+        const groupId = caller.group.id;
+        const { id, action, text, revision, imageMessageId } = input;
         const sql = yield* SqlClient.SqlClient;
-        const { work } = yield* groupChat(
-          sql,
-          threads,
-          {
-            room: { groupId: caller.group.id },
-            action: {
-              type: "work",
-              ...(input.change && { change: input.change, revision: input.revision }),
+        const request = (change?: GroupWorkChange, expected?: number) =>
+          groupChat(
+            sql,
+            threads,
+            {
+              room: { groupId },
+              action: { type: "work", change, revision: expected },
             },
-          },
-          caller.id,
-        ).pipe(Effect.mapError((e) => invalid(e.message)));
-        if (!work) return yield* invalid("Group work is unavailable.");
-        const { revision, coordinatorId, paused, items } = work;
-        const metadata = { revision, coordinatorId, paused, self: caller.id };
-        const id = input.change?.id ?? input.id;
-        if (id) {
-          const item = items.find((entry) => entry.id === id);
-          if (!item) return yield* invalid("Work item not found.");
-          return { message: chatJson({ ...metadata, item }) };
+            caller.id,
+          ).pipe(Effect.mapError((e) => invalid(e.message)));
+        let change: GroupWorkChange | undefined;
+        if (imageMessageId && action !== "ready")
+          return yield* invalid("Only ready reports can link an image.");
+        if (action !== "inspect") {
+          if (revision === undefined || !text)
+            return yield* invalid("Inspect first, then provide revision and text.");
+          change =
+            action === "accept"
+              ? { type: "update", id, status: "accepted", reviewObservation: text }
+              : action === "blocked"
+                ? { type: "update", id, status: "blocked", blocker: text }
+                : { type: "update", id, status: "ready", evidence: [text], imageMessageId };
         }
-        const start = input.cursor ?? 0;
-        const page = items.slice(start, start + 12);
+        const result = (yield* request(change, revision)).work;
+        const item = result?.items.find((i) => i.id === id);
+        if (!item) return yield* invalid("Handoff not found.");
         return {
           message: chatJson({
-            ...metadata,
-            items: page.map(({ evidence, ...rest }) => ({
-              ...rest,
-              evidenceCount: evidence.length,
-            })),
-            nextCursor: start + page.length < items.length ? start + page.length : null,
+            id,
+            revision: result?.revision,
+            ownerId: item.ownerId,
+            scope: item.title,
+            status: item.status,
+            blocker: item.blocker,
+            observations: item.evidence,
+            sourceMessageId: item.sourceMessageId,
+            review: item.review,
+            runtime: item.imageReceipt
+              ? { ...item.imageReceipt, kind: "shared_image", coverage: "unknown" }
+              : null,
           }),
         };
       }),
@@ -290,6 +297,8 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           groupChat(sql, threads, request, caller.id).pipe(
             Effect.mapError((e) => invalid(e.message)),
           );
+        if (input.handoffScope && (input.action !== "post" || input.room === "inbox"))
+          return yield* invalid("Use a group post for a handoff.");
         if (input.action === "favorite" || input.action === "unfavorite") {
           if (!input.messageId) return yield* invalid("Provide the messageId of the response.");
           yield* apply({
@@ -337,6 +346,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               members: members.slice(0, 30).map((t) => ({ id: t.id, title: t.title.slice(0, 80) })),
               messages: result.messages.map((m) => ({
                 id: m.id,
+                handoffScope: m.handoffScope,
                 author: m.author.title.slice(0, 80),
                 text: input.messageId ? m.text : m.text.slice(0, GROUP_READ_PREVIEW_CHARS),
                 ...(m.attachments?.length ? { images: m.attachments.length } : {}),
@@ -392,11 +402,18 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             type: "post",
             id,
             text: input.text ?? "",
+            handoffScope: input.handoffScope,
             mentions: all ? "all" : (input.mentions ?? []),
             ...(input.replyTo ? { reply: { room, id: input.replyTo } } : {}),
           },
         });
-        return { message: chatJson({ id, notWoken: posted.messages[0]?.undelivered }) };
+        return {
+          message: chatJson({
+            id,
+            handoffScope: input.handoffScope,
+            notWoken: posted.messages[0]?.undelivered,
+          }),
+        };
       }),
   ),
   run_scheduled_task_now: McpToolAccess.writesEnvironment((input) =>

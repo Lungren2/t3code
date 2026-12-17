@@ -1,3 +1,4 @@
+import { dmNameFor } from "./DmIdentity.ts";
 import {
   ContextTransferId,
   OrchestrationV2Actor,
@@ -110,6 +111,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         handoff: _handoff,
         // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.
         group: _group,
+        dmBio: _dmBio,
         titlePolicy: _titlePolicy,
         ...inherited
       } = input.sourceProjection.thread;
@@ -123,6 +125,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
         createdBy: input.createdBy,
         creationSource: input.creationSource,
         id: input.targetThreadId,
+        dmName: dmNameFor(input.targetThreadId),
         title: input.title ?? `${input.sourceProjection.thread.title} fork`,
         // The source's title job and rename stay with the source thread.
         titleRegeneration: null,

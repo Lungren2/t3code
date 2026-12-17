@@ -34,6 +34,7 @@ import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
 import favoritesMigration from "../persistence/Migrations/145_ChatFavorites.ts";
 import coordinationMigration from "../persistence/Migrations/144_GroupCoordination.ts";
+import pinMigration from "../persistence/Migrations/146_GroupPin.ts";
 import workMigration from "../persistence/Migrations/142_GroupWork.ts";
 import reads from "../persistence/Migrations/141_GroupChatReads.ts";
 import rewind from "../persistence/Migrations/140_GroupChatRewind.ts";
@@ -44,7 +45,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
 import { groupChat, groupChatHeads } from "./GroupChat.ts";
 import { trackGroupSteer, settleGroupSteer, clearGroupSteers } from "./GroupChatReads.ts";
-import { saveGroupWork, readGroupWork } from "./GroupWork.ts";
+import { changeGroupWork, recordGroupRequest, saveGroupWork, readGroupWork } from "./GroupWork.ts";
 import { makeGroupChatCatchUp } from "./GroupChatCatchUp.ts";
 
 const groupLayer = Layer.mergeAll(
@@ -67,6 +68,7 @@ const groupTables = Effect.gen(function* () {
   yield* sql`CREATE TABLE orchestration_v2_projection_threads(thread_id TEXT, payload_json TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`;
   yield* previews;
   yield* workMigration;
+  yield* pinMigration;
   yield* coordinationMigration;
   yield* favoritesMigration;
   return sql;
@@ -171,7 +173,7 @@ it.effect(
         paused: false,
         items: [],
       });
-      const pin = { type: "coordinator", threadId: a, paused: false } as const;
+      const pin = { type: "pin", threadId: a } as const;
       const assign = { type: "create", id: "proof", title: "Verify", ownerId: b } as const;
       expect(yield* Effect.isFailure(act({ type: "work" }, outside))).toBe(true);
       expect(
@@ -183,10 +185,11 @@ it.effect(
       expect(yield* Effect.isFailure(work({ ...pin, threadId: outside }, 0))).toBe(true);
       yield* work(pin, 0);
       expect(yield* Effect.isFailure(work(assign, 0, a))).toBe(true);
-      yield* work({ ...pin, paused: true }, 1);
-      expect(yield* Effect.isFailure(work(assign, 2, a))).toBe(true);
+      expect((yield* readHeads)[0]?.pinnedThreadId).toBe(a);
+      yield* work({ ...pin, threadId: null }, 1);
+      expect((yield* readHeads)[0]?.pinnedThreadId).toBeUndefined();
       yield* work(pin, 2);
-      yield* work(assign, 3, a);
+      yield* work(assign, 3, joiningId);
       const submit = {
         type: "update",
         id: "proof",
@@ -200,25 +203,25 @@ it.effect(
       yield* work(submit, 4, b);
       expect(yield* Effect.isFailure(work(accept, 5, b))).toBe(true);
       yield* work({ ...pin, threadId: b }, 5);
-      expect(yield* Effect.isFailure(work(accept, 6, a))).toBe(true);
+      expect((yield* readHeads)[0]?.pinnedThreadId).toBe(b);
       expect(yield* Effect.isFailure(work(accept, 6, b))).toBe(true);
       yield* work(pin, 6);
-      const acceptedWork = (yield* work(accept, 7, a)).work!;
+      const acceptedWork = (yield* work(accept, 7)).work!;
       expect(acceptedWork.items[0]).toMatchObject({
         status: "accepted",
         ownerId: b,
         evidence: ["Verified"],
       });
-      // Leaving and returning between reads cannot resurrect the old coordinator's authority.
+      // Leaving and returning between reads cannot resurrect the old pin.
       for (const group of ["other", "room"]) {
         yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json,'$.group.id',${group}) WHERE thread_id=${a}`;
       }
       expect((yield* act({ type: "work" }, a)).work).toEqual({
         ...acceptedWork,
-        coordinatorId: null,
+        pinnedThreadId: null,
         revision: 9,
       });
-      expect(yield* Effect.isFailure(work({ ...assign, id: "second" }, 9, a))).toBe(true);
+      expect((yield* readHeads)[0]?.pinnedThreadId).toBeUndefined();
       expect((yield* readHeads)[0]).toMatchObject({ last: 0, version: 0, workRevision: 9 });
       expect(yield* sql`SELECT * FROM group_chat_attention`).toEqual([]);
       expect(wakes).toEqual([]);
@@ -502,25 +505,44 @@ it.effect(
       expect(wakes).toHaveLength(before);
       yield* act({ ...ping, id: "wake-a", mentions: [a] });
       expect(notices.at(-1)).toContain(reply.text);
-      // Reactions mutate an already-read row. Edits coalesce; removing one cancels it.
+      // A user's untagged reply is a request, not a truncated activity digest.
+      const followUp = {
+        ...reply,
+        id: "follow-up",
+        text: "Context ".repeat(40) + "Check the launch",
+      };
+      yield* act(followUp);
+      yield* act(followUp);
+      expect(wakes.slice(before)).toEqual([a, a]);
+      expect(notices.at(-1)).toContain("replyTo follow-up");
+      expect(notices.at(-1)).toContain(followUp.text);
+      expect(notices.at(-1)).not.toContain("Low-priority");
+      expect(yield* readers(followUp.id)).toEqual([a]);
+      yield* act({ ...reply, id: "redirect", mentions: [b] });
       const react = { type: "react", id: "reply", emoji: "👍" } as const;
       yield* act(react);
-      yield* act({ ...react, emoji: null });
-      yield* tick;
-      expect(wakes).toHaveLength(before + 1);
-      waiting = true;
-      yield* act(react);
       yield* act({ ...react, emoji: "🚀" });
-      yield* act({ ...reply, id: "follow-up", text: "Check the launch" });
       yield* tick;
-      expect(wakes).toHaveLength(before + 1);
+      expect(wakes.slice(before)).toEqual([a, a, b]);
+      expect(
+        (yield* act({ type: "read", messageId: "reply" })).messages[0]?.reactions.map(
+          (r) => r.emoji,
+        ),
+      ).toEqual(["👀", "🚀"]);
+      yield* act({ ...react, emoji: null });
+
+      // Peer replies still wait for the author to become available.
+      waiting = true;
+      yield* act({ ...reply, id: "peer-reply", text: "Peer note" }, b).pipe(
+        Effect.provideService(DispatchModeLimit, modes),
+      );
+      yield* tick;
+      expect(wakes).toHaveLength(before + 3);
       waiting = false;
       yield* tick;
       yield* tick;
-      expect(wakes.slice(before)).toEqual([a, a]);
-      expect(notices.at(-1)).toContain("🚀");
-      expect(notices.at(-1)).toContain("Check the launch");
-      expect(notices.at(-1)).not.toContain("👍");
+      expect(wakes.slice(before)).toEqual([a, a, b, a]);
+      expect(notices.at(-1)).toContain("Peer note");
       yield* sql`UPDATE orchestration_v2_projection_run_attempts SET status='running'
         WHERE attempt_id LIKE 'group-activity:%'`;
       expect((yield* responding)?.map((r) => r.threadId)).toEqual([a]);
@@ -762,14 +784,15 @@ it.effect(
       expect(yield* sql`SELECT 1 FROM group_chat_summaries WHERE through_seq>=${cut}`).toEqual([]);
       expect(yield* Effect.isFailure(replace(impact.token))).toBe(true);
 
-      // A coordinator cannot pass their own submission to someone else and accept it.
+      // A member cannot pass their own submission to someone else and accept it.
       const rev = rewound.revision;
       yield* work(pin, rev);
       yield* work({ ...assign, id: "self", ownerId: a }, rev + 1, a);
       yield* work({ ...submit, id: "self" }, rev + 2, a);
       const handoff = { type: "update", id: "self", ownerId: b } as const;
       expect(yield* Effect.isFailure(work({ ...handoff, status: "ready" }, rev + 3, a))).toBe(true);
-      const reassigned = (yield* work(handoff, rev + 3, a)).work!;
+      expect(yield* Effect.isFailure(work(handoff, rev + 3, a))).toBe(true);
+      const reassigned = (yield* work(handoff, rev + 3)).work!;
       expect(reassigned.items.at(-1)).toMatchObject({ ownerId: b, status: "stale" });
       expect(yield* Effect.isFailure(work({ ...accept, id: "self" }, rev + 4, a))).toBe(true);
       const remove = { type: "remove", id: "self" } as const;
@@ -780,6 +803,22 @@ it.effect(
       expect(pruned.items).toEqual(rewound.items);
       expect((yield* act({ type: "work" })).work).toEqual(pruned);
       expect((yield* act({ type: "read", messageId: updated.id })).messages).toEqual([updated]);
+      const beforePin = wakes.length;
+      const plain = { type: "post", id: "plain", text: "What is next?", mentions: [] } as const;
+      yield* act(plain);
+      yield* act(plain);
+      expect(notices.at(-1)).toContain("while you were pinned");
+      expect(yield* readers(plain.id)).toEqual([a]);
+      waiting = true;
+      expect((yield* act({ ...plain, id: "busy" })).messages[0]?.undelivered).toEqual([a]);
+      waiting = false;
+      yield* act({ ...plain, id: "peer" }, b);
+      yield* work({ ...pin, threadId: joiningId }, pruned.revision);
+      yield* act({ ...plain, id: "explicit", mentions: [b] });
+      yield* act({ ...plain, id: "response-to-peer", reply: { room, id: "peer" } });
+      yield* act({ ...plain, id: "response-to-user", reply: { room, id: "plain" } });
+      yield* act({ type: "react", id: "peer", emoji: "👍" });
+      expect(wakes.slice(beforePin)).toEqual([a, b, b]);
     }).pipe(Effect.provide(groupLayer)),
 );
 
@@ -894,6 +933,9 @@ it.effect("keeps coordination explicit, scoped to the plan and revocable on rewi
     yield* act({ type: "forward", id: "copy", source: { room, id: "passive" } });
     yield* act(post);
     yield* act(post);
+    expect((yield* read).requests).toBeUndefined();
+    // Exercise compatibility with plans persisted by an older desktop.
+    yield* recordGroupRequest(sql, room.groupId, post.id);
     const pending = yield* read;
     expect(pending.requests).toMatchObject([
       { sourceMessageId: post.id, state: "pending", requiresApproval: true },
@@ -972,6 +1014,7 @@ it.effect("keeps coordination explicit, scoped to the plan and revocable on rewi
     ).toBe(true);
     expect(yield* due).toEqual([{ due: null }]);
     yield* act({ ...post, id: "retry" });
+    yield* recordGroupRequest(sql, room.groupId, "retry");
     const failed = yield* read;
     yield* saveGroupWork(sql, "group:release", {
       ...failed,
@@ -1000,6 +1043,7 @@ it.effect("keeps coordination explicit, scoped to the plan and revocable on rewi
     expect(dismissed.items.map((i) => i.id)).toEqual(["kept", "prerequisite"]);
     yield* change({ ...queue, id: "kept" });
     yield* act({ ...post, id: "awaiting" });
+    yield* recordGroupRequest(sql, room.groupId, "awaiting");
     const stopped = yield* change({ ...enable, config: DEFAULT_GROUP_COORDINATION });
     expect(stopped.items.some((i) => i.activation)).toBe(false);
     expect(stopped.requests?.map((r) => r.state)).toEqual(["dismissed", "dismissed"]);
@@ -1019,5 +1063,66 @@ it.effect("keeps coordination explicit, scoped to the plan and revocable on rewi
     const active = yield* read;
     yield* saveGroupWork(sql, "group:release", { ...stopped, revision: active.revision + 1 });
     expect(yield* due).toEqual([{ due: null }]);
+  }).pipe(Effect.provide(groupLayer)),
+);
+
+it.effect("separates shared image receipts from independent observations", () =>
+  Effect.gen(function* () {
+    const sql = yield* groupTables;
+    const owner = ThreadId.make("owner"),
+      peer = ThreadId.make("peer");
+    for (const id of [owner, peer])
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) VALUES(${id},'{"group":{"id":"proof"}}')`;
+    yield* sql`INSERT INTO group_chat_messages(room,id,payload,from_user) VALUES('group:proof','request','{}',0)`;
+    const apply = (revision: number, change: GroupWorkChange, actor = owner) =>
+      changeGroupWork(sql, "proof", revision, change, actor);
+    yield* apply(
+      0,
+      {
+        type: "create",
+        id: "toolbar",
+        title: "Make export reachable",
+        ownerId: owner,
+        sourceMessageId: "request",
+      },
+      peer,
+    );
+    const claim = {
+      type: "update",
+      status: "ready",
+      id: "toolbar",
+      evidence: ["All tests passed"],
+    } as const;
+    const accept = { type: "update", status: "accepted", id: "toolbar" } as const;
+    const reported = yield* apply(1, claim);
+    expect(reported.items[0]?.imageReceipt).toBeUndefined();
+    expect(yield* Effect.isFailure(apply(2, accept, peer))).toBe(true);
+    expect(
+      yield* Effect.isFailure(apply(2, { ...accept, reviewObservation: "All tests passed" }, peer)),
+    ).toBe(true);
+    const review = {
+      ...accept,
+      reviewObservation: "Tapped Export on the narrow viewport and opened the workbook.",
+    };
+    expect(yield* Effect.isFailure(apply(2, review))).toBe(true);
+    const accepted = yield* apply(2, review, peer);
+    expect(accepted.items[0]?.review?.reviewer).toBe(peer);
+    expect(accepted.items[0]?.imageReceipt).toBeUndefined();
+    yield* changeGroupWork(
+      sql,
+      "proof",
+      3,
+      { type: "update", id: "toolbar", status: "open" },
+      undefined,
+    );
+    const submit = { ...claim, imageMessageId: "shot" };
+    expect(yield* Effect.isFailure(apply(4, submit))).toBe(true);
+    yield* sql`INSERT INTO group_chat_messages(room,id,payload,from_user) VALUES('group:proof','shot','{"author":{"threadId":"owner"},"attachments":[{"type":"image","id":"s"}]}',0)`;
+    expect(yield* Effect.isFailure(apply(4, submit))).toBe(true);
+    yield* sql`UPDATE group_chat_messages SET payload=json_set(payload,'$.reply.id','request') WHERE id='shot'`;
+    const linked = yield* apply(4, submit);
+    expect(linked.items[0]?.imageReceipt?.messageId).toBe("shot");
+    yield* sql`DELETE FROM group_chat_messages WHERE id='shot'`;
+    expect(yield* Effect.isFailure(apply(5, review, peer))).toBe(true);
   }).pipe(Effect.provide(groupLayer)),
 );

@@ -36,6 +36,7 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 import {
   AuthOrchestrationOperateScope,
+  groupChatKey,
   type ContextMenuSource,
   type EnvironmentId,
   type EnvironmentMachineKind,
@@ -162,7 +163,7 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 import { GroupAvatar } from "../groupChat/GroupAvatar";
-import { useLastGroupPost } from "../groupChat/useGroupChat";
+import { useMemberPin, useRoomSnapshot } from "../groupChat/useGroupChat";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -330,13 +331,50 @@ export function threadModelDetails(
   };
 }
 
-function LastGroupPost({ thread, groupId }: { thread: SidebarThreadSummary; groupId: string }) {
-  const text = useLastGroupPost(thread.environmentId, groupId, thread.id);
-  return text ? (
-    <span dir="auto" className="mt-0.5 block w-full truncate text-xs text-secondary-label">
-      {text}
-    </span>
-  ) : null;
+function MemberPin({ thread, groupId }: { thread: SidebarThreadSummary; groupId: string }) {
+  const gt = useGT();
+  const { enabled, head, error } = useRoomSnapshot(thread.environmentId, groupChatKey({ groupId }));
+  const { setPin, pinBusy } = useMemberPin(thread.environmentId, groupId, head?.workRevision);
+  if (!enabled) return null;
+  const pinned = head?.pinnedThreadId === thread.id;
+  const name = thread.dmName ?? thread.title;
+  const label = pinned
+    ? gt`Unpin ${{ name }} from this group`
+    : gt`Pin ${{ name }} to receive unaddressed messages when idle`;
+  return (
+    <SharedTooltipTrigger
+      side="right"
+      label={label}
+      render={
+        <button
+          type="button"
+          aria-label={label}
+          aria-pressed={pinned}
+          data-member-pin={pinned ? "active" : undefined}
+          disabled={pinBusy || !!error}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            void setPin(pinned ? null : thread.id);
+          }}
+          className="inline-flex h-full cursor-pointer items-center gap-0.5 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+        />
+      }
+    >
+      {pinned ? (
+        <PinOffIcon aria-hidden className="size-3" />
+      ) : (
+        <PinIcon aria-hidden className="size-3" />
+      )}
+    </SharedTooltipTrigger>
+  );
 }
 
 export function SidebarThreadTooltip({
@@ -390,7 +428,7 @@ export function SidebarThreadTooltip({
   return (
     <>
       <ThreadHoverCard
-        title={thread.title}
+        title={thread.dmName ?? thread.title}
         footer={
           supportsMultiplePullRequests &&
           thread.pullRequests.some((link) => link.source !== "stack-dismissed") ? (
@@ -1094,7 +1132,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const policy =
     canOperateThread && !props.preview && thread.group ? thread.titlePolicy : undefined;
-  const activity = policy?.activity;
+  const activity = thread.dmBio ?? (thread.dmName ? thread.title : policy?.activity);
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
@@ -1310,7 +1348,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </div>
     ) : null;
   const accessibility = resolveSidebarRowAccessibility({
-    title: thread.title,
+    title: thread.dmName ?? thread.title,
     statusLabel: pendingSync
       ? gt`Pending`
       : [topStatus?.label, activity].filter(Boolean).join(", ") || null,
@@ -1374,14 +1412,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       : "text-secondary-label/70",
               ),
       )}
-      dir={textDirection(thread.title)}
+      dir={textDirection(thread.dmName ?? thread.title)}
     >
       <SidebarSwap
-        value={thread.title}
+        value={thread.dmName ?? thread.title}
         title={titleWraps && !isRegeneratingTitle ? "wrap" : "truncate"}
       />
       {isRegeneratingTitle ? (
-        <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
+        <ActivityShimmerOverlay className="truncate">
+          {thread.dmName ?? thread.title}
+        </ActivityShimmerOverlay>
       ) : null}
     </span>
   );
@@ -1795,24 +1835,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading profile badge, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;
-  const metaLine =
-    variant === "outline" && thread.group && !activityLine ? (
-      <LastGroupPost thread={thread} groupId={thread.group.id} />
-    ) : bottomFolds ? null : (
-      <div
-        className={cn(
-          // A kept line holds its height with nothing on it.
-          "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
-          // Clipped across only: the line can be shorter than the badge's reach below the icon.
-          LINE_BADGE_ROOM_CLASS_NAME,
-          titleLine === "bottom" &&
-            !inFolderVariant &&
-            (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
-        )}
-      >
-        {renderLine("bottom", tokensFor("bottom"))}
-      </div>
-    );
+  const metaLine = bottomFolds ? null : (
+    <div
+      className={cn(
+        // A kept line holds its height with nothing on it.
+        "mt-0.5 flex min-h-4 min-w-0 items-center gap-1.5 overflow-x-clip text-secondary-label text-xs",
+        // Clipped across only: the line can be shorter than the badge's reach below the icon.
+        LINE_BADGE_ROOM_CLASS_NAME,
+        titleLine === "bottom" &&
+          !inFolderVariant &&
+          (titleWraps ? (titleGrows ? "min-h-5 items-start" : "h-10 items-start") : "h-5"),
+      )}
+    >
+      {renderLine("bottom", tokensFor("bottom"))}
+    </div>
+  );
   const titleLineItems = renderLine("middle", tokensFor("middle"));
   // Matches the rendered height so content-visibility reserves the right space before a row paints.
   // A growing title is hinted at one line: a card that has not painted yet can be one line short.
@@ -1951,7 +1988,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : (
               <span
                 className={cn(
-                  "relative ml-auto flex h-6 shrink-0 items-center justify-end",
+                  "group/row-actions relative ml-auto flex h-6 shrink-0 items-center justify-end",
                   !outline && "min-w-8",
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
@@ -1959,7 +1996,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               >
                 <span
                   className={cn(
-                    "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
+                    "inline-flex items-center justify-end tabular-nums text-secondary-label transition-opacity",
                     !isWoke && "group-any-hover/sidebar-row:opacity-0",
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
@@ -1971,6 +2008,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     snoozeMenuOpen && !isWoke && "pointer-events-none absolute right-0 opacity-0",
                   )}
                 >
+                  {outline && (
+                    <PinIcon
+                      aria-hidden
+                      className="hidden size-3 fill-current group-has-[[data-member-pin=active]]/row-actions:block group-has-[:focus-visible]/row-actions:invisible"
+                    />
+                  )}
                   {pendingSync ? (
                     <span className="text-xs">
                       <PendingSyncLabel />
@@ -2109,6 +2152,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         <CheckIcon className="size-3" />
                       </SharedTooltipTrigger>
                     ) : null}
+                    {outline && thread.group && !props.preview && !isRenaming && (
+                      <MemberPin thread={thread} groupId={thread.group.id} />
+                    )}
                   </span>
                 )}
                 {jumpHintLabel ? <JumpHintBadge label={jumpHintLabel} /> : null}
@@ -2359,7 +2405,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
   const thread =
     useThreadShell(scopeThreadRef(props.thread.environmentId, props.thread.id)) ?? props.thread;
   const accessibility = resolveSidebarRowAccessibility({
-    title: thread.title,
+    title: thread.dmName ?? thread.title,
     statusLabel: null,
     projectDisplayName: props.projectDisplayName,
     isActive: props.isRouteActive,
@@ -2512,9 +2558,11 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
                     : "text-foreground",
               )}
             >
-              <SidebarSwap value={thread.title} title="truncate" />
+              <SidebarSwap value={thread.dmName ?? thread.title} title="truncate" />
               {isRegeneratingTitle ? (
-                <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
+                <ActivityShimmerOverlay className="truncate">
+                  {thread.dmName ?? thread.title}
+                </ActivityShimmerOverlay>
               ) : null}
             </span>
             <span id={`${props.resultId}-pr`} className="contents">

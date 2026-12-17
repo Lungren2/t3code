@@ -83,8 +83,11 @@ export const make = Effect.gen(function* () {
       service: ProviderTextGeneration,
       modelSelection: ModelSelection,
     ) => Effect.Effect<A, TextGenerationError>,
+    exactCodexModel = false,
   ) {
-    const textGenerator = yield* textGenerators.runner(selection.instanceId);
+    const textGenerator = exactCodexModel
+      ? undefined
+      : yield* textGenerators.runner(selection.instanceId);
     const rejectedId = selection.instanceId;
     if (textGenerator !== undefined && operation !== "generateReviewGuide") {
       return yield* invoke(
@@ -100,6 +103,20 @@ export const make = Effect.gen(function* () {
       );
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const selected = snapshots.find((provider) => provider.instanceId === selection.instanceId);
+    if (
+      exactCodexModel &&
+      (!selected ||
+        selected.driver !== "codex" ||
+        !isProviderAvailable(selected) ||
+        !selected.models.some(
+          (model) => model.slug === selection.model && model.supportsTextGeneration !== false,
+        ))
+    ) {
+      return yield* new TextGenerationError({
+        operation,
+        detail: "Requested Codex model unavailable.",
+      });
+    }
     const selectedDisabled = selected?.enabled === false;
     // A review guide reaches a text generator or non-investigating agent only through a fallback.
     const cannotInvestigate =
@@ -118,10 +135,12 @@ export const make = Effect.gen(function* () {
             (!selected.installed || selected.auth.status === "unauthenticated"))));
     if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
       // Room history may only go to the selected generator. Do not switch providers on a limit.
-      if (operation === "generateGroupChatSummary") {
+      if (exactCodexModel || operation === "generateGroupChatSummary") {
         return yield* new TextGenerationError({
           operation,
-          detail: "The selected chat summary generator is unavailable.",
+          detail: exactCodexModel
+            ? "Requested Codex model unavailable."
+            : "The selected chat summary generator is unavailable.",
         });
       }
       const settings = yield* serverSettings.getSettings.pipe(
@@ -257,6 +276,7 @@ export const make = Effect.gen(function* () {
               modelSelection,
             });
           }),
+        input.exactCodexModel,
       );
     }),
   });

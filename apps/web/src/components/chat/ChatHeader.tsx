@@ -60,6 +60,7 @@ interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
+  dmName?: string | undefined;
   activeThreadLinkOrigin?: string | null | undefined;
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
@@ -86,6 +87,7 @@ export const ChatHeader = memo(function ChatHeader({
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
+  dmName,
   activeThreadLinkOrigin,
   isServerThread,
   activeProject,
@@ -399,17 +401,17 @@ export const ChatHeader = memo(function ChatHeader({
                 <button
                   ref={titleButtonRef}
                   type="button"
-                  aria-label={gt`Thread actions for ${{ title: activeThreadTitle }}`}
+                  aria-label={gt`Thread actions for ${{ title: dmName ?? activeThreadTitle }}`}
                   aria-haspopup="menu"
                   onClick={openMenuFromTitle}
                   onDoubleClick={canOperateThread ? handleTitleDoubleClick : undefined}
                   className="group/thread-title inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-sm text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 />
               }
-              label={activeThreadTitle}
+              label={dmName ?? activeThreadTitle}
             >
-              <h2 className="min-w-0" dir={textDirection(activeThreadTitle)}>
-                <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+              <h2 className="min-w-0" dir={textDirection(dmName ?? activeThreadTitle)}>
+                <WorkspaceBreadcrumbText>{dmName ?? activeThreadTitle}</WorkspaceBreadcrumbText>
               </h2>
               <ChevronDownIcon
                 aria-hidden
@@ -421,14 +423,14 @@ export const ChatHeader = memo(function ChatHeader({
             <SharedTooltipTrigger
               render={
                 <h2
-                  aria-label={activeThreadTitle}
+                  aria-label={dmName ?? activeThreadTitle}
                   className="min-w-0 flex-1"
-                  dir={textDirection(activeThreadTitle)}
+                  dir={textDirection(dmName ?? activeThreadTitle)}
                 />
               }
-              label={activeThreadTitle}
+              label={dmName ?? activeThreadTitle}
             >
-              <WorkspaceBreadcrumbText>{activeThreadTitle}</WorkspaceBreadcrumbText>
+              <WorkspaceBreadcrumbText>{dmName ?? activeThreadTitle}</WorkspaceBreadcrumbText>
             </SharedTooltipTrigger>
           )}
           {renamingTitle === null && activeThreadLinkOrigin ? (

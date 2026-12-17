@@ -69,7 +69,7 @@ export function conversationPresence(members: Members, responses: readonly Respo
     const waiting = member.blockedOnThreadWait || member.runtime.status === "waiting";
     active.set(member.id, {
       ...response,
-      name: member.title,
+      name: member.dmName ?? member.title,
       status: request ?? (waiting ? "waiting" : "working"),
     });
   }

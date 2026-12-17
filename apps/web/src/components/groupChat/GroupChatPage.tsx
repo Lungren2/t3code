@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
-  GROUP_WORK_MAX_ITEMS,
   type GroupChatRoom,
   type GroupChatInput,
   type GroupChatMessage,
@@ -30,9 +29,6 @@ import { springTiming } from "~/lib/springTiming";
 import { ConversationMessage } from "./ConversationMessage";
 import { FavoriteProvider } from "./FavoriteStar";
 import { InboxFavorite, useInboxFavorites } from "./InboxFavorites";
-import { GroupPlan } from "./GroupPlan";
-import { GroupWorkPanel, GroupWorkToggle } from "./GroupWorkPanel";
-import { useGroupWork } from "./useGroupWork";
 import { ForwardDialog } from "./ChatActions";
 import { editIn, GroupComposer, replyIn, useEditingGroupMessage } from "./GroupComposer";
 import { GroupProfile } from "./GroupProfile";
@@ -173,6 +169,9 @@ function RoomHistory({
     (t) => t.environmentId === environmentId && t.archivedAt === null,
   );
   const members = threads.filter((t) => (groupId ? t.group?.id === groupId : t.id === threadId));
+  const pin = groupId && enabled ? head?.pinnedThreadId : null;
+  if (pin) members.sort((a, b) => Number(b.id === pin) - Number(a.id === pin));
+  const pinned = members.find((t) => t.id === pin);
   const membersById = new Map(members.map((thread) => [thread.id, thread] as const));
   const responding = conversationPresence(
     membersById,
@@ -181,7 +180,11 @@ function RoomHistory({
   const working = typingMembers(responding);
   const picture = useGroupPictureMenu(groupId ?? "");
   const group = groupId ? members[0]?.group : null;
-  const title = group?.name ?? members[0]?.title ?? (groupId ? gt`Group chat` : gt`Thread inbox`);
+  const title =
+    group?.name ??
+    members[0]?.dmName ??
+    members[0]?.title ??
+    (groupId ? gt`Group chat` : gt`Thread inbox`);
   const [messages, setMessages] = useState<GroupChatMessage[]>([]);
   const [historyEnd, setHistoryEnd] = useState<number | null>(null);
   const [older, setOlder] = useState(false);
@@ -191,8 +194,8 @@ function RoomHistory({
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const [moreBusy, setMoreBusy] = useState(false);
   const [extra, setExtra] = useState<readonly { id: ThreadId; title: string }[]>([]);
-  const names = new Map(extra.map((t) => [t.id, t.title]));
-  for (const t of members) names.set(t.id, t.title);
+  const names = new Map(members.map((t) => [t.id, t.dmName ?? t.title]));
+  for (const t of extra) if (!names.has(t.id)) names.set(t.id, t.title);
   const viewport = useRef<HTMLDivElement>(null);
   const sticky = useRef(true);
   const previousTail = useRef<Element | null>(null);
@@ -207,11 +210,6 @@ function RoomHistory({
   const version = head?.version;
   const receiptVersion = enabled ? head?.receiptVersion : undefined;
   const { readers, remember } = useRoomReceipts(room, run, messages, receiptVersion);
-  const groupWork = useGroupWork(room, run, head?.workRevision, membersById, enabled && !!groupId);
-  const work = groupId && enabled && canPost ? groupWork.work : undefined;
-  const memberNames = new Map(members.map((member) => [member.id, member.title]));
-  const requests = work?.coordination ? work.requests : undefined;
-  const plans = new Map(requests?.map((request) => [request.sourceMessageId, request]));
   const favorites = useInboxFavorites(
     environmentId,
     enabled ? threadId : null,
@@ -223,7 +221,6 @@ function RoomHistory({
     message,
     at: message.at,
     date: shortDate.format(message.at),
-    request: message.author.threadId === null ? plans.get(message.id) : undefined,
   }));
   const timeline = favorites.rows.length
     ? [
@@ -240,7 +237,7 @@ function RoomHistory({
     requestedReceipts: receiptVersion,
     result: await run({
       room,
-      action: { type: "read", ...(work && { omitWork: true }) },
+      action: { type: "read", omitWork: true },
     }),
   }));
   const received = useEffectEvent(
@@ -253,7 +250,6 @@ function RoomHistory({
       setLoading(false);
       setError(null);
       setExtra(result.members ?? []);
-      groupWork.receive(result.work);
       remember(result.messages, requestedReceipts);
       setMessages((prev) => merge(prev, result.messages));
       if (loading) setOlder(result.more);
@@ -308,7 +304,7 @@ function RoomHistory({
         shiftVisibleRows(el, previous, distance);
       }
     }
-  }, [timeline, working.length, groupWork.view !== null]);
+  }, [timeline, working.length]);
   const earlier = async () => {
     const before = messages[0]?.seq;
     if (moreBusy) return;
@@ -406,7 +402,6 @@ function RoomHistory({
             {groupId && picture.picker}
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
-            {work && <GroupWorkToggle work={work} model={groupWork} />}
             {groupId ? (
               <Menu>
                 <MenuTrigger
@@ -509,7 +504,7 @@ function RoomHistory({
                           />
                         </Fragment>
                       );
-                    const { message, request } = entry;
+                    const { message } = entry;
                     const read = readers.get(message.seq);
                     return (
                       <Fragment key={`post:${message.id}`}>
@@ -527,11 +522,6 @@ function RoomHistory({
                           group={groupId !== null}
                           onOpen={openThread}
                           onJump={jump}
-                          onCreateWork={
-                            work && work.items.length < GROUP_WORK_MAX_ITEMS
-                              ? () => groupWork.show({ type: "create", source: message })
-                              : undefined
-                          }
                           onEdit={
                             enabled && canPost && !editing
                               ? () => editIn(environmentId, room, message, names)
@@ -556,18 +546,6 @@ function RoomHistory({
                             )
                           }
                         />
-                        {request && work && (
-                          <div className="@container/plan-row flex justify-end">
-                            <div className="min-w-0 w-full max-w-lg @lg/plan-row:me-14">
-                              <GroupPlan
-                                request={request}
-                                work={work}
-                                model={groupWork}
-                                names={memberNames}
-                              />
-                            </div>
-                          </div>
-                        )}
                       </Fragment>
                     );
                   })}
@@ -587,7 +565,6 @@ function RoomHistory({
                     room={room}
                     names={names}
                     send={write}
-                    coordinatorId={work ? groupWork.activeCoordinator : null}
                     previewEdit={async (id) => {
                       const result = await run({ room, action: { type: "previewEdit", id } });
                       if (!result.editPreview)
@@ -596,22 +573,11 @@ function RoomHistory({
                     }}
                     editorRef={editorRef}
                     members={members}
+                    pinned={pinned}
                   />
                 </div>
               )}
             </div>
-            {work && groupWork.view && (
-              <GroupWorkPanel
-                work={work}
-                model={groupWork}
-                names={memberNames}
-                openThread={openThread}
-                readSource={async (messageId) =>
-                  messages.find((row) => row.id === messageId) ??
-                  (await run({ room, action: { type: "read", messageId } })).messages[0]
-                }
-              />
-            )}
           </div>
         </div>
         {forward && (

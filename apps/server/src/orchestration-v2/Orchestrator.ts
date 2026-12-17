@@ -1,3 +1,4 @@
+import { dmNameFor } from "./DmIdentity.ts";
 import type {
   OrchestrationV2ThreadLinkMetadata,
   GuestShareId,
@@ -831,6 +832,7 @@ function pendingThreadTitleGenerationEffect(
   threadId: ThreadId,
   kind:
     | { readonly type: "initial"; readonly messageId: MessageId }
+    | { readonly type: "bio"; readonly runId: RunId; readonly instanceId: ProviderInstanceId }
     | { readonly type: "regenerate" },
 ): PendingOrchestrationEffectV2 {
   return {
@@ -4495,6 +4497,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       id: command.threadId,
       projectId: command.projectId,
       title: command.title,
+      dmName: dmNameFor(command.threadId),
       ...(command.titleRenamed === true ? { titleRenamed: true } : {}),
       providerInstanceId: command.modelSelection.instanceId,
       modelSelection: command.modelSelection,
@@ -5530,6 +5533,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
       }
     }
+    if (command.type === "thread.title.regeneration.complete" && command.bio) {
+      const shell = yield* projectionStore
+        .getThreadShell(command.threadId)
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
+        );
+      if (
+        shell?.latestRunId !== command.bio.runId ||
+        shell.status !== "completed" ||
+        thread.dmBio === command.bio.text
+      )
+        return;
+    }
     let markUnreadVisitedAt: DateTime.Utc | null = null;
     if (command.type === "thread.mark-unread") {
       const shell = yield* projectionStore
@@ -6187,6 +6205,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             updatedAt: thread.updatedAt,
           };
         case "thread.title.regeneration.complete":
+          if (command.bio)
+            return {
+              ...thread,
+              dmName: thread.dmName ?? dmNameFor(thread.id),
+              dmBio: command.bio.text,
+            };
           return thread.titleRegeneration?.requestId === command.requestId
             ? {
                 ...thread,
@@ -8993,6 +9017,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       dispatchMode.type === "start_immediately" ||
       dispatchMode.type === "queue_after_active";
     const shouldQueue = queueBehindRun !== undefined && startsOrQueuesRun;
+    // A pinned recipient may have become busy since the chat read its shell.
+    if (
+      command.idleOnly &&
+      (shouldQueue || projection.runs.some((run) => run.status === "queued"))
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "The recipient is no longer idle.",
+      });
+    }
     // An explicit pick queued ahead reaches the thread only when its run starts. A goal or
     // restart command that stops the active run goes first, so nothing queued applies before it.
     // Buffered provider wakes drain output their own provider already produced.
@@ -18734,6 +18769,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           command.type === "queued-run.reorder" ||
           // A group the thread already has changes nothing; a launch claims its command id this way.
           command.type === "thread.group.set" ||
+          (command.type === "thread.title.regeneration.complete" && command.bio !== undefined) ||
           (command.type === "thread.metadata.update" && command.titlePolicyChange !== undefined) ||
           (command.type === "thread.delete" && command.onlyIfUnused === true),
         (_planned) =>
@@ -19201,6 +19237,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const awaitingCapture = terminal && (yield* awaitsCheckpointCapture(run));
       if (awaitingCapture) yield* reactAfterFailedCapture(stored);
       if (terminal && !awaitingCapture) {
+        if (
+          run.status === "completed" &&
+          !run.delegatedTaskId &&
+          !run.delegatedCompletion &&
+          !run.outputSchema
+        ) {
+          const job = pendingThreadTitleGenerationEffect(
+            CommandId.make(`dm-bio:${run.id}`),
+            threadId,
+            { type: "bio", runId: run.id, instanceId: run.providerInstanceId },
+          );
+          yield* effectOutbox.enqueue([job]).pipe(
+            Effect.andThen(effectOutbox.notifyAvailable()),
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not queue DM bio", { threadId, cause }),
+            ),
+          );
+        }
         if (run.restartContinuationOfRunId !== undefined) {
           // Before the parent hears of the failure: a pending continuation keeps the task open.
           const retries =

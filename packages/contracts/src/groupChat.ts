@@ -38,6 +38,35 @@ export type GroupChatInlineMention = typeof GroupChatInlineMention.Type;
 const InlineMentions = Schema.Array(GroupChatInlineMention).check(
   Schema.isMaxLength(GROUP_CHAT_MAX_INLINE_MENTIONS),
 );
+export function groupPinStatus(target: {
+  settledAt?: unknown;
+  settledOverride?: string | null | undefined;
+  activeRunId?: string | null | undefined;
+  pendingRuntimeRequest?: unknown;
+  blockedOnThreadWait?: boolean | undefined;
+  activityRunStatus?: string | null | undefined;
+  pendingBackgroundTasks?: readonly unknown[] | undefined;
+  runningSubagentCount?: number | undefined;
+  snoozedAt?: unknown;
+  status?: string | undefined;
+}) {
+  if (target.settledAt || target.settledOverride === "settled") return "settled";
+  return target.activeRunId ||
+    target.pendingRuntimeRequest ||
+    target.blockedOnThreadWait ||
+    target.activityRunStatus ||
+    target.pendingBackgroundTasks?.length ||
+    target.runningSubagentCount ||
+    target.snoozedAt ||
+    target.status === "queued" ||
+    target.status === "waiting" ||
+    target.status === "preparing" ||
+    target.status === "starting" ||
+    target.status === "running"
+    ? "busy"
+    : "idle";
+}
+
 export const GroupChatMessage = Schema.Struct({
   id: Id,
   seq: Schema.Number,
@@ -47,6 +76,8 @@ export const GroupChatMessage = Schema.Struct({
   imageOnly: Schema.optional(Schema.Literal(true)),
   at: Schema.Number,
   mentions: GroupChatMentions,
+  handoffScope: Schema.optional(Id),
+  routedToPin: Schema.optional(ThreadId),
   inlineMentions: Schema.optional(InlineMentions),
   mentionAll: Schema.optional(Schema.Literal(true)),
   mentionOnly: Schema.optional(Schema.Literal(true)),
@@ -116,7 +147,15 @@ export const GroupWorkItem = Schema.Struct({
   ownerId: Schema.NullOr(ThreadId),
   status: GroupWorkStatus,
   dependencies: Dependencies,
+  // Legacy text is an observation, never a runtime receipt.
   evidence: Evidence,
+  imageReceipt: Schema.optional(
+    Schema.Struct({ messageId: Id, seq: PositiveInt, submittedRevision: PositiveInt }),
+  ),
+  review: Schema.optional(
+    Schema.Struct({ reviewer: ThreadId, observation: Detail, reviewedRevision: PositiveInt }),
+  ),
+
   sourceMessageId: Schema.NullOr(Id),
   blocker: Schema.NullOr(Detail),
   activation: Schema.optional(GroupWorkActivation),
@@ -128,6 +167,7 @@ export const GroupWork = Schema.Struct({
   revision: NonNegativeInt,
   coordination: Schema.optional(GroupCoordination),
   requests: Schema.optional(Schema.Array(GroupWorkRequest).check(Schema.isMaxLength(100))),
+  pinnedThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   coordinatorId: Schema.NullOr(ThreadId),
   paused: Schema.Boolean,
   items: Schema.Array(GroupWorkItem).check(Schema.isMaxLength(GROUP_WORK_MAX_ITEMS)),
@@ -140,6 +180,7 @@ const workFields = {
   dependencies: Schema.optional(Dependencies),
 };
 export const GroupWorkChange = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("pin"), threadId: Schema.NullOr(ThreadId) }),
   Schema.Struct({
     type: Schema.Literal("coordinator"),
     threadId: Schema.NullOr(ThreadId),
@@ -158,6 +199,8 @@ export const GroupWorkChange = Schema.Union([
     status: Schema.optional(GroupWorkStatus),
     blocker: Schema.optional(Schema.NullOr(Detail)),
     evidence: Schema.optional(Evidence),
+    imageMessageId: Schema.optional(Id),
+    reviewObservation: Schema.optional(Detail),
   }),
   Schema.Struct({ type: Schema.Literal("remove"), id: Id }),
   Schema.Struct({ type: Schema.Literal("coordination"), config: GroupCoordination }),
@@ -217,6 +260,7 @@ export const GroupChatInput = Schema.Struct({
     }),
     Schema.Struct({
       type: Schema.Literal("post"),
+      handoffScope: Schema.optional(Id),
       edit: Schema.optional(Schema.Struct({ id: Id, token: Id })),
       id: Id,
       text: Schema.Union([Text, Schema.Literal("")]),
@@ -268,6 +312,7 @@ export const GroupChatHeads = Schema.Array(
     version: Schema.Number,
     receiptVersion: Schema.optional(NonNegativeInt),
     favoriteVersion: Schema.optional(NonNegativeInt),
+    pinnedThreadId: Schema.optional(Schema.NullOr(ThreadId)),
     workRevision: Schema.optional(NonNegativeInt),
     rewindSeq: Schema.optional(PositiveInt),
     // Transient provider acceptances, not messages. Match against the live thread shell.

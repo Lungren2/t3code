@@ -65,6 +65,7 @@ export interface BranchNameGenerationResult {
 }
 
 export interface ThreadTitleGenerationInput {
+  exactCodexModel?: boolean;
   linkedContext?: string | undefined;
   cwd: string;
   message: string;

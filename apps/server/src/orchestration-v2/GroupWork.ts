@@ -245,13 +245,28 @@ function downstream(items: readonly GroupWorkItem[], seeds: ReadonlySet<string>)
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => b[i] === id);
 
+// A shared image establishes artifact identity, not what it depicts or whether a flow worked.
+const sharedImageSeq = Effect.fn("GroupWork.sharedImageSeq")(function* (
+  sql: Sql,
+  room: string,
+  source: string | null,
+  id: string,
+) {
+  const [row] = yield* sql<{ seq: number }>`SELECT seq FROM group_chat_messages
+    WHERE room=${room} AND id=${id} AND (id=${source} OR json_extract(payload,'$.reply.id')=${source})
+    AND json_array_length(payload,'$.attachments')>0 AND json_extract(payload,'$.forwarded') IS NULL`;
+  return row?.seq;
+});
+
 const updateItems = Effect.fn("GroupWork.updateItems")(function* (
+  sql: Sql,
+  room: string,
   work: GroupWork,
   change: Extract<GroupWorkChange, { type: "create" | "update" | "remove" }>,
   actor: ThreadId | undefined,
 ) {
   const { items } = work;
-  const manager = actor === undefined || (!work.paused && actor === work.coordinatorId);
+
   const prior = items.find((item) => item.id === change.id);
   if (prior && waiting(prior))
     return yield* invalid("Cancel the queued activation before changing this task.");
@@ -278,8 +293,7 @@ const updateItems = Effect.fn("GroupWork.updateItems")(function* (
     if (prior) return yield* invalid("This work item already exists.");
     if (items.length >= GROUP_WORK_MAX_ITEMS)
       return yield* invalid("This group has reached its work item limit.");
-    if (!manager && change.ownerId && change.ownerId !== actor)
-      return yield* invalid("Only the user or active coordinator can assign another member.");
+
     const item: GroupWorkItem = {
       id: change.id,
       kind: change.kind ?? "task",
@@ -308,17 +322,18 @@ const updateItems = Effect.fn("GroupWork.updateItems")(function* (
     return yield* invalid("Wait for this task to finish before changing its scope or owner.");
   const claim = prior.ownerId === null && ownerId === actor && prior.status !== "ready";
   if (
-    !manager &&
+    actor !== undefined &&
+    change.status !== "accepted" &&
     (scopeChanged ||
       prior.status === "accepted" ||
       (!claim && (prior.ownerId !== actor || ownerChanged)))
   ) {
     return yield* invalid(
-      "Only the owner can report progress. The user or active coordinator manages assignments and scope.",
+      "Only the owner can report progress. The user manages changes to assigned scope.",
     );
   }
   const evidence = change.evidence ?? prior.evidence;
-  const evidenceChanged = !same(evidence, prior.evidence);
+  const evidenceChanged = !same(evidence, prior.evidence) || change.imageMessageId !== undefined;
   const changed = scopeChanged || ownerChanged || evidenceChanged;
   const requiresReview =
     scopeChanged || ownerChanged || (prior.status === "accepted" && evidenceChanged);
@@ -326,11 +341,41 @@ const updateItems = Effect.fn("GroupWork.updateItems")(function* (
     change.status ?? (requiresReview && prior.status !== "open" ? "stale" : prior.status);
   if (running(prior) && status === "stale")
     return yield* invalid("Wait for this task to finish before invalidating it.");
-  if (status === "accepted") {
-    if (!manager || prior.status !== "ready" || changed || actor === prior.ownerId)
+  let imageReceipt = changed || status !== "accepted" ? undefined : prior.imageReceipt;
+  let review: GroupWorkItem["review"];
+  if (change.reviewObservation && status !== "accepted")
+    return yield* invalid("Only include a review when accepting.");
+  if (change.imageMessageId) {
+    if (!ownerId || ownerId !== actor || status !== "ready" || scopeChanged || ownerChanged)
       return yield* invalid(
-        "Only the user or an independent active coordinator can accept ready work without changes.",
+        "Only the owner can link a shared image when submitting unchanged work.",
       );
+    const seq = yield* sharedImageSeq(sql, room, sourceMessageId, change.imageMessageId);
+    if (!seq) return yield* invalid("Link an original image posted in reply to this handoff.");
+    imageReceipt = { messageId: change.imageMessageId, seq, submittedRevision: prior.revision + 1 };
+  }
+  if (status === "accepted") {
+    if (prior.status !== "ready" || changed || actor === prior.ownerId)
+      return yield* invalid(
+        "Only an independent member or the user can accept unchanged ready work.",
+      );
+    if (
+      imageReceipt &&
+      (!ownerId ||
+        imageReceipt.submittedRevision !== prior.revision ||
+        (yield* sharedImageSeq(sql, room, sourceMessageId, imageReceipt.messageId)) !==
+          imageReceipt.seq)
+    )
+      return yield* invalid("The linked image changed. Ask the owner for a fresh report.");
+    if (actor !== undefined) {
+      if (!change.reviewObservation || prior.evidence.includes(change.reviewObservation))
+        return yield* invalid("Describe what you independently observed, not the owner's claim.");
+      review = {
+        reviewer: actor,
+        observation: change.reviewObservation,
+        reviewedRevision: prior.revision,
+      };
+    }
   }
   if (status === "ready" && prior.status === "ready" && ownerChanged)
     return yield* invalid("Reassign the work before the new owner submits it for review.");
@@ -378,10 +423,18 @@ const updateItems = Effect.fn("GroupWork.updateItems")(function* (
         ownerId,
         status,
         evidence,
+        imageReceipt,
+        review,
         blocker,
       };
     return (invalidate || (ownerChanged && waiting(item))) && dependents.has(item.id)
-      ? { ...clearActivation(item), status: "stale", blocker: null }
+      ? {
+          ...clearActivation(item),
+          imageReceipt: undefined,
+          review: undefined,
+          status: "stale",
+          blocker: null,
+        }
       : item;
   });
 });
@@ -428,7 +481,7 @@ export const changeGroupWork = Effect.fn("GroupWork.change")(
       return yield* saveGroupWork(sql, room, { ...next, revision: revision + 1 });
     }
     const target =
-      change.type === "coordinator"
+      change.type === "pin" || change.type === "coordinator"
         ? change.threadId
         : change.type === "remove"
           ? null
@@ -436,6 +489,15 @@ export const changeGroupWork = Effect.fn("GroupWork.change")(
     if (actor !== undefined) required.add(actor);
     if (target) required.add(target);
     yield* checkMembers(sql, groupId, required);
+    if (change.type === "pin") {
+      if (actor !== undefined) return yield* invalid("Only the user can pin a member.");
+      if ((work.pinnedThreadId ?? null) === change.threadId) return work;
+      return yield* saveGroupWork(sql, room, {
+        ...work,
+        revision: revision + 1,
+        pinnedThreadId: change.threadId,
+      });
+    }
     if (change.type === "coordinator") {
       if (actor !== undefined) return yield* invalid("Only the user can change the coordinator.");
       if (change.paused && !change.threadId)
@@ -465,7 +527,7 @@ export const changeGroupWork = Effect.fn("GroupWork.change")(
         yield* sql`SELECT 1 FROM group_chat_messages WHERE room=${room} AND id=${change.sourceMessageId}`;
       if (!source) return yield* invalid("Source message not found in this group.");
     }
-    const items = yield* updateItems(work, change, actor);
+    const items = yield* updateItems(sql, room, work, change, actor);
     if (items === work.items) return work;
     // A removed item ID must never authorize a later record with the same ID.
     const requests =
@@ -495,7 +557,10 @@ export const invalidateGroupSources = Effect.fn("GroupWork.rewind")(function* (
   replacementId: string,
 ) {
   const work = yield* readGroupWork(sql, groupId);
-  const ids = work.items.flatMap((item) => (item.sourceMessageId ? [item.sourceMessageId] : []));
+  const ids = work.items.flatMap((item) => [
+    ...(item.sourceMessageId ? [item.sourceMessageId] : []),
+    ...(item.imageReceipt ? [item.imageReceipt.messageId] : []),
+  ]);
   for (const request of work.requests ?? []) ids.push(request.sourceMessageId);
   if (!ids.length) return;
   const room = groupChatKey({ groupId });
@@ -505,7 +570,11 @@ export const invalidateGroupSources = Effect.fn("GroupWork.rewind")(function* (
   const removed = new Map(rows.map((row) => [row.id, row.seq]));
   const seeds = new Set(
     work.items
-      .filter((item) => item.sourceMessageId && removed.has(item.sourceMessageId))
+      .filter(
+        (item) =>
+          (item.sourceMessageId && removed.has(item.sourceMessageId)) ||
+          (item.imageReceipt && removed.has(item.imageReceipt.messageId)),
+      )
       .map((item) => item.id),
   );
   const affected = downstream(work.items, seeds);
@@ -514,6 +583,8 @@ export const invalidateGroupSources = Effect.fn("GroupWork.rewind")(function* (
     const cut = item.sourceMessageId ? removed.get(item.sourceMessageId) : undefined;
     return {
       ...clearActivation(item),
+      imageReceipt: undefined,
+      review: undefined,
       status: "stale",
       blocker: null,
       sourceMessageId:

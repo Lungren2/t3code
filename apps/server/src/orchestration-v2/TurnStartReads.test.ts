@@ -531,7 +531,7 @@ it.effect.each(["sqlite"] as const)(
       assert.isUndefined(yield* catchUp({ ...request, naturalGroup: "old-group" }));
       const initial = yield* catchUp(request);
       assert.include(initial!.text, "t3_thread_report");
-      assert.include(initial!.text, "t3_group_work");
+      assert.notInclude(initial!.text, "t3_group_work");
       assert.notInclude(initial!.text, "after compaction");
       const post = {
         id: "ping",
@@ -547,7 +547,7 @@ it.effect.each(["sqlite"] as const)(
         VALUES('group:release','ping',${JSON.stringify(post)},1)`;
       const ping = { ...request, messageId: MessageId.make("group-chat:ping:" + threadId) };
       const steer = yield* catchUp({ ...ping, steer: true });
-      assert.include(steer!.text, "t3_group_work");
+      assert.notInclude(steer!.text, "t3_group_work");
       assert.notInclude(steer!.text, "t3_thread_report");
       for (const status of ["running", "failed", "completed"] as const) {
         yield* store.apply({
@@ -569,7 +569,7 @@ it.effect.each(["sqlite"] as const)(
         });
         const delivery = yield* catchUp(ping);
         assert.include(delivery!.text, "T3 group mention");
-        assert.include(delivery!.text, "t3_group_work");
+        assert.notInclude(delivery!.text, "t3_group_work");
         assert.equal(delivery!.text.includes("after compaction"), status === "completed");
       }
       const fixed = yield* catchUp({

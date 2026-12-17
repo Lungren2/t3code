@@ -114,7 +114,7 @@ export function ForwardDialog({
     })),
     ...threads.map((t) => ({
       room: { threadId: t.id },
-      title: t.title,
+      title: t.dmName ?? t.title,
       detail: projectTitles.get(t.projectId) ?? gt`Thread`,
     })),
   ].filter((choice) => groupChatKey(choice.room) !== skip);

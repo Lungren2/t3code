@@ -152,7 +152,7 @@ export function MemberSource({
         {members.map((t) => (
           <MenuItem key={t.id} onClick={() => change(newMemberDraft(t, draft.returnText))}>
             <div className="max-w-64">
-              <div className="truncate">{t.title}</div>
+              <div className="truncate">{t.dmName ?? t.title}</div>
               <div className="truncate text-xs text-muted-foreground">
                 {projectName(t)} · {t.modelSelection.model} · {t.runtimeMode}
               </div>

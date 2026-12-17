@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { useGT, useMessages } from "gt-react";
+import { useState } from "react";
+import { toastManager } from "../ui/toast";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, GroupChatInput, GroupChatRoom } from "@t3tools/contracts";
+import type { EnvironmentId, GroupChatInput, GroupChatRoom, ThreadId } from "@t3tools/contracts";
 import { groupChatKey } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
@@ -29,13 +33,6 @@ export function useRoomSnapshot(environmentId: EnvironmentId, key: string) {
   return { enabled, head, error: query.error };
 }
 
-/** Shares the heading's environment subscription without touching the room's read state. */
-export function useLastGroupPost(environmentId: EnvironmentId, groupId: string, threadId: string) {
-  const { head, enabled } = useRoomSnapshot(environmentId, groupChatKey({ groupId }));
-  const posts = head?.preview?.byThread;
-  return enabled && posts && Object.hasOwn(posts, threadId) ? posts[threadId] : undefined;
-}
-
 export function useChatHead(environmentId: EnvironmentId, room: GroupChatRoom) {
   const key = groupChatKey(room);
   const { enabled, head, error } = useRoomSnapshot(environmentId, key);
@@ -61,4 +58,33 @@ export function useOpenConversation() {
   return (environmentId: EnvironmentId, room: GroupChatRoom) => {
     void navigate({ to: "/group-chat", search: { host: environmentId, room: groupChatKey(room) } });
   };
+}
+
+export function useMemberPin(
+  environmentId: EnvironmentId,
+  groupId: string | null,
+  revision: number | undefined,
+) {
+  const run = useChatCommand(environmentId);
+  const [pinBusy, setPinBusy] = useState(false);
+  const gt = useGT();
+  const m = useMessages();
+  const setPin = async (threadId: ThreadId | null) => {
+    if (!groupId || pinBusy) return;
+    setPinBusy(true);
+    try {
+      await run({
+        room: { groupId },
+        action: { type: "work", revision: revision ?? 0, change: { type: "pin", threadId } },
+      });
+    } catch (cause) {
+      toastManager.add({
+        type: "error",
+        title: thrownErrorMessage(cause, m) ?? gt`Could not update the conversation.`,
+      });
+    } finally {
+      setPinBusy(false);
+    }
+  };
+  return { setPin, pinBusy };
 }

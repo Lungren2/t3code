@@ -546,21 +546,19 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
       assert.deepEqual(yield* groupOf(yield* launch(agent(true), "Second worker")), group);
       assert.deepEqual((yield* listed(agent(true))).group, group);
 
-      const create = {
-        revision: 0,
-        change: { type: "create", id: "import", ownerId: parent, title: "Validate importer" },
-      };
-      const hidden = yield* call(agent(false), "t3_group_work", create).pipe(Effect.flip);
+      const inspect = { action: "inspect", id: "import" };
+      const hidden = yield* call(agent(false), "t3_group_handoff", inspect).pipe(Effect.flip);
       assert.include(String(hidden), "not found");
-      const created = yield* call(agent(true), "t3_group_work", create);
+      const post = {
+        action: "post",
+        mentions: [first],
+        handoffScope: "import",
+        text: "Validate importer",
+      };
+      const created = yield* call(agent(true), "t3_group_chat", post);
       assert.isFalse(created.isError, JSON.stringify(created.content));
-      assert.isTrue(
-        (yield* call(agent(true), "t3_group_work", {
-          revision: 1,
-          change: { type: "update", id: "import", ownerId: first },
-        })).isError,
-      );
-      const detail = yield* call(agent(true), "t3_group_work", { id: "import" });
+      assert.isTrue((yield* call(agent(true), "t3_group_chat", post)).isError);
+      const detail = yield* call(agent(true), "t3_group_handoff", inspect);
       assert.include(JSON.stringify(detail.structuredContent), "Validate importer");
       const shell = yield* projections.getThreadShell(parent);
       const report = {

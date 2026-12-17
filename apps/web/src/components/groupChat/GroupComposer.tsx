@@ -12,11 +12,12 @@ import {
   type GroupChatMessage,
   type ThreadId,
   groupChatKey,
+  groupPinStatus,
 } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isInsideMarkdownCode } from "@t3tools/shared/composerContextReferences";
 import { T, useGT, useMessages } from "gt-react";
-import { AtSignIcon, SquarePenIcon } from "lucide-react";
+import { SquarePenIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { spring } from "~/lib/springs";
 import { useEffect, useId, useState, type ClipboardEvent, type RefObject } from "react";
@@ -170,18 +171,18 @@ export function GroupComposer({
   room,
   names,
   send,
-  coordinatorId,
   previewEdit,
   members,
+  pinned,
   editorRef,
 }: {
   environmentId: EnvironmentId;
   room: GroupChatRoom;
   names: ReadonlyMap<ThreadId, string>;
   members: readonly EnvironmentThreadShell[];
+  pinned?: EnvironmentThreadShell | undefined;
   editorRef: RefObject<ComposerPromptEditorHandle | null>;
   send: (action: GroupChatInput["action"]) => Promise<void>;
-  coordinatorId?: ThreadId | null | undefined;
   previewEdit?: (id: string) => Promise<GroupChatEditPreview>;
 }) {
   const gt = useGT(),
@@ -491,37 +492,48 @@ export function GroupComposer({
     return true;
   };
   const changeMember = (next: MemberDraft) => edit({ member: next });
+  const replyId = reply?.message.author.threadId ?? editing?.message.reply?.author.threadId;
+  const recipient = replyId
+    ? members.find((t) => t.id === replyId && !t.settledAt && t.settledOverride !== "settled")
+    : !reply && !editing
+      ? pinned
+      : undefined;
+  const address = () => {
+    if (post.all) return gt`Notify everyone (${{ count: broadcastCount }})`;
+    if (hasMentions) {
+      const namesList = Array.from(post.recipients, (id) => names.get(id) ?? id).join(", ");
+      return gt`Notify ${{ names: namesList }}`;
+    }
+    if (!recipient) return gt`Post only`;
+    const name = recipient.dmName ?? recipient.title;
+    if (!replyId) {
+      const status = groupPinStatus({
+        ...recipient,
+        activeRunId: recipient.runtime?.activeRunId,
+        status: recipient.runtime?.status,
+        pendingRuntimeRequest: recipient.hasPendingApprovals || recipient.hasPendingUserInput,
+      });
+      if (status === "busy") return gt`${{ name }} is busy · post only`;
+      if (status === "settled") return gt`${{ name }} is settled · post only`;
+    }
+    return gt`Notify ${{ names: name }}`;
+  };
+  const routing = !member && (hasMentions || (group && !command)) ? address() : null;
   const memberSource = member ? (
     <MemberSource draft={member} busy={busy} members={members} change={changeMember} />
-  ) : group && coordinatorId && !hasMentions && !editing && !command ? (
-    <ComposerControl
-      size="xs"
-      aria-label={gt`Ask coordinator`}
-      title={gt`Mention ${{ name: names.get(coordinatorId) ?? coordinatorId }}`}
-      disabled={busy || !!lengthWarning}
-      onClick={() => mention(text, 0, coordinatorId, 0)}
-    >
-      <ComposerControlIcon icon={AtSignIcon} size="xs" />
-      <span data-composer-control-label="" className="@max-[300px]/composer-surface:hidden">
-        <T>Ask coordinator</T>
-      </span>
-    </ComposerControl>
   ) : (
     <AnimatePresence initial={false} mode="popLayout">
-      {hasMentions && (
+      {routing && (
         <motion.span
           key={post.inlineMentions.length}
-          className="inline-block text-xs text-muted-foreground"
+          title={routing}
+          className="inline-block max-w-[min(40vw,18rem)] truncate text-xs text-muted-foreground"
           initial={{ opacity: 0, y: 2 }}
           animate={{ opacity: 1, y: 0 }}
           transition={spring.fast}
           exit={{ opacity: 0, y: -2, transition: spring.fast.exit }}
         >
-          {post.all ? (
-            gt`Notify everyone (${{ count: broadcastCount }})`
-          ) : (
-            <T>Notifies now · can start a turn</T>
-          )}
+          {routing}
         </motion.span>
       )}
     </AnimatePresence>
@@ -691,7 +703,11 @@ export function GroupComposer({
                       disabled={busy}
                       ariaLabel={member ? gt`First message` : gt`Message`}
                       placeholder={
-                        member ? gt`What should this thread work on?` : gt`Message · @ to notify`
+                        member
+                          ? gt`What should this thread work on?`
+                          : group
+                            ? gt`Message`
+                            : gt`Message · @ to notify`
                       }
                       suggestionListId={listId}
                       activeSuggestionId={

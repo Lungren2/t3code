@@ -18,7 +18,6 @@ import { noteGroupActivity } from "./GroupChatAttention.ts";
 import { makeGroupHistory } from "./GroupChatHistory.ts";
 import { type GroupTurn, groupTurnContext } from "./GroupTurnContext.ts";
 import { withInlineContext } from "./ContextHandoffDelivery.ts";
-import { projectHolonWork } from "./HolonContext.ts";
 
 interface CatchUpRequest {
   readonly threadId: ThreadId;
@@ -74,19 +73,18 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
       ? yield* sql<CatchUpTarget>`
         SELECT room,seq,payload,from_user AS fromUser FROM group_chat_messages
         WHERE id=${mentionId} AND room IN (${inbox}, ${group})
-        AND (json_extract(payload,'$.mentionAll')=1 OR EXISTS (SELECT 1 FROM json_each(payload,'$.mentions') WHERE value=${threadId}))`
+        AND (json_extract(payload,'$.mentionAll')=1
+          OR EXISTS (SELECT 1 FROM json_each(payload,'$.mentions') WHERE value=${threadId})
+          OR (room=${group} AND from_user=1 AND json_array_length(payload,'$.mentions')=0
+            AND (json_extract(payload,'$.reply.author.threadId')=${threadId} OR json_extract(payload,'$.routedToPin')=${threadId})))`
       : (newMemberGroup ?? request.naturalGroup) === member.groupId
         ? yield* sql<CatchUpTarget>`SELECT room,last AS seq,NULL AS payload,0 AS fromUser FROM group_chat_heads WHERE room=${group}`
         : [];
     const userMention = mentionId && target?.room === group && target.fromUser === 1;
     let context: string | undefined;
     if (member.groupId && (!mentionId || userMention)) {
-      if (userMention && request.steer) {
-        context = yield* projectHolonWork(threadId, member.groupId).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-        );
-      } else if (request.ordinaryTurn && request.naturalGroup === member.groupId) {
-        context = yield* groupTurnContext(request.ordinaryTurn, member.groupId).pipe(
+      if (!request.steer && request.ordinaryTurn && request.naturalGroup === member.groupId) {
+        context = yield* groupTurnContext(request.ordinaryTurn).pipe(
           Effect.provideService(SqlClient.SqlClient, sql),
         );
       }

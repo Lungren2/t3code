@@ -27,7 +27,6 @@ import { useGT, T } from "gt-react";
 import {
   CheckIcon,
   CheckCheckIcon,
-  ListPlusIcon,
   ForwardIcon,
   PencilIcon,
   ReplyIcon,
@@ -248,7 +247,6 @@ export function ConversationMessage({
   react,
   onReply,
   onEdit,
-  onCreateWork,
   onForward,
   onPrivate,
   onOpen,
@@ -263,7 +261,6 @@ export function ConversationMessage({
   react: (emoji: string | null) => void;
   onReply: (() => void) | undefined;
   onEdit?: (() => void) | undefined;
-  onCreateWork?: (() => void) | undefined;
   onForward: () => void;
   onOpen: (id: ThreadId) => void;
   onPrivate: (id: ThreadId) => void;
@@ -335,7 +332,7 @@ export function ConversationMessage({
               <button
                 className="block min-h-6 max-w-full min-w-6 cursor-pointer truncate rounded-sm text-start hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current"
                 onClick={() => onOpen(id)}
-                aria-label={message.author.title}
+                aria-label={display(message.author)}
               >
                 {display(message.author)}
               </button>
@@ -412,6 +409,13 @@ export function ConversationMessage({
                   headingLevelOffset={MESSAGE_HEADING_LEVEL}
                 />
               )}
+              {mine &&
+                message.routedToPin &&
+                !message.undelivered.includes(message.routedToPin) && (
+                  <div className="clear-both pt-1 text-xs text-muted-foreground">
+                    {gt`Sent to ${{ name: names.get(message.routedToPin) ?? message.routedToPin }}`}
+                  </div>
+                )}
               {message.undelivered.length > 0 && (
                 <div className="clear-both pt-1 text-xs font-medium">{gt`Not notified: ${{ titles: message.undelivered.map((t) => names.get(t) ?? t).join(", ") }}`}</div>
               )}
@@ -468,12 +472,6 @@ export function ConversationMessage({
                     </MenuItem>
                   )}
                   {group && id && <FavoriteStar id={message.id} menu />}
-                  {onCreateWork && (
-                    <MenuItem onClick={onCreateWork}>
-                      <ListPlusIcon />
-                      <T>Create work item</T>
-                    </MenuItem>
-                  )}
                   <MenuItem disabled={!onReply} onClick={onReply}>
                     <ReplyIcon />
                     <T>Reply</T>

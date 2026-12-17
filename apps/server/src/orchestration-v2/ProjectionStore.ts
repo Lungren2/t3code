@@ -1,3 +1,4 @@
+import { dmNameFor } from "./DmIdentity.ts";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
   isIntermediateCheckpointBaseline,
@@ -2318,6 +2319,8 @@ export function threadShellFromProjection(
     lastVisitedAt: projection.thread.lastVisitedAt,
     opens: projection.thread.opens ?? null,
     titleRegeneration: projection.thread.titleRegeneration ?? null,
+    dmName: projection.thread.dmName ?? dmNameFor(projection.thread.id),
+    dmBio: projection.thread.dmBio,
     titlePolicy: threadTitlePolicyOf(projection.thread),
     lastTitleRegeneration: projection.thread.lastTitleRegeneration ?? null,
     limitRecovery: projection.thread.limitRecovery ?? null,
@@ -2637,6 +2640,8 @@ function shellFromState(input: {
     lastVisitedAt: input.state.thread.lastVisitedAt,
     opens: input.state.thread.opens ?? null,
     titleRegeneration: input.state.thread.titleRegeneration ?? null,
+    dmName: input.state.thread.dmName ?? dmNameFor(input.state.thread.id),
+    dmBio: input.state.thread.dmBio,
     titlePolicy: threadTitlePolicyOf(input.state.thread),
     lastTitleRegeneration: input.state.thread.lastTitleRegeneration ?? null,
     limitRecovery: input.state.thread.limitRecovery ?? null,

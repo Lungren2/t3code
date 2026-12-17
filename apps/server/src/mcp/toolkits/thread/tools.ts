@@ -18,7 +18,6 @@ import {
   OrchestrationV2DispatchCommandResult,
   ThreadGroup,
   GroupChatMentions,
-  GroupWorkChange,
   GroupWorkItem,
   ThreadTitlePolicyChange,
   ThreadId,
@@ -118,15 +117,16 @@ const ThreadReportTool = Tool.make("t3_thread_report", {
   .annotate(Tool.Destructive, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileThreadGroupsOff);
 
-const GroupWorkTool = Tool.make("t3_group_work", {
+const GroupHandoffTool = Tool.make("t3_group_handoff", {
   ...commandTool,
   description:
-    "Shared group work. Read a page or one id for evidence. Write with current revision and change (arrays replace); ready needs evidence, acceptance needs independent review. Never share private data. Assignment does not wake anyone.",
+    "Inspect a group handoff by scope id. Use returned revision and text for ready/blocked or independent acceptance. Report only shared observations. Optional imageMessageId links an image reply to the handoff, not proof of behaviour.",
   parameters: Schema.Struct({
-    id: Schema.optional(GroupWorkItem.fields.id),
-    cursor: Schema.optional(NonNegativeInt),
+    action: Schema.Literals(["inspect", "ready", "blocked", "accept"]),
+    id: GroupWorkItem.fields.id,
     revision: Schema.optional(NonNegativeInt),
-    change: Schema.optional(Schema.Union([GroupWorkChange.members[1], GroupWorkChange.members[2]])),
+    imageMessageId: Schema.optional(GroupWorkItem.fields.id),
+    text: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
   }),
   success: Schema.Struct({ message: Schema.String }),
   dependencies: [
@@ -143,7 +143,7 @@ const GroupWorkTool = Tool.make("t3_group_work", {
 const GroupChatTool = Tool.make("t3_group_chat", {
   ...commandTool,
   description:
-    "Group: 1-2 sentences on decisions, blockers or asks. Point to your thread's final reply for details. Mentions: thread IDs wake now; @all only on request. Replies/reactions wait for idle. Forward group to toThreadId or inbox to group. Silence OK. favorite/unfavorite by messageId: group post or room inbox for your own thread’s assistant reply. favorites lists your inbox stars.",
+    "Keep group posts to a decision, blocker or ask; point to your thread for details. For an assignment, post with one mention and handoffScope (short unique id); otherwise omit it. Mention to wake; @all only on request. Reactions stay quiet. Never share private material.",
   parameters: Schema.Struct({
     action: Schema.Literals([
       "read",
@@ -158,6 +158,7 @@ const GroupChatTool = Tool.make("t3_group_chat", {
     text: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(4000))),
     replyTo: Schema.optional(TrimmedNonEmptyString),
     mentions: Schema.optional(GroupChatMentions),
+    handoffScope: Schema.optional(GroupWorkItem.fields.id),
     messageId: Schema.optional(TrimmedNonEmptyString),
     emoji: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(32))),
     toThreadId: Schema.optional(ThreadId),
@@ -363,7 +364,7 @@ export const ThreadToolkit = Toolkit.make(
   ThreadOrganizeTool,
   ThreadGroupTool,
   ThreadReportTool,
-  GroupWorkTool,
+  GroupHandoffTool,
   GroupChatTool,
   PendingRequestTool,
   QueueTool,

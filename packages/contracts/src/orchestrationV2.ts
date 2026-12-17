@@ -585,6 +585,8 @@ export type ThreadGroup = typeof ThreadGroup.Type;
 
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
+  dmName: Schema.optional(TrimmedNonEmptyString),
+  dmBio: Schema.optional(TrimmedNonEmptyString),
   titlePolicy: Schema.optional(ThreadTitlePolicy),
   id: ThreadId,
   projectId: ProjectId,
@@ -2637,6 +2639,8 @@ export type OrchestrationV2LatestVisibleMessageSummary =
   typeof OrchestrationV2LatestVisibleMessageSummary.Type;
 
 export const OrchestrationV2ThreadShell = Schema.Struct({
+  dmName: Schema.optional(TrimmedNonEmptyString),
+  dmBio: Schema.optional(TrimmedNonEmptyString),
   titlePolicy: Schema.optional(ThreadTitlePolicy),
   ...OrchestrationV2CreationFields,
   id: ThreadId,
@@ -2733,6 +2737,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
 export type OrchestrationV2ThreadShell = typeof OrchestrationV2ThreadShell.Type;
 
 export const OrchestrationV2ThreadShellPatch = Schema.Struct({
+  dmName: OrchestrationV2ThreadShell.fields.dmName,
+  dmBio: OrchestrationV2ThreadShell.fields.dmBio,
   titlePolicy: OrchestrationV2ThreadShell.fields.titlePolicy,
   createdBy: Schema.optionalKey(OrchestrationV2ThreadShell.fields.createdBy),
   creationSource: Schema.optionalKey(OrchestrationV2ThreadShell.fields.creationSource),
@@ -3989,6 +3995,7 @@ export const OrchestrationV2Command = Schema.Union([
     threadId: ThreadId,
     requestId: CommandId,
     title: Schema.optional(TrimmedNonEmptyString),
+    bio: Schema.optional(Schema.Struct({ runId: RunId, text: TrimmedNonEmptyString })),
     outcome: Schema.optional(ThreadTitleRegenerationOutcome),
   }),
   Schema.Struct({
@@ -4046,6 +4053,7 @@ export const OrchestrationV2Command = Schema.Union([
     steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
     usageLimitRecoveryRequestId: Schema.optional(CommandId),
     deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
+    idleOnly: Schema.optional(Schema.Literal(true)),
     explicitQueue: Schema.optional(Schema.Literal(true)),
     delegatedCompletion: Schema.optional(
       Schema.Struct({

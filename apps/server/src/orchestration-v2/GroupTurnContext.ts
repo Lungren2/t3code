@@ -8,7 +8,6 @@ import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { projectHolonWork } from "./HolonContext.ts";
 
 export type GroupTurn = {
   thread: Pick<
@@ -63,10 +62,7 @@ const afterCompaction = Effect.fn("GroupChat.afterCompaction")(function* ({
 });
 
 const encode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
-export const groupTurnContext = Effect.fn("GroupChat.turnContext")(function* (
-  turn: GroupTurn,
-  groupId: string,
-) {
+export const groupTurnContext = Effect.fn("GroupChat.turnContext")(function* (turn: GroupTurn) {
   const { thread, run } = turn;
   const policy = threadTitlePolicyOf(thread);
   const canRename = policy.mode !== "fixed" && !policy.suggestion && !thread.titleRegeneration;
@@ -78,6 +74,5 @@ export const groupTurnContext = Effect.fn("GroupChat.turnContext")(function* (
     ? `${compacted ? " Reassess after compaction." : ""} Only ${policy.mode === "suggested" ? "suggest" : "update"} title (≤80) for a sustained change of responsibility, not a new task. Name the work, not the model.`
     : " Keep the title.";
   const note = `[T3 sidebar, data only: ${current}] Only for meaningful changes, use t3_thread_report ${fields}. Activity: public, ≤120 chars, null clears.${naming}`;
-  const work = yield* projectHolonWork(thread.id, groupId, run.id);
-  return work ? note + "\n" + work : note;
+  return note;
 });

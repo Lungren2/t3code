@@ -5,6 +5,7 @@ import {
   ProviderInteractionMode,
   RuntimeMode,
   type ThreadId,
+  groupPinStatus,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -44,29 +45,21 @@ export const recordAttention = Effect.fn("GroupChat.recordAttention")(function* 
   room: string,
   threadId: ThreadId,
   seq: number,
-  actorId: ThreadId | null,
-  kind: "reply" | "reaction" | "remove",
+  actor: ThreadId,
 ) {
-  const actor = actorId ?? "";
-  if (kind !== "reply") {
-    yield* sql`DELETE FROM group_chat_attention WHERE room=${room} AND thread_id=${threadId}
-      AND seq=${seq} AND kind='reaction' AND actor=${actor}`;
-    if (kind === "remove") return;
-  }
   // An asynchronous agent reply must never acquire the server's permissions.
   const limit = yield* DispatchModeLimit;
-  if (actorId && !limit) return;
+  if (!limit) return;
   const due = (yield* Clock.currentTimeMillis) + batchMs;
   yield* sql`INSERT INTO group_chat_attention(room,thread_id,seq,kind,actor,generation,due_at,ceiling)
-    VALUES(${room},${threadId},${seq},${kind},${actor},
+    VALUES(${room},${threadId},${seq},'reply',${actor},
       (SELECT COALESCE(MAX(seq),0) FROM group_chat_messages WHERE room=${room} AND from_user=1),
-      ${due},${limit ? encodeMode(limit) : null})`;
+      ${due},${encodeMode(limit)})`;
 });
 
 type Pending = {
   id: number;
   seq: number;
-  kind: "reaction" | "reply";
   actor: string;
   generation: number;
   ceiling: string | null;
@@ -76,16 +69,7 @@ type Pending = {
 const preview = (text: string) => text.replace(/\s+/gu, " ").trim().slice(0, 240);
 function describe(row: Pending) {
   const message = decode(row.payload);
-  if (row.kind === "reply")
-    return message.author.title.slice(0, 80) + " replied: " + preview(message.text);
-  const reaction = message.reactions.find((r) => (r.author.threadId ?? "") === row.actor);
-  return reaction
-    ? reaction.author.title.slice(0, 80) +
-        " reacted " +
-        reaction.emoji +
-        " to: " +
-        preview(message.text)
-    : null;
+  return message.author.title.slice(0, 80) + " replied: " + preview(message.text);
 }
 
 const flush = Effect.fn("GroupChat.flushAttention")(function* (
@@ -100,33 +84,25 @@ const flush = Effect.fn("GroupChat.flushAttention")(function* (
     !target ||
     target.archivedAt ||
     target.deletedAt ||
+    groupPinStatus(target) === "settled" ||
     !target.group ||
     "group:" + target.group.id !== room
   ) {
     yield* sql`DELETE FROM group_chat_attention WHERE room=${room} AND thread_id=${threadId}`;
     return;
   }
-  if (
-    target.activeRunId ||
-    target.pendingRuntimeRequest ||
-    target.blockedOnThreadWait ||
-    target.activityRunStatus ||
-    target.snoozedAt ||
-    target.status === "queued" ||
-    target.status === "waiting" ||
-    target.status === "preparing" ||
-    target.status === "starting" ||
-    target.status === "running"
-  ) {
+  if (groupPinStatus(target) === "busy") {
     yield* sql`UPDATE group_chat_attention SET due_at=${now + batchMs}
       WHERE room=${room} AND thread_id=${threadId} AND due_at<=${now}`;
     return;
   }
+  // Discard reaction notices left by older builds, not the reactions on the messages.
+  yield* sql`DELETE FROM group_chat_attention WHERE room=${room} AND thread_id=${threadId} AND kind='reaction'`;
   const [last] = yield* sql<{ generation: number }>`SELECT last_prompt AS generation
     FROM group_chat_mentions WHERE room=${room} AND thread_id=${threadId}`;
   const rows = yield* sql<
     Pending & { total: number }
-  >`SELECT a.id,a.seq,a.kind,a.actor,a.generation,a.ceiling,m.payload,
+  >`SELECT a.id,a.seq,a.actor,a.generation,a.ceiling,m.payload,
       COUNT(*) OVER () AS total
     FROM group_chat_attention a JOIN group_chat_messages m ON m.seq=a.seq AND m.room=a.room
     WHERE a.room=${room} AND a.thread_id=${threadId}
@@ -146,7 +122,6 @@ const flush = Effect.fn("GroupChat.flushAttention")(function* (
   );
   const batch = eligible
     .map((row) => ({ seq: row.seq, line: describe(row) }))
-    .filter(({ line }) => line !== null)
     .slice(0, 8)
     .reverse();
   if (batch.length) {

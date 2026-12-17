@@ -64,13 +64,13 @@ export function GroupSender({
       render={
         <button
           type="button"
-          aria-label={thread.title}
+          aria-label={thread.dmName ?? thread.title}
           onClick={() => onOpen(thread.id)}
           className="block min-h-6 max-w-full min-w-6 cursor-pointer truncate rounded-sm text-start hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-current"
         />
       }
     >
-      <span dir="auto">{thread.title}</span>
+      <span dir="auto">{thread.dmName ?? thread.title}</span>
     </ThreadHoverCardTrigger>
   );
 }

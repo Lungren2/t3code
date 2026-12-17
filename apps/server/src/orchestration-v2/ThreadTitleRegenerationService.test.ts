@@ -305,6 +305,72 @@ function forkSeededSource(prefix: string, sideChat = false, rollbackPriorRun = t
 }
 
 describe("ThreadTitleRegenerationService", () => {
+  it.effect(
+    "updates only the latest DM bio on Luna, keeping a stable name and original title",
+    () => {
+      const harness = makeHarness();
+      return Effect.gen(function* () {
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const titles = yield* ThreadTitleRegeneration.ThreadTitleRegenerationService;
+        const threadId = yield* createThread({ command: "bio:create", thread: "bio:source" });
+        const name = (yield* threads.getThreadShell(threadId))?.dmName;
+        assert.isString(name);
+        const runId = RunId.make("bio:1");
+        yield* recordRun({
+          threadId,
+          runId,
+          ordinal: 1,
+          user: "Fix export",
+          assistant: "Export works.",
+        });
+        const requestId = CommandId.make("bio:generate");
+        const job = {
+          threadId,
+          requestId,
+          kind: { type: "bio" as const, runId, instanceId: modelSelection.instanceId },
+        };
+        yield* titles.execute(job);
+        const shell = yield* threads.getThreadShell(threadId);
+        assert.equal(shell?.dmName, name);
+        assert.equal(shell?.dmBio, "Generated title");
+        assert.equal(shell?.title, "Seed title");
+        assert.equal(
+          harness.generateThreadTitle.mock.calls[0]?.[0]?.modelSelection.model,
+          "gpt-6-luna",
+        );
+        assert.isTrue(harness.generateThreadTitle.mock.calls[0]?.[0]?.exactCodexModel);
+        yield* recordRun({
+          threadId,
+          runId: RunId.make("bio:2"),
+          ordinal: 2,
+          user: "Next",
+          assistant: "Working",
+          status: "running",
+        });
+        yield* titles.execute(job);
+        assert.equal(harness.generateThreadTitle.mock.calls.length, 1);
+        yield* threads.dispatch({
+          type: "thread.title.regeneration.complete",
+          commandId: CommandId.make("bio:late"),
+          requestId,
+          threadId,
+          bio: { runId, text: "Stale" },
+        });
+        assert.equal((yield* threads.getThreadShell(threadId))?.dmBio, "Generated title");
+        const quiet = RunId.make("bio:3");
+        yield* recordRun({
+          threadId,
+          runId: quiet,
+          ordinal: 3,
+          user: "Thanks",
+          assistant: "Noted.",
+        });
+        yield* titles.execute({ ...job, kind: { ...job.kind, runId: quiet } });
+        assert.equal(harness.generateThreadTitle.mock.calls.length, 1);
+      }).pipe(Effect.provide(harness.layer));
+    },
+  );
+
   it.effect("keeps a title set before the first message unless it is a placeholder", () =>
     Effect.gen(function* () {
       const seed = "work on this and pr to dev";

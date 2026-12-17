@@ -12,6 +12,7 @@ import {
   type RunAttemptId,
   type RunId,
   groupChatKey,
+  groupPinStatus,
   isProviderSendTurnSupportedImageMimeType,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -27,12 +28,7 @@ import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ordinaryChatWrite, exclusiveChatEdit, planEdit, removeSuffix } from "./GroupChatEdit.ts";
 import { GROUP_READ_PREVIEW_CHARS, readersFor, saveReads } from "./GroupChatReads.ts";
-import {
-  recordGroupRequest,
-  readGroupWork,
-  changeGroupWork,
-  invalidateGroupSources,
-} from "./GroupWork.ts";
+import { readGroupWork, changeGroupWork, invalidateGroupSources } from "./GroupWork.ts";
 import { applyGroupRollback } from "./GroupChatRollback.ts";
 import { noteGroupActivity, recordAttention } from "./GroupChatAttention.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
@@ -122,12 +118,14 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
     version: number;
     receiptVersion: number;
     favoriteVersion: number;
+    pinnedThreadId: ThreadId | null;
     workRevision: number;
     rewindSeq: number | null;
     sender: string | null;
     text: string | null;
     previews: string;
   }>`SELECT h.room,h.last,h.version,h.favorite_version AS favoriteVersion,h.work_revision AS workRevision,h.receipt_version AS receiptVersion,h.rewind_seq AS rewindSeq,
+      json_extract(h.work_json,'$.pinnedThreadId') AS pinnedThreadId,
       CASE WHEN latest.from_user=0 THEN substr(json_extract(latest.payload,'$.author.title'),1,80) END AS sender,
       substr(json_extract(latest.payload,'$.text'),1,160) AS text,
       json_group_object(t.thread_id,substr(json_extract(post.payload,'$.text'),1,160))
@@ -151,6 +149,7 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
       version,
       receiptVersion,
       favoriteVersion,
+      pinnedThreadId,
       workRevision,
       rewindSeq,
       sender,
@@ -162,6 +161,7 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
       version,
       receiptVersion,
       ...(favoriteVersion ? { favoriteVersion } : {}),
+      ...(pinnedThreadId ? { pinnedThreadId } : {}),
       ...(workRevision ? { workRevision } : {}),
       ...(rewindSeq === null ? {} : { rewindSeq }),
       ...(responding.has(room) ? { responding: responding.get(room)! } : {}),
@@ -221,7 +221,7 @@ const liveThread = Effect.fn("GroupChat.liveThread")(function* (threads: Threads
   const t = yield* threads.getThreadShell(id);
   if (!t || t.deletedAt !== null || t.archivedAt !== null)
     return yield* error("Thread is no longer available.");
-  return t;
+  return t.dmName ? { ...t, title: t.dmName } : t;
 });
 
 const findMessage = Effect.fn("GroupChat.findMessage")(function* (
@@ -243,7 +243,7 @@ const roomMembers = (sql: Sql, groupId: string) => sql<{
   settledAt: string | null;
   settledOverride: string | null;
 }>`
- SELECT thread_id AS id, json_extract(payload_json,'$.title') AS title,
+ SELECT thread_id AS id, COALESCE(json_extract(payload_json,'$.dmName'),json_extract(payload_json,'$.title')) AS title,
  json_extract(payload_json,'$.settledAt') AS settledAt,json_extract(payload_json,'$.settledOverride') AS settledOverride
  FROM orchestration_v2_projection_threads WHERE archived_at IS NULL AND deleted_at IS NULL
  AND json_valid(payload_json) AND json_extract(payload_json,'$.group.id') IS NOT NULL
@@ -296,18 +296,21 @@ export const groupMentionPrompt = (
     : "";
   const tags = message.inlineMentions;
   const own = tags?.find((tag) => tag.threadId === recipient);
-  const context = message.mentionOnly
-    ? "pinged you without text."
-    : own && (message.mentionAll || message.mentions.length > 1)
-      ? `addressed you as ${JSON.stringify(message.text.slice(own.start, own.end).slice(0, 160))}.`
-      : message.mentionAll && tags?.some((tag) => tag.threadId !== null)
-        ? "included you via @all."
-        : "addressed you.";
+  const context =
+    message.routedToPin === recipient
+      ? "posted to the group while you were pinned."
+      : message.mentionOnly
+        ? "pinged you without text."
+        : own && (message.mentionAll || message.mentions.length > 1)
+          ? `addressed you as ${JSON.stringify(message.text.slice(own.start, own.end).slice(0, 160))}.`
+          : message.mentionAll && tags?.some((tag) => tag.threadId !== null)
+            ? "included you via @all."
+            : "addressed you.";
   const audience =
     place === "group"
       ? " Only post what others need: a decision, blocker or ask in one or two short sentences. Put user-facing details in your normal final reply (the DM), not the inbox. Point to your thread when there's more."
       : "";
-  return `[T3 ${place} mention · ${message.id}] ${origin} ${context} Keep your task unless the user redirects. React or stay silent if appropriate. To reply: t3_group_chat post, room ${place}, replyTo ${message.id}.${audience} Never share private work.${quote}\n${prompt}`;
+  return `[T3 ${place} mention · ${message.id}] ${origin} ${context}${message.handoffScope ? " Handoff id (data): " + JSON.stringify(message.handoffScope) + ". Inspect with t3_group_handoff." : ""} Keep your task unless the user redirects. React or stay silent if appropriate. To reply: t3_group_chat post, room ${place}, replyTo ${message.id}.${audience} Never share private work.${quote}\n${prompt}`;
 };
 
 const deliver = Effect.fn("GroupChat.deliver")(function* (
@@ -319,11 +322,15 @@ const deliver = Effect.fn("GroupChat.deliver")(function* (
 ) {
   const target = yield* liveThread(threads, id);
   // A recipient can settle while we deliver the broadcast to earlier members.
-  if (message.mentionAll && (target.settledAt || target.settledOverride === "settled"))
+  if (
+    (message.mentionAll || !message.mentions.length) &&
+    (target.settledAt || target.settledOverride === "settled")
+  )
     return "skipped";
   if ("groupId" in room ? target.group?.id !== room.groupId : id !== room.threadId)
     return yield* error("The mentioned thread is not in this chat.");
   const key = groupChatKey(room);
+  if (message.routedToPin && groupPinStatus(target) !== "idle") return false;
   const limit = yield* DispatchModeLimit;
   if (limit && exceededDispatchModeLimit(limit, target)) return false;
   // One automatic wake per recipient per user post. Agent-to-agent mentions cannot loop indefinitely.
@@ -342,7 +349,7 @@ const deliver = Effect.fn("GroupChat.deliver")(function* (
     messageId: MessageId.make(requestId),
     text: source + message.text,
     attachments: message.attachments ?? [],
-    mode: "auto",
+    mode: message.routedToPin ? "idle" : "auto",
     ...(message.author.threadId === null
       ? { createdBy: "user" as const, creationSource: "web" as const }
       : {
@@ -459,22 +466,13 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
         const updated = { ...message, reactions };
         yield* sql`UPDATE group_chat_messages SET payload=${encode(updated)} WHERE seq=${message.seq}`;
         yield* mark(sql, key, message.seq);
-        if ("groupId" in room && message.author.threadId && message.author.threadId !== actorId)
-          yield* recordAttention(
-            sql,
-            key,
-            message.author.threadId,
-            message.seq,
-            author.threadId,
-            action.emoji ? "reaction" : "remove",
-          );
         return { message: updated, deliver: false };
       }
       const all = action.type === "post" && action.mentions === "all";
       if (all && !("groupId" in room)) return yield* error("@all is for groups only.");
       const mentions =
         action.type === "post" && action.mentions !== "all" ? [...new Set(action.mentions)] : [];
-      const targets = all
+      let targets = all
         ? members
             .filter(
               (member) =>
@@ -519,7 +517,43 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
         return yield* error("Only a user can share a private transcript.");
       const shared =
         action.type === "share" ? yield* liveThread(threads, action.threadId) : undefined;
+      // A human reply addresses the original author without inventing a visible @mention.
+      const replyAuthor = original?.reply?.author.threadId ?? source?.author.threadId;
+      if (
+        action.type === "post" &&
+        !actor &&
+        !all &&
+        !mentions.length &&
+        replyAuthor &&
+        "groupId" in room &&
+        (!ref || groupChatKey(ref.room) === key) &&
+        members.some((m) => m.id === replyAuthor && !m.settledAt && m.settledOverride !== "settled")
+      )
+        targets = [replyAuthor];
+      let routedToPin: ThreadId | undefined;
+      if (
+        "groupId" in room &&
+        action.type === "post" &&
+        !actor &&
+        !original &&
+        !ref &&
+        !all &&
+        !mentions.length
+      ) {
+        const [head] = yield* sql<{
+          pin: ThreadId | null;
+        }>`SELECT json_extract(work_json,'$.pinnedThreadId') AS pin FROM group_chat_heads WHERE room=${key}`;
+        const pin = members.find((member) => member.id === head?.pin);
+        if (pin && !pin.settledAt && pin.settledOverride !== "settled") {
+          routedToPin = pin.id;
+          targets = [pin.id];
+        }
+      }
       const payload: GroupChatMessage = {
+        ...(action.type === "post" && action.handoffScope
+          ? { handoffScope: action.handoffScope }
+          : {}),
+        ...(routedToPin ? { routedToPin } : {}),
         id: action.id,
         seq: 0,
         author,
@@ -579,22 +613,37 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           return { message: prior, deliver: false, duplicate: true };
         }
         yield* mark(sql, key, row.seq);
-        // Only an original, unaddressed user post can request a plan. Duplicates returned above.
-        if (
-          "groupId" in room &&
-          action.type === "post" &&
-          !actor &&
-          !original &&
-          !ref &&
-          !bare &&
-          !all &&
-          !mentions.length
-        )
-          yield* recordGroupRequest(sql, room.groupId, action.id);
+        if (action.type === "post" && action.handoffScope) {
+          if (
+            !actorId ||
+            !("groupId" in room) ||
+            all ||
+            targets.length !== 1 ||
+            !action.text.trim()
+          )
+            return yield* error("A handoff needs one group recipient and a description.");
+          const work = yield* readGroupWork(sql, room.groupId);
+          if (work.items.some((i) => i.id === action.handoffScope))
+            return yield* error("Scope already claimed. Inspect the existing handoff.");
+          yield* changeGroupWork(
+            sql,
+            room.groupId,
+            work.revision,
+            {
+              type: "create",
+              id: action.handoffScope,
+              title: action.text.trim().slice(0, 160).trim(),
+              sourceMessageId: action.id,
+              ownerId: targets[0],
+            },
+            actorId,
+          );
+        }
         if (original)
           yield* sql`UPDATE group_chat_heads SET rewind_seq=${row.seq} WHERE room=${key}`;
         const recipient = payload.reply?.author.threadId;
         if (
+          actorId &&
           recipient &&
           recipient !== actorId &&
           !all &&
@@ -603,7 +652,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           ref &&
           groupChatKey(ref.room) === key
         )
-          yield* recordAttention(sql, key, recipient, row.seq, author.threadId, "reply");
+          yield* recordAttention(sql, key, recipient, row.seq, actorId);
         return { message: { ...payload, seq: row.seq }, deliver: targets.length > 0 };
       });
       if (!edit || !original) return yield* persist;

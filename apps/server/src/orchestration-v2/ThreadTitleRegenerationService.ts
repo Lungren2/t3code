@@ -4,6 +4,7 @@ import {
   CommandId,
   type ChatAttachment,
   type MessageId,
+  type ProviderInstanceId,
   type OrchestrationV2AppThread,
   type OrchestrationV2ConversationMessage,
   type RunId,
@@ -38,6 +39,7 @@ export class ThreadTitleRegenerationService extends Context.Service<
       readonly requestId: CommandId;
       readonly kind:
         | { readonly type: "initial"; readonly messageId: MessageId }
+        | { readonly type: "bio"; readonly runId: RunId; readonly instanceId: ProviderInstanceId }
         | { readonly type: "regenerate" };
     }) => Effect.Effect<
       void,
@@ -155,9 +157,92 @@ const make = Effect.gen(function* () {
       : { title, history: context.message };
   });
 
+  const refreshBio = Effect.fn("ThreadTitleRegenerationService.refreshBio")(function* (
+    threadId: ThreadId,
+    runId: RunId,
+    instanceId: ProviderInstanceId,
+    requestId: CommandId,
+  ) {
+    const shell = yield* threads.getThreadShell(threadId);
+    if (
+      !shell ||
+      shell.deletedAt ||
+      shell.providerInstanceId !== instanceId ||
+      shell.latestRunId !== runId ||
+      shell.status !== "completed" ||
+      shell.latestRunBackgroundWake ||
+      shell.lineage.sideChat
+    )
+      return;
+    const { messages, thread } = yield* threads.getThreadRecords(threadId, ["messages"], {
+      messageRunIds: [runId],
+      messageRoles: ["user", "assistant"],
+    });
+    if (thread.providerInstanceId !== instanceId) return;
+    const user = messages.find((m) => m.role === "user");
+    const reply = messages.findLast((m) => m.role === "assistant" && !m.streaming && m.text.trim());
+    if (
+      !user ||
+      user.createdBy !== "user" ||
+      user.notification ||
+      user.idleCompaction ||
+      user.scheduledTaskId ||
+      user.workflowScript ||
+      user.senderThreadId ||
+      user.delegatedCompletion ||
+      !reply ||
+      /^(?:ok(?:ay)?|thanks|noted|acknowledged|no (?:updates?|changes?)|still waiting|done)[.! ]*$/iu.test(
+        reply.text.trim(),
+      )
+    )
+      return;
+    const project = yield* projects.get(thread.projectId);
+    if (Option.isNone(project)) return;
+    const context = formatThreadTitleContext([user, reply]);
+    const result = yield* textGeneration
+      .generateThreadTitle({
+        cwd: project.value.workspaceRoot,
+        projectId: thread.projectId,
+        message: context.message,
+        linkedContext: "",
+        previousTitle: thread.dmBio ?? thread.title,
+        instructions:
+          "Describe the latest concrete outcome for the user in one short phrase. Exclude private details, identifiers, counts and monitoring chatter. If nothing changed, return the previous title.",
+        exactCodexModel: true,
+        modelSelection: {
+          instanceId: thread.providerInstanceId,
+          model: "gpt-6-luna",
+          options: [{ id: "reasoningEffort", value: "low" }],
+        },
+      })
+      .pipe(
+        Effect.catch(() =>
+          Effect.logWarning("Luna unavailable for DM bio; keeping prior status", { threadId }).pipe(
+            Effect.as(undefined),
+          ),
+        ),
+      );
+    const text = result?.title.trim();
+    if (!text || text === "New thread" || text === (thread.dmBio ?? thread.title)) return;
+    yield* threads.dispatch({
+      type: "thread.title.regeneration.complete",
+      commandId: CommandId.make(`${requestId}:complete`),
+      threadId,
+      requestId,
+      bio: { runId, text },
+    });
+  });
+
   const execute: ThreadTitleRegenerationService["Service"]["execute"] = Effect.fn(
     "ThreadTitleRegenerationService.execute",
   )(function* (input) {
+    if (input.kind.type === "bio")
+      return yield* refreshBio(
+        input.threadId,
+        input.kind.runId,
+        input.kind.instanceId,
+        input.requestId,
+      );
     const outcome: Outcome | { readonly status: "stale" } = yield* Effect.gen(function* () {
       const projection = yield* threads.getThreadRecords(
         input.threadId,
@@ -260,7 +345,7 @@ const make = Effect.gen(function* () {
     if (outcome.status === "stale") {
       return;
     }
-    yield* complete({ ...input, outcome });
+    yield* complete({ ...input, kind: input.kind, outcome });
   });
 
   return ThreadTitleRegenerationService.of({ execute });
