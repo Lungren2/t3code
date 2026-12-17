@@ -35,6 +35,43 @@ const nextPublishedState = (emit: () => void) =>
   });
 
 describe("DesktopUpdates", () => {
+  it.effect("stages a fork release on the startup poll without interrupting work", () => {
+    const harness = makeHarness({
+      platform: "win32",
+      appUpdateYml:
+        "provider: github\nowner: Lungren2\nrepo: t3code\nreleaseType: release\nupdaterCacheDirName: codex-dev-desktop-updater\npublisherName:\n  - Example publisher\n",
+      checkForUpdates: Effect.sync(() => harness.emit("update-available", { version: "1.2.4" })),
+      downloadUpdate: Effect.sync(() => harness.emit("update-downloaded", { version: "1.2.4" })),
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* TestClock.adjust("15 seconds");
+        assert.equal(harness.downloadCount(), 1);
+        assert.equal((yield* updates.getState).downloadedVersion, "1.2.4");
+        assert.equal(harness.quitAndInstalls(), 0);
+        assert.deepEqual(harness.installSteps, []);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
+  it.effect("allows only the signed fork feed and its isolated cache", () =>
+    Effect.gen(function* () {
+      const feed =
+        "provider: github\nowner: Lungren2\nrepo: t3code\nreleaseType: release\nupdaterCacheDirName: codex-dev-desktop-updater\npublisherName:\n  - Example publisher\n";
+      assert.isTrue(yield* DesktopUpdates.isCodexDevFeed(feed));
+      for (const bad of [
+        feed.replace("Lungren2", "pingdotgg"),
+        feed.replace("codex-dev-desktop-updater", "t3code-updater"),
+        feed.split("publisherName:")[0]!,
+        feed.replace("Example publisher", "null"),
+        feed + "host: example.com\n",
+        feed + "owner: another\n",
+      ])
+        assert.isFalse(yield* DesktopUpdates.isCodexDevFeed(bad));
+    }),
+  );
   it.effect("updates Linux .deb installs and leaves other non-AppImage installs off", () =>
     Effect.gen(function* () {
       const linuxState = (packageType: string | undefined) =>

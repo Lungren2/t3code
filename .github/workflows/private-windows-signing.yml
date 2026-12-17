@@ -1,0 +1,113 @@
+name: Codex Dev - private Windows signing
+
+# To request a draft, commit a new stable X.Y.Z to this file on the signing
+# branch. Review the entire SHA before approving its deployment. Never publish.
+on:
+  push:
+    branches: [codex/private-windows-signing]
+    paths: [.github/codex-dev-draft.version]
+
+permissions: {}
+concurrency:
+  group: codex-dev-private-signing
+  cancel-in-progress: false
+
+jobs:
+  draft:
+    if: >-
+      github.repository == 'Lungren2/t3code' &&
+      github.actor_id == github.repository_owner_id &&
+      !github.event.created && !github.event.deleted && !github.event.forced
+    environment: codex-dev-windows-signing
+    permissions:
+      contents: write # gh release create --draft; no public workflow artifacts
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 64
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - name: Validate draft request
+        env:
+          SIGNER_PIN: ${{ vars.CODEX_DEV_CERT_SHA256 }}
+        run: |
+          $version = (Get-Content -Raw -LiteralPath '.github/codex-dev-draft.version').Trim()
+          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected stable X.Y.Z' }
+          if ($env:SIGNER_PIN -cnotmatch '^[A-F0-9]{64}$') { throw 'Missing certificate pin' }
+          "EXPECTED_SHA256=$env:SIGNER_PIN" >> $env:GITHUB_ENV
+          "T3CODE_DESKTOP_VERSION=$version" >> $env:GITHUB_ENV
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - name: Test packaging and updater
+        run: >-
+          vp test run scripts/build-desktop-artifact.test.ts
+          apps/desktop/src/updates/DesktopUpdates.test.ts
+          -t 'DesktopUpdates|Codex Dev OTA|signs Windows builds|omits update feeds'
+      - name: Load pinned non-exportable signer into the runner's personal store
+        env:
+          PFX_BASE64: ${{ secrets.CODEX_DEV_PFX_BASE64 }}
+          PFX_PASSWORD: ${{ secrets.CODEX_DEV_PFX_PASSWORD }}
+        run: |
+          $pfx = [Convert]::FromBase64String($env:PFX_BASE64)
+          $password = $env:PFX_PASSWORD.Trim()
+          Remove-Item Env:PFX_BASE64, Env:PFX_PASSWORD
+          $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            $pfx, $password, [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]'UserKeySet,PersistKeySet')
+          try {
+            if (!$cert.HasPrivateKey -or $cert.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256) { throw 'Unexpected signer' }
+            if ($cert.NotBefore -gt (Get-Date) -or $cert.NotAfter -le (Get-Date)) { throw 'Signer is outside its validity period' }
+            if (Test-Path "Cert:\CurrentUser\My\$($cert.Thumbprint)") { throw 'Expected a fresh runner' }
+            $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My','CurrentUser')
+            try {
+              $store.Open('ReadWrite')
+              $store.Add($cert)
+              "CODEX_DEV_SIGNING_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+            } finally { $store.Dispose() }
+          } finally { $cert.Dispose(); [Array]::Clear($pfx) }
+      - name: Build signed Windows installer without publishing
+        env:
+          CODEX_DEV_DESKTOP_OTA: "true"
+          T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
+        run: >-
+          vp run dist:desktop:artifact --platform win --target nsis --arch x64
+          --signed --output-dir "$env:RUNNER_TEMP/codex-draft"
+      - name: Remove signing key
+        if: always() && env.CODEX_DEV_SIGNING_THUMBPRINT != ''
+        run: |
+          $cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$env:CODEX_DEV_SIGNING_THUMBPRINT"
+          if ($cert.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256) { throw 'Unexpected certificate' }
+          Remove-Item -LiteralPath $cert.PSPath -DeleteKey
+      - name: Check installer identity, timestamp and update digest
+        working-directory: ${{ runner.temp }}/codex-draft
+        run: |
+          $file = "Codex-Dev-Desktop-$env:T3CODE_DESKTOP_VERSION-x64.exe"
+          $sig = Get-AuthenticodeSignature -LiteralPath $file
+          # The runner does not trust our private root. Match the exact signing
+          # certificate without installing trust; the client still requires Windows trust.
+          if (!$sig.SignerCertificate -or $sig.SignerCertificate.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256 -or
+              !$sig.TimeStamperCertificate -or $sig.Status -notin 'Valid','NotTrusted','UnknownError') { throw 'Signer, timestamp or file mismatch' }
+          $hash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $file -Algorithm SHA512).Hash))
+          $manifest = Get-Content -LiteralPath latest.yml
+          if ($manifest -cnotcontains "sha512: $hash" -or $manifest -cnotcontains "path: $file" -or
+              $manifest -cnotcontains "version: $env:T3CODE_DESKTOP_VERSION" -or !(Test-Path -LiteralPath "$file.blockmap")) {
+            throw 'Unexpected OTA metadata'
+          }
+      - name: Save only the installer, blockmap and feed in an unpublished draft
+        working-directory: ${{ runner.temp }}/codex-draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $file = "Codex-Dev-Desktop-$env:T3CODE_DESKTOP_VERSION-x64.exe"
+          gh release create "v$env:T3CODE_DESKTOP_VERSION" $file "$file.blockmap" latest.yml --draft --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "Codex Dev Desktop $env:T3CODE_DESKTOP_VERSION" --notes "Private Windows signing candidate. Verify on an approved device before publishing."

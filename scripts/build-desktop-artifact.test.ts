@@ -999,6 +999,96 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     );
   });
 
+  it.effect(
+    "requires a signed stable installer and overrides upstream publishing for Codex Dev OTA",
+    () =>
+      Effect.gen(function* () {
+        const release = (target: string, signed: boolean, version = "1.2.4") =>
+          createBuildConfig(
+            "win",
+            target,
+            version,
+            signed,
+            false,
+            undefined,
+            undefined,
+            false,
+            "x64",
+          );
+        assert.isTrue(yield* Effect.isFailure(release("dir", true)));
+        assert.isTrue(yield* Effect.isFailure(release("nsis", false)));
+        assert.isTrue(yield* Effect.isFailure(release("nsis", true, "1.2.4-preview.20261217.1")));
+        const config = yield* release("nsis", true);
+        assert.deepStrictEqual(config.publish, [
+          { provider: "github", owner: "Lungren2", repo: "t3code", releaseType: "release" },
+        ]);
+        assert.equal(config.forceCodeSigning, true);
+        assert.equal((config.win as Record<string, unknown>).verifyUpdateCodeSignature, true);
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provide(
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({
+              env: {
+                CODEX_DEV_DESKTOP_OTA: "true",
+                GITHUB_REPOSITORY: "pingdotgg/t3code",
+                AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: "Example publisher",
+                AZURE_TRUSTED_SIGNING_ENDPOINT: "https://eus.codesigning.azure.net/",
+                AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: "profile",
+                AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: "account",
+              },
+            }),
+          ),
+        ),
+      ),
+  );
+  it.effect("selects only the pinned Windows store signer for private Codex Dev OTA", () =>
+    Effect.gen(function* () {
+      const thumbprint = "ab".repeat(20);
+      const build = (overrides: Record<string, string>, platform = "win32") =>
+        createBuildConfig(
+          "win",
+          "nsis",
+          "1.2.4",
+          true,
+          false,
+          undefined,
+          undefined,
+          false,
+          "x64",
+        ).pipe(
+          Effect.provideService(HostProcess.Platform, platform),
+          Effect.provide(
+            ConfigProvider.layer(
+              ConfigProvider.fromEnv({
+                env: {
+                  CODEX_DEV_DESKTOP_OTA: "true",
+                  CODEX_DEV_SIGNING_THUMBPRINT: thumbprint,
+                  ...overrides,
+                },
+              }),
+            ),
+          ),
+        );
+      const config = yield* build({});
+      const win = config.win as Record<string, unknown>;
+      assert.notProperty(win, "azureSignOptions");
+      assert.deepStrictEqual(win.signtoolOptions, {
+        certificateSha1: thumbprint.toUpperCase(),
+        signingHashAlgorithms: ["sha256"],
+        rfc3161TimeStampServer: "http://timestamp.digicert.com",
+      });
+      assert.equal(win.verifyUpdateCodeSignature, true);
+      assert.equal(config.forceCodeSigning, true);
+      assert.isTrue(
+        yield* Effect.isFailure(build({ CODEX_DEV_SIGNING_THUMBPRINT: "not-a-thumbprint" })),
+      );
+      assert.isTrue(yield* Effect.isFailure(build({ CODEX_DEV_DESKTOP_OTA: "false" })));
+      assert.isTrue(yield* Effect.isFailure(build({ ELECTRON_BUILDER_OFFLINE: "true" })));
+      assert.isTrue(yield* Effect.isFailure(build({}, "linux")));
+    }),
+  );
+
   it.effect("signs Windows builds with signtool on Windows and the jsign hook elsewhere", () =>
     Effect.gen(function* () {
       const signedWinConfig = (hostPlatform: string) =>

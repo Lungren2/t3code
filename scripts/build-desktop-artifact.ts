@@ -288,6 +288,15 @@ const InvalidMockUpdateServerPortReason = Schema.Literals([
   "out-of-range",
 ]);
 
+export class CodexDevOtaConfigError extends Schema.TaggedError<CodexDevOtaConfigError>()(
+  "CodexDevOtaConfigError",
+  { reason: Schema.String },
+) {
+  override get message() {
+    return this.reason;
+  }
+}
+
 export class InvalidMockUpdateServerPortError extends Schema.TaggedError<InvalidMockUpdateServerPortError>()(
   "InvalidMockUpdateServerPortError",
   {
@@ -2897,9 +2906,47 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     ],
   };
   const updateChannel = resolveDesktopUpdateChannel(version);
+  const codexOta = yield* Config.Boolean("CODEX_DEV_DESKTOP_OTA").pipe(Config.withDefault(false));
+  const privateSigner = yield* Config.String("CODEX_DEV_SIGNING_THUMBPRINT").pipe(Config.option);
+  if (
+    Option.isSome(privateSigner) &&
+    (!codexOta || !/^[a-fA-F0-9]{40}$/.test(privateSigner.value))
+  ) {
+    return yield* new CodexDevOtaConfigError({
+      reason: "Private signing requires Codex Dev OTA and a 40-hex Windows certificate thumbprint.",
+    });
+  }
   // Missing publish config infers a GitHub feed from tokens; staging has no repository, so manifest generation would crash.
   buildConfig.publish = null;
-  if (!isDesktopPreviewVersion(version)) {
+  if (codexOta) {
+    // This enables update metadata, not publishing. electron-builder still runs with --publish never.
+    if (
+      platform !== "win" ||
+      target !== "nsis" ||
+      arch !== "x64" ||
+      !signed ||
+      mockUpdates ||
+      !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) ||
+      (yield* HostProcess.Platform) !== "win32"
+    ) {
+      return yield* new CodexDevOtaConfigError({
+        reason: "Use a signed Windows x64 NSIS build on Windows with a stable X.Y.Z version.",
+      });
+    }
+    if (
+      Option.isNone(privateSigner) &&
+      !(yield* AzureTrustedSigningOptionsConfig).publisherName.trim()
+    ) {
+      return yield* new CodexDevOtaConfigError({
+        reason: "A Windows code-signing publisher is required.",
+      });
+    }
+    buildConfig.publish = [
+      { provider: "github", owner: "Lungren2", repo: "t3code", releaseType: "release" },
+    ];
+    buildConfig.forceCodeSigning = true;
+    buildConfig.artifactName = "Codex-Dev-Desktop-${version}-${arch}.${ext}";
+  } else if (platform !== "win" && !isDesktopPreviewVersion(version)) {
     const publishConfig = yield* resolveGitHubPublishConfig(updateChannel);
     if (publishConfig) {
       buildConfig.publish = [publishConfig];
@@ -3051,6 +3098,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   if (platform === "win") {
     buildConfig.npmRebuild = false;
     buildConfig.nsis = {
+      ...(codexOta ? { createDesktopShortcut: false, runAfterFinish: false } : {}),
       differentialPackage: true,
       include: "apps/desktop/resources/installer.nsh",
     };
@@ -3061,8 +3109,25 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       signExts: [".node", ".dll"],
       // Resource editing sets product icons even when code signing is disabled.
       signAndEditExecutable: true,
+      ...(codexOta ? { verifyUpdateCodeSignature: true } : {}),
     };
-    if (signed && (yield* HostProcess.Platform) === "win32") {
+    if (Option.isSome(privateSigner)) {
+      if (
+        (yield* Config.String("ELECTRON_BUILDER_OFFLINE").pipe(Config.withDefault("false"))) ===
+        "true"
+      ) {
+        return yield* new CodexDevOtaConfigError({
+          reason: "Private releases require timestamping.",
+        });
+      }
+      // The thumbprint selects one store entry. SignTool signs with SHA-256;
+      // electron-builder derives the updater publisher from the selected certificate.
+      winConfig.signtoolOptions = {
+        certificateSha1: privateSigner.value.toUpperCase(),
+        signingHashAlgorithms: ["sha256"],
+        rfc3161TimeStampServer: "http://timestamp.digicert.com",
+      };
+    } else if (signed && (yield* HostProcess.Platform) === "win32") {
       winConfig.azureSignOptions = yield* AzureTrustedSigningOptionsConfig;
     } else if (signed) {
       const path = yield* Path.Path;
@@ -4119,7 +4184,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       ? path.join(stageAppDir, WINDOWS_SERVER_RESOURCE_SOURCE_DIR, WINDOWS_SERVER_ASAR_RESOURCE)
       : undefined;
   const stagePackageJson: StagePackageJson = {
-    name: "t3code",
+    // electron-builder keys its updater cache by package name, not the Windows app ID.
+    name: (yield* Config.Boolean("CODEX_DEV_DESKTOP_OTA").pipe(Config.withDefault(false)))
+      ? "codex-dev-desktop"
+      : "t3code",
     version: appVersion,
     buildVersion: appVersion,
     t3codeCommitHash: commitHash,
@@ -4237,11 +4305,12 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
     buildEnv.XZ_DEFAULTS = "-T0";
   }
   if (options.platform === "win") {
-    // Windows signs only through Azure Trusted Signing. Off Windows,
-    // electron-builder's signtool manager would read CSC_LINK (the macOS
-    // certificate) as a Windows certificate.
+    // Windows uses Azure or an explicitly selected certificate store entry.
+    // Never fall back to a file-based identity from the build environment.
     delete buildEnv.CSC_LINK;
     delete buildEnv.CSC_KEY_PASSWORD;
+    delete buildEnv.WIN_CSC_LINK;
+    delete buildEnv.WIN_CSC_KEY_PASSWORD;
   }
   if (!options.signed) {
     buildEnv.CSC_IDENTITY_AUTO_DISCOVERY = "false";
@@ -4429,7 +4498,7 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
   ),
   signed: Flag.Boolean("signed").pipe(
     Flag.withDescription(
-      "Enable signing/notarization discovery; Windows uses Azure Trusted Signing (env: T3CODE_DESKTOP_SIGNED).",
+      "Enable signing/notarization; Windows uses Azure or CODEX_DEV_SIGNING_THUMBPRINT for private OTA (env: T3CODE_DESKTOP_SIGNED).",
     ),
     Flag.optional,
   ),

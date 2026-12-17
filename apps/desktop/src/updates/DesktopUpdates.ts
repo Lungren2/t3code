@@ -24,6 +24,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -300,6 +301,23 @@ export function describeUpdateErrorCause(cause: unknown): string {
   }
 }
 
+// Match the flat GitHub metadata emitted by our NSIS target. Do not silently fall back
+// to an upstream feed or to an unsigned download when package metadata is incomplete.
+const forkFeed = fromYaml(
+  Schema.Struct({
+    provider: Schema.Literal("github"),
+    owner: Schema.Literal("Lungren2"),
+    repo: Schema.Literal("t3code"),
+    releaseType: Schema.optional(Schema.Literal("release")),
+    updaterCacheDirName: Schema.Literal("codex-dev-desktop-updater"),
+    publisherName: Schema.NonEmptyArray(
+      Schema.String.check(Schema.isTrimmed(), Schema.isMinLength(1)),
+    ),
+  }),
+);
+export const isCodexDevFeed = (raw: string) =>
+  Schema.decodeEffect(forkFeed, { onExcessProperty: "error" })(raw).pipe(Effect.isSuccess);
+
 function parseAppUpdateYml(raw: string): Effect.Effect<Option.Option<AppUpdateYmlConfig>> {
   const entries: Record<string, string> = {};
   for (const line of raw.split("\n")) {
@@ -408,7 +426,11 @@ export const make = Effect.gen(function* () {
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
   const policy = yield* DesktopUpdatePolicy.DesktopUpdatePolicy;
   // Any user can set the mock flag, so it never replaces an administrator's update source.
-  const mockUpdates = config.mockUpdates && policy.message === null;
+  const forkInstaller =
+    environment.isPackaged &&
+    environment.platform === "win32" &&
+    environment.displayName === "Codex Dev Desktop";
+  const mockUpdates = !forkInstaller && config.mockUpdates && policy.message === null;
 
   const appUpdateYmlConfigRef = yield* Ref.make<Option.Option<AppUpdateYmlConfig>>(Option.none());
   const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
@@ -473,7 +495,12 @@ export const make = Effect.gen(function* () {
     Effect.flatMap(
       Option.match({
         onNone: () => Effect.succeed(Option.none<AppUpdateYmlConfig>()),
-        onSome: parseAppUpdateYml,
+        onSome: (raw) =>
+          forkInstaller
+            ? Effect.flatMap(isCodexDevFeed(raw), (valid) =>
+                valid ? parseAppUpdateYml(raw) : Effect.succeed(Option.none<AppUpdateYmlConfig>()),
+              )
+            : parseAppUpdateYml(raw),
       }),
     ),
   );
@@ -490,9 +517,10 @@ export const make = Effect.gen(function* () {
       : false;
 
   const hasUpdateFeedConfig = Ref.get(appUpdateYmlConfigRef).pipe(
-    Effect.map(
-      (appUpdateYmlConfig) =>
-        Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
+    Effect.map((appUpdateYmlConfig) =>
+      forkInstaller
+        ? Option.isSome(appUpdateYmlConfig) && policy.feedUrl === undefined
+        : Option.isSome(appUpdateYmlConfig) || mockUpdates || policy.feedUrl !== undefined,
     ),
   );
 
@@ -515,7 +543,7 @@ export const make = Effect.gen(function* () {
   // Without nightly, an install on that channel stays put until its user picks stable: moving it
   // silently would be a downgrade nobody asked for, and checking nightly would break the policy.
   const channelBlockedReason = (channel: DesktopUpdateChannel): Option.Option<string> =>
-    channel === "nightly" && !policy.allowNightly
+    channel === "nightly" && (forkInstaller || !policy.allowNightly)
       ? Option.some(
           `${policy.message ?? "Nightly updates are turned off on this machine."} Switch to the stable channel to keep getting updates.`,
         )
@@ -1159,9 +1187,18 @@ export const make = Effect.gen(function* () {
     poller: DesktopUpdatePollerError["poller"],
   ) {
     if (!(yield* checkForUpdates(poller))) return;
-    if (!(yield* Ref.get(lastCheckFailedRef))) return;
-    yield* Effect.sleep(AUTO_UPDATE_RETRY_DELAY);
-    if (yield* Ref.get(lastCheckFailedRef)) yield* checkForUpdates(`${poller}-retry`);
+    if (yield* Ref.get(lastCheckFailedRef)) {
+      yield* Effect.sleep(AUTO_UPDATE_RETRY_DELAY);
+      if (yield* Ref.get(lastCheckFailedRef)) yield* checkForUpdates(`${poller}-retry`);
+    }
+    // Stage only. The normal explicit install action retains its busy/backend checks.
+    if (
+      forkInstaller &&
+      policy.mode === "auto" &&
+      !(yield* Ref.get(lastCheckFailedRef)) &&
+      (yield* Ref.get(updateStateRef)).status === "available"
+    )
+      yield* downloadAvailableUpdate(false);
   });
 
   const forkPoller = (
@@ -1439,7 +1476,7 @@ export const make = Effect.gen(function* () {
           provider: "generic",
           url: `http://localhost:${config.mockUpdateServerPort}`,
         } as ElectronUpdater.ElectronUpdaterFeedUrl);
-      } else if (policy.feedUrl !== undefined) {
+      } else if (!forkInstaller && policy.feedUrl !== undefined) {
         // The administrator's mirror replaces the GitHub feed baked into app-update.yml.
         yield* electronUpdater.setFeedURL({
           provider: "generic",
