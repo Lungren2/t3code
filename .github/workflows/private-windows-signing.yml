@@ -104,6 +104,38 @@ jobs:
               $manifest -cnotcontains "version: $env:T3CODE_DESKTOP_VERSION" -or !(Test-Path -LiteralPath "$file.blockmap")) {
             throw 'Unexpected OTA metadata'
           }
+      - name: Rehearse installation on the disposable Windows runner
+        timeout-minutes: 5
+        working-directory: scripts
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "codex-draft/Codex-Dev-Desktop-$env:T3CODE_DESKTOP_VERSION-x64.exe"
+          $dest = Join-Path $env:RUNNER_TEMP 'codex-rehearsal'
+          if (Test-Path -LiteralPath $dest) { throw 'Expected a clean installation directory' }
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$dest" -WindowStyle Hidden -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
+          $app = Join-Path $dest 'Codex Dev Desktop.exe'
+          $sig = Get-AuthenticodeSignature -LiteralPath $app
+          if (!$sig.SignerCertificate -or $sig.SignerCertificate.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256 -or
+              !$sig.TimeStamperCertificate -or $sig.Status -notin 'Valid','NotTrusted','UnknownError') { throw 'Installed app signature mismatch' }
+          $resources = Join-Path $dest 'resources'
+          $feed = Get-Content -LiteralPath (Join-Path $resources 'app-update.yml')
+          $publisher = $sig.SignerCertificate.GetNameInfo('SimpleName', $false)
+          foreach ($line in @('provider: github','owner: Lungren2','repo: t3code','updaterCacheDirName: codex-dev-desktop-updater','publisherName:',"  - $publisher")) {
+            if ($feed -cnotcontains $line) { throw "Missing update setting: $line" }
+          }
+          $env:APP_RESOURCES = $resources
+          @'
+          import { extractFile } from '@electron/asar';
+          import { join } from 'node:path';
+          const pkg = file => JSON.parse(extractFile(join(process.env.APP_RESOURCES, file), 'package.json').toString());
+          const app = pkg('app.asar');
+          const server = pkg('server.asar');
+          if (app.name !== 'codex-dev-desktop' || app.version !== process.env.T3CODE_DESKTOP_VERSION ||
+              server.version !== app.version || !app.t3codeCommitHash || !process.env.GITHUB_SHA.startsWith(app.t3codeCommitHash)) {
+            throw Error('Installed app, commit or server version mismatch');
+          }
+          console.log('Clean install verified:', app.name, app.version, app.t3codeCommitHash);
+          '@ | node --input-type=module
       - name: Save only the installer, blockmap and feed in an unpublished draft
         working-directory: ${{ runner.temp }}/codex-draft
         env:
