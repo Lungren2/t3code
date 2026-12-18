@@ -7,6 +7,8 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ChatImageAttachment, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "./chatAttachment.ts";
+import { ModelSelection } from "./modelSelection.ts";
+import { RuntimeMode } from "./providerPolicy.ts";
 
 const Id = TrimmedNonEmptyString.check(Schema.isMaxLength(160));
 export const GROUP_CHAT_MESSAGE_MAX_CHARS = 8000;
@@ -27,6 +29,12 @@ const Excerpt = Schema.Struct({ id: Id, author: Author, text: Schema.String });
 export const GroupChatReaction = Schema.Struct({ author: Author, emoji: Schema.String });
 const Reference = Schema.Struct({ room: GroupChatRoom, id: Id });
 export const GroupChatMentions = Schema.Array(ThreadId).check(Schema.isMaxLength(8));
+export const GroupIntroductionExamples = Schema.Array(Id).check(Schema.isMaxLength(3));
+const Introduction = Schema.Struct({
+  threadId: ThreadId,
+  name: TrimmedNonEmptyString,
+  status: Schema.Literals(["waiting", "guided", "independent", "missed"]),
+});
 export const GROUP_CHAT_MAX_INLINE_MENTIONS = 32;
 /** UTF-16 [start, end) in the trimmed message, including @. A null target is @all. */
 export const GroupChatInlineMention = Schema.Struct({
@@ -78,6 +86,8 @@ export const GroupChatMessage = Schema.Struct({
   mentions: GroupChatMentions,
   handoffScope: Schema.optional(Id),
   routedToPin: Schema.optional(ThreadId),
+  introduction: Schema.optional(Introduction),
+  exampleIds: Schema.optional(GroupIntroductionExamples),
   inlineMentions: Schema.optional(InlineMentions),
   mentionAll: Schema.optional(Schema.Literal(true)),
   mentionOnly: Schema.optional(Schema.Literal(true)),
@@ -259,7 +269,22 @@ export const GroupChatInput = Schema.Struct({
       id: Id,
     }),
     Schema.Struct({
+      type: Schema.Literal("introduce"),
+      id: Id,
+      text: Text,
+      threadId: ThreadId,
+      guideId: Schema.NullOr(ThreadId),
+      create: Schema.optional(
+        Schema.Struct({
+          source: ThreadId,
+          modelSelection: ModelSelection,
+          runtimeMode: RuntimeMode,
+        }),
+      ),
+    }),
+    Schema.Struct({
       type: Schema.Literal("post"),
+      exampleIds: Schema.optional(GroupIntroductionExamples),
       handoffScope: Schema.optional(Id),
       edit: Schema.optional(Schema.Struct({ id: Id, token: Id })),
       id: Id,
@@ -313,6 +338,7 @@ export const GroupChatHeads = Schema.Array(
     receiptVersion: Schema.optional(NonNegativeInt),
     favoriteVersion: Schema.optional(NonNegativeInt),
     pinnedThreadId: Schema.optional(Schema.NullOr(ThreadId)),
+    introducing: Schema.optional(Schema.Array(ThreadId)),
     workRevision: Schema.optional(NonNegativeInt),
     rewindSeq: Schema.optional(PositiveInt),
     // Transient provider acceptances, not messages. Match against the live thread shell.

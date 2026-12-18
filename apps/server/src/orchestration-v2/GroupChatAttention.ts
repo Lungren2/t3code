@@ -16,6 +16,7 @@ import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ordinaryChatWrite } from "./GroupChatEdit.ts";
+import { recoverIntroductions } from "./GroupIntroductions.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 
 const mode = Schema.fromJsonString(
@@ -185,15 +186,29 @@ export const sweepAttention = Effect.fn("GroupChat.sweepAttention")(function* (
   }
 });
 
-export const layer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const scheduler = yield* Scheduler.Scheduler;
-    const sql = yield* SqlClient.SqlClient;
-    const threads = yield* ThreadManagement.ThreadManagementService;
-    const settings = yield* ServerSettings.ServerSettingsService;
-    yield* scheduler.register(
-      "group-chat-attention",
-      sweepAttention(sql, threads, settings.getSettings),
-    );
-  }),
-);
+export const layer = (notify: () => Effect.Effect<unknown>) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const scheduler = yield* Scheduler.Scheduler;
+      const sql = yield* SqlClient.SqlClient;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      yield* scheduler.register(
+        "group-chat-attention",
+        sweepAttention(sql, threads, settings.getSettings),
+      );
+      yield* scheduler.register(
+        "group-introductions",
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          const [due] = yield* sql`SELECT 1 FROM group_introductions WHERE due_at<=${now} LIMIT 1`;
+          if (
+            due &&
+            (yield* settings.getSettings).threadGroupsEnabled &&
+            (yield* recoverIntroductions(sql, threads))
+          )
+            yield* notify();
+        }),
+      );
+    }),
+  );

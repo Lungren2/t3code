@@ -92,6 +92,8 @@ import { ROLLBACK_FAILED_MESSAGE } from "./CheckpointRollbackService.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import { DocumentText } from "../provider/DocumentText.ts";
 import { groupChat } from "./GroupChat.ts";
+import { makeGroupChatCatchUp } from "./GroupChatCatchUp.ts";
+import { fromRunner } from "@t3tools/provider-core/server/textGenerationOperations";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
@@ -1210,6 +1212,117 @@ const layerSharedApplicationDataPlaneTest = Layer.mergeAll(
 );
 
 it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
+  it.effect("a member starts from the pin's actual introduction, not the raw creation prompt", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const threads = yield* ThreadManagementService.ThreadManagementService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const catchUp = yield* makeGroupChatCatchUp.pipe(
+        Effect.provideService(
+          TextGeneration.TextGeneration,
+          fromRunner("unused", () => Effect.die("unexpected inference")),
+        ),
+      );
+      yield* settings.updateSettings({ threadGroupsEnabled: true });
+      const guide = ThreadId.make("studio-pin");
+      const member = ThreadId.make("studio-new");
+      const group = { id: "studio", name: "Studio" };
+      const room = { groupId: group.id };
+      const projectId = ProjectId.make("intro-project");
+      const cwd = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({
+        prefix: "intro-",
+      });
+      yield* seedProject({
+        projectId,
+        title: "Studio",
+        workspaceRoot: cwd,
+        defaultModelSelection: modelSelection,
+        createdAt: "2026-05-02T00:00:00.000Z",
+      });
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("studio-setup"),
+        createdBy: "user",
+        creationSource: "web",
+        threadId: guide,
+        projectId,
+        title: "Guide",
+        group,
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      yield* groupChat(sql, threads, {
+        room,
+        action: { type: "post", id: "problem", text: "The modal hid the reply.", mentions: [] },
+      });
+      yield* groupChat(sql, threads, {
+        room,
+        action: { type: "work", revision: 0, change: { type: "pin", threadId: guide } },
+      });
+      const action = {
+        type: "introduce",
+        id: "need",
+        threadId: member,
+        text: "Help us assign work in conversation.",
+        guideId: guide,
+        create: { source: guide, modelSelection, runtimeMode: "full-access" },
+      } as const;
+      yield* groupChat(sql, threads, { room, action });
+      yield* groupChat(sql, threads, { room, action });
+      assert.lengthOf((yield* orchestrator.getThreadProjection(member)).runs, 0);
+      const read = Effect.fn("test.readIntroduction")(function* (id: ThreadId) {
+        const projection = yield* orchestrator.getThreadProjection(id);
+        assert.lengthOf(projection.runs, 1);
+        const run = projection.runs[0]!;
+        const message = projection.messages.find((m) => m.id === run.userMessageId)!;
+        const delivery = yield* catchUp({
+          threadId: id,
+          messageId: message.id,
+          attemptId: run.activeAttemptId,
+          prompt: message.text,
+        });
+        assert.isDefined(delivery);
+        yield* delivery!.accepted;
+        yield* outbox.cancelUnsettled({
+          threadId: id,
+          effectTypes: ["provider-turn.start"],
+          reason: "provider boundary",
+        });
+        return delivery!.text;
+      });
+      assert.include(yield* read(guide), "exampleIds");
+      const answer = {
+        type: "post",
+        id: "experience",
+        text: "I built the dialog. I missed what people needed to see.",
+        reply: { room, id: action.id },
+        exampleIds: ["problem"],
+        mentions: [],
+      } as const;
+      yield* groupChat(sql, threads, { room, action: answer }, guide);
+      const prompt = yield* read(member);
+      assert.include(prompt, action.text);
+      assert.include(prompt, answer.text);
+      assert.include(prompt, "The modal hid the reply.");
+      assert.include(prompt, 'replyTo "experience"');
+      yield* groupChat(sql, threads, { room, action: answer }, guide);
+      assert.lengthOf((yield* orchestrator.getThreadProjection(member)).runs, 1);
+    }).pipe(
+      Effect.provideService(DocumentText, { ensure: () => Effect.undefined }),
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.fresh(Layer.merge(layerTest, SqlitePersistence.layerMemory)),
+          NodeServices.layer,
+          layerServerConfig,
+        ),
+      ),
+    ),
+  );
   const seedFailingRollbackThread = (name: string) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

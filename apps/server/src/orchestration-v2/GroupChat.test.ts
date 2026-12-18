@@ -35,6 +35,7 @@ import receipts from "../persistence/Migrations/137_GroupChatReceipts.ts";
 import previews from "../persistence/Migrations/138_GroupChatPreviews.ts";
 import favoritesMigration from "../persistence/Migrations/145_ChatFavorites.ts";
 import coordinationMigration from "../persistence/Migrations/144_GroupCoordination.ts";
+import introductions from "../persistence/Migrations/172_GroupIntroductions.ts";
 import pinMigration from "../persistence/Migrations/146_GroupPin.ts";
 import workMigration from "../persistence/Migrations/142_GroupWork.ts";
 import reads from "../persistence/Migrations/141_GroupChatReads.ts";
@@ -48,6 +49,7 @@ import { groupChat, groupChatHeads } from "./GroupChat.ts";
 import { trackGroupSteer, settleGroupSteer, clearGroupSteers } from "./GroupChatReads.ts";
 import { changeGroupWork, recordGroupRequest, saveGroupWork, readGroupWork } from "./GroupWork.ts";
 import { makeGroupChatCatchUp } from "./GroupChatCatchUp.ts";
+import { introductionContext, recoverIntroductions } from "./GroupIntroductions.ts";
 
 const groupLayer = Layer.mergeAll(
   ServerSettings.layerTest({ threadGroupsEnabled: true, groupChatCatchUpTokens: 4096 }),
@@ -70,6 +72,7 @@ const groupTables = Effect.gen(function* () {
   yield* previews;
   yield* workMigration;
   yield* pinMigration;
+  yield* introductions;
   yield* coordinationMigration;
   yield* favoritesMigration;
   return sql;
@@ -832,6 +835,56 @@ it.effect(
         inlineMentions: [{ start: 0, end: tag.length, threadId: joiningId }],
       });
       expect(wakes.slice(beforePin)).toEqual([a, b, b, joiningId]);
+      const intro = {
+        type: "introduce",
+        id: "introduction",
+        threadId: a,
+        guideId: joiningId,
+        text: "Why are people missing replies?",
+      } as const;
+      const beforeIntro = wakes.length;
+      expect(yield* Effect.isFailure(act(intro, b))).toBe(true);
+      yield* act(intro);
+      yield* act(intro);
+      expect(wakes.slice(beforeIntro)).toEqual([joiningId]);
+      expect(notices.at(-1)).toContain("exampleIds");
+      expect((yield* readHeads)[0]?.introducing).toEqual([a]);
+      const guideReply = {
+        type: "post",
+        id: "connect",
+        reply: { room, id: intro.id },
+        mentions: [a],
+        text: "Look at the earlier question. Who answered it?",
+      } as const;
+      expect(
+        yield* Effect.isFailure(act({ ...guideReply, exampleIds: ["private"] }, joiningId)),
+      ).toBe(true);
+      yield* act({ ...guideReply, exampleIds: [plain.id] }, joiningId);
+      expect(wakes.slice(beforeIntro)).toEqual([joiningId, a]);
+      expect(notices.at(-1)).toContain(guideReply.text);
+      expect(notices.at(-1)).toContain(plain.text);
+      expect(notices.at(-1)).toContain(intro.text);
+      expect(notices.at(-1)).not.toContain("Private context");
+      expect((yield* readHeads)[0]?.introducing).toBeUndefined();
+      const contribution = "The question was answered, but the reply was hidden.";
+      yield* act(
+        { ...plain, id: "perspective", text: contribution, reply: { room, id: guideReply.id } },
+        a,
+      );
+      const recall = yield* introductionContext(sql, "group:room", a);
+      expect(recall?.text).toContain(contribution);
+      expect(recall?.text).toContain(guideReply.text);
+      expect(yield* introductionContext(sql, "group:other", a)).toBeUndefined();
+      yield* act({ ...intro, id: "new-need", text: "Reconsider discoverability" });
+      yield* TestClock.adjust("6 seconds");
+      expect(yield* recoverIntroductions(sql, threads)).toBe(true);
+      expect(yield* recoverIntroductions(sql, threads)).toBe(false);
+      expect(wakes.slice(-2)).toEqual([joiningId, a]);
+      const fallback = yield* act({ ...intro, id: "independent", guideId: null });
+      expect(fallback.messages[0]?.introduction?.status).toBe("independent");
+      expect(wakes.slice(-2)).toEqual([a, a]);
+      yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.group') WHERE thread_id=${a}`;
+      expect(yield* introductionContext(sql, "group:room", a)).toBeUndefined();
     }).pipe(Effect.provide(groupLayer)),
 );
 

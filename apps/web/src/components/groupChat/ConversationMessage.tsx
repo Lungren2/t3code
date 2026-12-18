@@ -284,6 +284,8 @@ export function ConversationMessage({
   const emojis = [...new Set(message.reactions.map((r) => r.emoji))];
   const spans = message.inlineMentions;
   const inline = spans && spans.length > 0;
+  const introduction = message.introduction;
+  const guide = message.routedToPin && names.get(message.routedToPin);
   return (
     <article
       tabIndex={-1}
@@ -357,6 +359,17 @@ export function ConversationMessage({
               <ReplyPreview message={message.reply} names={names} />
             </button>
           )}
+          {introduction && (
+            <button
+              type="button"
+              disabled={!names.has(introduction.threadId)}
+              onClick={() => onOpen(introduction.threadId)}
+              className="flex max-w-full items-center gap-1.5 py-1 text-start text-xs font-medium enabled:cursor-pointer enabled:hover:underline"
+            >
+              <GroupAvatar id={introduction.threadId} badge />
+              <span className="truncate">{gt`Introducing ${{ name: introduction.name }}`}</span>
+            </button>
+          )}
           {message.attachments && message.attachments.length > 0 && (
             <GroupImages environmentId={environmentId} attachments={message.attachments} />
           )}
@@ -409,7 +422,19 @@ export function ConversationMessage({
                   headingLevelOffset={MESSAGE_HEADING_LEVEL}
                 />
               )}
+              {introduction && (
+                <div className="clear-both pt-1 text-xs text-group-ink/80">
+                  {introduction.status === "missed"
+                    ? gt`Couldn’t start · try /member again`
+                    : introduction.status === "independent"
+                      ? gt`Started independently`
+                      : introduction.status === "guided" && guide
+                        ? gt`Introduced by ${{ name: guide }}`
+                        : gt`Getting acquainted…`}
+                </div>
+              )}
               {mine &&
+                !introduction &&
                 message.routedToPin &&
                 !message.undelivered.includes(message.routedToPin) && (
                   <div className="clear-both pt-1 text-xs text-muted-foreground">
@@ -465,7 +490,7 @@ export function ConversationMessage({
                   <ChevronDownIcon />
                 </MenuTrigger>
                 <MenuPopup align="end">
-                  {mine && !message.forwarded && onEdit && (
+                  {mine && !message.forwarded && !introduction && onEdit && (
                     <MenuItem onClick={onEdit}>
                       <PencilIcon />
                       <T>Edit from here</T>

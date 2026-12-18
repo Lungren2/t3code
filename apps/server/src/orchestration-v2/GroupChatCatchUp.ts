@@ -11,6 +11,7 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { introductionContext } from "./GroupIntroductions.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { groupMentionPrompt, handlingChatMessage, recordChatReads } from "./GroupChat.ts";
@@ -30,7 +31,13 @@ interface CatchUpRequest {
   readonly steer?: boolean;
 }
 
-type CatchUpTarget = { room: string; seq: number; payload: string | null; fromUser: number };
+type CatchUpTarget = {
+  room: string;
+  seq: number;
+  payload: string | null;
+  fromUser: number;
+  joining?: ThreadId | null;
+};
 
 // The queue holds the actual request, not a copy of the room. Resolve at provider delivery so
 // queueing, fallback from steer to start, and a new member's first prompt use the same cursor.
@@ -71,22 +78,38 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
     const group = member.groupId ? groupChatKey({ groupId: member.groupId }) : null;
     const [target] = mentionId
       ? yield* sql<CatchUpTarget>`
-        SELECT room,seq,payload,from_user AS fromUser FROM group_chat_messages
+        SELECT room,seq,payload,from_user AS fromUser, json_extract(payload,'$.introduction.threadId') AS joining FROM group_chat_messages
         WHERE id=${mentionId} AND room IN (${inbox}, ${group})
         AND (json_extract(payload,'$.mentionAll')=1
           OR EXISTS (SELECT 1 FROM json_each(payload,'$.mentions') WHERE value=${threadId})
           OR (room=${group} AND from_user=1 AND json_array_length(payload,'$.mentions')=0
-            AND (json_extract(payload,'$.reply.author.threadId')=${threadId} OR json_extract(payload,'$.routedToPin')=${threadId})))`
+            AND (json_extract(payload,'$.introduction.threadId')=${threadId} OR json_extract(payload,'$.reply.author.threadId')=${threadId} OR json_extract(payload,'$.routedToPin')=${threadId})))`
       : (newMemberGroup ?? request.naturalGroup) === member.groupId
         ? yield* sql<CatchUpTarget>`SELECT room,last AS seq,NULL AS payload,0 AS fromUser FROM group_chat_heads WHERE room=${group}`
         : [];
+    if (target?.joining === threadId && target.room === group && target.fromUser) {
+      const orientation = yield* introductionContext(sql, target.room, threadId, target.seq);
+      if (orientation) {
+        const receipt = attemptId
+          ? recordChatReads(sql, target.room, threadId, orientation.read).pipe(
+              Effect.andThen(handlingChatMessage(sql, target.room, threadId, attemptId)),
+            )
+          : Effect.void;
+        return {
+          text: orientation.text,
+          accepted: request.steer ? Effect.void : receipt,
+          onRead: request.steer ? receipt : undefined,
+        };
+      }
+    }
     const userMention = mentionId && target?.room === group && target.fromUser === 1;
     let context: string | undefined;
     if (member.groupId && (!mentionId || userMention)) {
       if (!request.steer && request.ordinaryTurn && request.naturalGroup === member.groupId) {
-        context = yield* groupTurnContext(request.ordinaryTurn).pipe(
-          Effect.provideService(SqlClient.SqlClient, sql),
-        );
+        context = yield* groupTurnContext(
+          request.ordinaryTurn,
+          groupChatKey({ groupId: member.groupId }),
+        ).pipe(Effect.provideService(SqlClient.SqlClient, sql));
       }
     }
     const enrich = (text: string) => {

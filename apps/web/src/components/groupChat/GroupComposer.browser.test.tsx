@@ -14,6 +14,55 @@ import { ConversationMessage } from "./ConversationMessage";
 import { editIn, GroupComposer } from "./GroupComposer";
 import "~/index.css";
 
+it("shares a member request with the group and distinguishes reorientation from creating a thread", async () => {
+  const group = { id: "introductions", name: "Studio" };
+  const guide = { ...makeThreadFixture({ id: ThreadId.make("guide"), title: "Sage" }), group };
+  const peer = { ...makeThreadFixture({ id: ThreadId.make("peer"), title: "Finn" }), group };
+  const members = [guide, peer];
+  const send = vi.fn<(_action: GroupChatInput["action"]) => Promise<void>>(async () => {});
+  await using screen = await render(
+    <GroupComposer
+      room={{ groupId: group.id }}
+      environmentId={guide.environmentId}
+      names={new Map(members.map((thread) => [thread.id, thread.title]))}
+      members={members}
+      pinned={guide}
+      editorRef={createRef<ComposerPromptEditorHandle>()}
+      send={send}
+    />,
+  );
+  await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "/member ");
+  await expect.element(screen.getByText("Shared with group")).toBeVisible();
+  await expect.element(screen.getByText("Sage will introduce them")).toBeVisible();
+  const reason = screen.getByRole("textbox", { name: "Reason for introduction" });
+  await userEvent.type(reason, "People miss replies");
+  expect(send).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Share introduction request" }));
+  const request = send.mock.calls[0]?.[0];
+  expect(request).toMatchObject({
+    type: "introduce",
+    guideId: guide.id,
+    create: { source: guide.id },
+    text: "People miss replies",
+  });
+  if (request?.type !== "introduce") throw new Error("Expected an introduction");
+  expect(request.threadId).not.toBe(guide.id);
+  await userEvent.click(screen.getByRole("button", { name: "Introduce a member" }));
+  await userEvent.click(
+    screen.getByRole("button", { name: "Choose a project or an existing member" }),
+  );
+  await userEvent.click(page.getByRole("menuitem", { name: "Finn", exact: true }));
+  await userEvent.type(reason, "Own the conversation itself");
+  await userEvent.click(screen.getByRole("button", { name: "Share introduction request" }));
+  expect(send.mock.calls[1]?.[0]).toEqual({
+    type: "introduce",
+    id: expect.any(String),
+    guideId: guide.id,
+    threadId: peer.id,
+    text: "Own the conversation itself",
+  });
+});
+
 it("updates an open receipt without counting mentions or changing the message height", async () => {
   const { environmentId } = makeThreadFixture();
   const writer = ThreadId.make("writer");

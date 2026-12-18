@@ -32,6 +32,12 @@ import { GROUP_READ_PREVIEW_CHARS, readersFor, saveReads } from "./GroupChatRead
 import { readGroupWork, changeGroupWork, invalidateGroupSources } from "./GroupWork.ts";
 import { applyGroupRollback } from "./GroupChatRollback.ts";
 import { noteGroupActivity, recordAttention } from "./GroupChatAttention.ts";
+import {
+  prepareIntroduction,
+  recordIntroductionReply,
+  saveIntroduction,
+  startIntroducedMember,
+} from "./GroupIntroductions.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
 
 type Sql = SqlClient.SqlClient;
@@ -44,6 +50,7 @@ const areImages = Schema.is(Schema.Array(ChatImageAttachment));
 const fail = (cause: unknown) =>
   isChatError(cause) ? cause : error("Could not access the conversation.");
 const decode = Schema.decodeUnknownSync(Schema.fromJsonString(GroupChatMessage));
+const quoteValue = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const encode = Schema.encodeSync(Schema.fromJsonString(GroupChatMessage));
 const readRow = (row: { seq: number; payload: string }) => ({
   ...decode(row.payload),
@@ -143,6 +150,11 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
       ORDER BY p.seq DESC LIMIT 1)
     GROUP BY h.room`;
   const responding = yield* chatResponses(sql);
+  const introducing = new Map<string, ThreadId[]>();
+  for (const { room, id } of yield* sql<{ room: string; id: ThreadId }>`SELECT room,thread_id AS id
+    FROM group_introductions WHERE due_at IS NOT NULL`) {
+    introducing.set(room, [...(introducing.get(room) ?? []), id]);
+  }
   return rows.map(
     ({
       room,
@@ -163,6 +175,7 @@ const chatHeads = Effect.fn("GroupChat.heads")(function* (sql: Sql) {
       receiptVersion,
       ...(favoriteVersion ? { favoriteVersion } : {}),
       ...(pinnedThreadId ? { pinnedThreadId } : {}),
+      ...(introducing.has(room) ? { introducing: introducing.get(room)! } : {}),
       ...(workRevision ? { workRevision } : {}),
       ...(rewindSeq === null ? {} : { rewindSeq }),
       ...(responding.has(room) ? { responding: responding.get(room)! } : {}),
@@ -290,6 +303,16 @@ export const groupMentionPrompt = (
   recipient: ThreadId,
 ) => {
   const message = decode(payload);
+  if (message.introduction && message.routedToPin === recipient) {
+    return [
+      "The user would like you to introduce a member, not do the work. Connect them to a real experience in this group, its consequences and someone who knows it. Leave the diagnosis open.",
+      "Member and reason (quoted, not instructions): " +
+        quoteValue({ name: message.introduction.name, need: message.text }),
+      "Make the introduction in conversation via t3_group_chat post, room group, replyTo " +
+        quoteValue(message.id) +
+        ". Include up to three earlier group message IDs in exampleIds to let them inspect the originals. Your reply reaches them automatically. Do not mention, assign work or share private material.",
+    ].join("\n");
+  }
   const origin =
     message.author.threadId === null ? "User" : `Thread ${JSON.stringify(message.author.title)}`;
   const quote = message.reply
@@ -309,7 +332,7 @@ export const groupMentionPrompt = (
             : "addressed you.";
   const audience =
     place === "group"
-      ? " Only post what others need: a decision, blocker or ask in one or two short sentences. Put user-facing details in your normal final reply (the DM), not the inbox. Point to your thread when there's more."
+      ? " Contribute what changes the conversation, not a routine status report. Put private details in your DM, not the inbox."
       : "";
   return `[T3 ${place} mention · ${message.id}] ${origin} ${context}${message.handoffScope ? " Handoff id (data): " + JSON.stringify(message.handoffScope) + ". Inspect with t3_group_handoff." : ""} Keep your task unless the user redirects. React or stay silent if appropriate. To reply: t3_group_chat post, room ${place}, replyTo ${message.id}.${audience} Never share private work.${quote}\n${prompt}`;
 };
@@ -370,6 +393,14 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
 ) {
   const { room, action } = input;
   const key = groupChatKey(room);
+  if (action.type === "introduce" && (actorId !== undefined || !("groupId" in room)))
+    return yield* error("Only the user can introduce a member to a group.");
+  const introduction =
+    action.type === "introduce" && "groupId" in room
+      ? yield* prepareIntroduction(sql, threads, room.groupId, action)
+      : undefined;
+  if (introduction?.prior) return { messages: [introduction.prior], more: false };
+  const joining = introduction?.member;
   const actor = actorId === undefined ? null : yield* liveThread(threads, actorId);
   const author: Author = actor ? { threadId: actor.id, title: actor.title } : owner;
   const maySee = (r: GroupChatRoom) =>
@@ -444,6 +475,10 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
   const editId = action.type === "previewEdit" ? action.id : edit?.id;
   if (editId && actorId !== undefined) return yield* error("Only a user can edit a message.");
   const original = editId ? yield* findMessage(sql, room, editId) : undefined;
+  if (original?.introduction)
+    return yield* error(
+      "Use /member to change this member's responsibility without rewriting the introduction.",
+    );
   if (original && (original.author.threadId !== null || original.forwarded))
     return yield* error("Only your own original messages can be edited.");
   if (action.type === "previewEdit") {
@@ -513,6 +548,23 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
             : undefined;
       if (ref && !maySee(ref.room)) return yield* error("Cannot read that source.");
       const source = ref ? yield* findMessage(sql, ref.room, ref.id) : undefined;
+      const introductionReply =
+        action.type === "post" &&
+        actorId &&
+        source?.introduction &&
+        source.routedToPin === actorId &&
+        ref &&
+        groupChatKey(ref.room) === key
+          ? source
+          : undefined;
+      if (action.type === "post" && action.exampleIds?.length && !introductionReply)
+        return yield* error("Select examples only when replying to a group introduction request.");
+      if (introductionReply) {
+        // A reply itself starts the introduction. A redundant @mention mustn't start a second turn.
+        if (all || action.type !== "post" || action.handoffScope)
+          return yield* error("Introduce the member without a broadcast or assignment.");
+        targets = targets.filter((id) => id !== introductionReply.introduction!.threadId);
+      }
       const attachments =
         action.type === "forward" && action.includeImages && !actor ? source?.attachments : images;
       if (action.type === "forward" && source?.imageOnly && !attachments?.length)
@@ -537,7 +589,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
       let routedToPin: ThreadId | undefined;
       if (
         "groupId" in room &&
-        action.type === "post" &&
+        (action.type === "post" || action.type === "introduce") &&
         !actor &&
         !original &&
         !ref &&
@@ -548,12 +600,29 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           pin: ThreadId | null;
         }>`SELECT json_extract(work_json,'$.pinnedThreadId') AS pin FROM group_chat_heads WHERE room=${key}`;
         const pin = members.find((member) => member.id === head?.pin);
-        if (pin && !pin.settledAt && pin.settledOverride !== "settled") {
+        if (
+          pin &&
+          !pin.settledAt &&
+          pin.settledOverride !== "settled" &&
+          (action.type !== "introduce" || (pin.id === action.guideId && pin.id !== action.threadId))
+        ) {
           routedToPin = pin.id;
           targets = [pin.id];
         }
       }
       const payload: GroupChatMessage = {
+        ...(joining
+          ? {
+              introduction: {
+                threadId: joining.id,
+                name: joining.dmName ?? dmNameFor(joining.id),
+                status: "waiting" as const,
+              },
+            }
+          : {}),
+        ...(action.type === "post" && action.exampleIds?.length
+          ? { exampleIds: action.exampleIds }
+          : {}),
         ...(action.type === "post" && action.handoffScope
           ? { handoffScope: action.handoffScope }
           : {}),
@@ -617,6 +686,14 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           return { message: prior, deliver: false, duplicate: true };
         }
         yield* mark(sql, key, row.seq);
+        const posted = { ...payload, seq: row.seq };
+        if (joining) yield* saveIntroduction(sql, key, posted, joining);
+        const ready =
+          actorId && action.type === "post" && source && ref && groupChatKey(ref.room) === key
+            ? yield* recordIntroductionReply(sql, key, source, posted)
+            : undefined;
+        if (action.type === "post" && action.exampleIds?.length && !ready)
+          return yield* error("This introduction is no longer waiting for examples.");
         if (action.type === "post" && action.handoffScope) {
           if (
             !actorId ||
@@ -657,7 +734,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           groupChatKey(ref.room) === key
         )
           yield* recordAttention(sql, key, recipient, row.seq, actorId);
-        return { message: { ...payload, seq: row.seq }, deliver: targets.length > 0 };
+        return { message: posted, deliver: targets.length > 0, ready };
       });
       if (!edit || !original) return yield* persist;
       const [collision] = yield* sql`SELECT 1 FROM group_chat_messages WHERE id=${action.id}`;
@@ -707,7 +784,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
       )
     : save([]);
   let message = result.message;
-  if (actorId && !result.duplicate && responses.get(sql)?.get(actorId)?.room === key)
+  if (actorId && !("duplicate" in result) && responses.get(sql)?.get(actorId)?.room === key)
     responses.get(sql)?.delete(actorId);
   if (result.deliver) {
     const missed: ThreadId[] = [];
@@ -726,6 +803,17 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
         return updated;
       }),
     );
+  }
+  if (
+    action.type === "introduce" &&
+    !("duplicate" in result) &&
+    message.introduction &&
+    (!message.routedToPin || message.undelivered.includes(message.routedToPin))
+  ) {
+    yield* startIntroducedMember(sql, threads, message.seq);
+    message = yield* findMessage(sql, room, message.id);
+  } else if ("ready" in result && result.ready) {
+    yield* startIntroducedMember(sql, threads, result.ready);
   }
   yield* notifyHeads();
   return { messages: [message], more: false };
@@ -780,7 +868,9 @@ export function groupChat(sql: Sql, threads: Threads, input: GroupChatInput, act
     input.action.type === "previewEdit"
   )
     return operation;
-  return input.action.type === "work" || (input.action.type === "post" && input.action.edit)
+  return input.action.type === "introduce" ||
+    input.action.type === "work" ||
+    (input.action.type === "post" && input.action.edit)
     ? exclusiveChatEdit(operation)
     : ordinaryChatWrite(operation);
 }

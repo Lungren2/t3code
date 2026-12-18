@@ -335,7 +335,8 @@ function RoomHistory({
   const write = async (action: GroupChatInput["action"]) => {
     const result = await run({ room, action });
     remember(result.messages, receiptVersion);
-    if (action.type === "post") sticky.current = true;
+    const posting = action.type === "post" || action.type === "introduce";
+    if (posting) sticky.current = true;
     if (action.type === "post" && action.edit) {
       const original = messages.find((message) => message.id === action.edit?.id);
       setMessages((prev) =>
@@ -347,7 +348,7 @@ function RoomHistory({
     } else {
       setMessages((prev) => merge(prev, result.messages));
     }
-    if (action.type === "post" && result.messages[0]) setSeen(result.messages[0].seq);
+    if (posting && result.messages[0]) setSeen(result.messages[0].seq);
   };
   const jump = (id: string) => {
     const match = Array.from(
@@ -488,7 +489,7 @@ function RoomHistory({
                       </h2>
                       <p className="text-sm text-foreground/90">
                         {groupId
-                          ? gt`Use @ to notify a thread, @all for everyone or /member to start a thread.`
+                          ? gt`Use @ to notify a thread, @all for everyone or /member to introduce someone.`
                           : gt`Forwarded messages and private replies stay here. Mention the thread to notify it.`}
                       </p>
                     </div>

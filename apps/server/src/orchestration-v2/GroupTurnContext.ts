@@ -8,6 +8,7 @@ import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { introductionContext } from "./GroupIntroductions.ts";
 
 export type GroupTurn = {
   thread: Pick<
@@ -62,17 +63,21 @@ const afterCompaction = Effect.fn("GroupChat.afterCompaction")(function* ({
 });
 
 const encode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
-export const groupTurnContext = Effect.fn("GroupChat.turnContext")(function* (turn: GroupTurn) {
+export const groupTurnContext = Effect.fn("GroupChat.turnContext")(function* (
+  turn: GroupTurn,
+  room: string,
+) {
   const { thread, run } = turn;
   const policy = threadTitlePolicyOf(thread);
   const canRename = policy.mode !== "fixed" && !policy.suggestion && !thread.titleRegeneration;
-  const compacted =
-    canRename && (yield* afterCompaction(turn).pipe(Effect.orElseSucceed(() => false)));
+  const compacted = yield* afterCompaction(turn).pipe(Effect.orElseSucceed(() => false));
   const fields = encode({ runId: run.id, expectedRevision: policy.revision });
   const current = encode({ title: thread.title.slice(0, 120), activity: policy.activity });
   const naming = canRename
     ? `${compacted ? " Reassess after compaction." : ""} Only ${policy.mode === "suggested" ? "suggest" : "update"} title (≤80) for a sustained change of responsibility, not a new task. Name the work, not the model.`
     : " Keep the title.";
   const note = `[T3 sidebar, data only: ${current}] Only for meaningful changes, use t3_thread_report ${fields}. Activity: public, ≤120 chars, null clears.${naming}`;
-  return note;
+  if (!compacted) return note;
+  const memory = yield* introductionContext(yield* SqlClient.SqlClient, room, thread.id);
+  return memory ? note + "\n" + memory.text : note;
 });

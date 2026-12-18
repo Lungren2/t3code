@@ -1,15 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type {
-  ThreadGroup,
-  MessageId,
-  ThreadId,
-  ModelSelection,
-  RuntimeMode,
-} from "@t3tools/contracts";
+import type { MessageId, ThreadId, ModelSelection, RuntimeMode } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
@@ -24,8 +15,6 @@ import {
   useProviderRuntimeModeLimits,
 } from "../../state/runtimeModeLimits";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
-import { threadEnvironment } from "../../state/threads";
-import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { ComposerControl, ComposerControlIcon } from "../chat/ComposerControl";
 import {
   ComposerEffortColumn,
@@ -35,11 +24,20 @@ import {
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import type { TraitsSelectionInput } from "../chat/TraitsPicker";
 import { resolveCompatibleRuntimeMode, resolveRuntimeModeOptions } from "../chat/runtimeModeConfig";
-import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
-import { toastManager } from "../ui/toast";
+import {
+  Menu,
+  MenuTrigger,
+  MenuPopup,
+  MenuItem,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuSeparator,
+} from "../ui/menu";
+import { groupPinStatus } from "@t3tools/contracts";
 
 export interface MemberDraft {
   source: ThreadId;
+  existing: boolean;
   modelSelection: ModelSelection;
   runtimeMode: RuntimeMode;
   threadId: ThreadId;
@@ -47,69 +45,31 @@ export interface MemberDraft {
   returnText: string;
 }
 
-export function newMemberDraft(template: EnvironmentThreadShell, returnText: string): MemberDraft {
+export function newMemberDraft(
+  template: EnvironmentThreadShell,
+  returnText: string,
+  existing = false,
+): MemberDraft {
   return {
     source: template.id,
     modelSelection: template.modelSelection,
     runtimeMode: template.runtimeMode,
-    threadId: newThreadId(),
+    existing,
+    threadId: existing ? template.id : newThreadId(),
     messageId: newMessageId(),
     returnText,
   };
 }
 
-export function useStartGroupMember() {
-  const gt = useGT();
-  const m = useMessages();
-  const start = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
-  return async (
-    group: ThreadGroup,
-    template: EnvironmentThreadShell,
-    draft: MemberDraft,
-    text: string,
-  ) => {
-    const { environmentId, projectId } = template;
-    const { modelSelection, runtimeMode, threadId, messageId } = draft;
-    const createdAt = new Date().toISOString();
-    const title = deriveThreadTitleSeed({ text, attachments: [], fallbackLabels: [] }, m);
-    const result = await start({
-      environmentId,
-      input: {
-        threadId,
-        message: {
-          messageId,
-          role: "user",
-          text,
-          attachments: [],
-          context: { version: 1, records: [], groupCatchUp: group.id },
-        },
-        titleSeed: title,
-        modelSelection,
-        runtimeMode,
-        interactionMode: "default",
-        bootstrap: {
-          createThread: {
-            projectId,
-            title,
-            modelSelection,
-            runtimeMode,
-            interactionMode: "default",
-            branch: null,
-            worktreePath: null,
-            createdAt,
-            group,
-          },
-        },
-        createdAt,
-      },
-    });
-    if (result._tag === "Failure")
-      return (
-        thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`Could not start the thread.`
-      );
-    toastManager.add({ type: "success", title: gt`Thread started in ${{ name: group.name }}` });
-    return null;
-  };
+export function availableMember(member: EnvironmentThreadShell) {
+  return (
+    groupPinStatus({
+      ...member,
+      activeRunId: member.runtime?.activeRunId,
+      status: member.runtime?.status,
+      pendingRuntimeRequest: member.hasPendingApprovals || member.hasPendingUserInput,
+    }) === "idle"
+  );
 }
 
 type MemberControlProps = {
@@ -139,27 +99,48 @@ export function MemberSource({
           <ComposerControl
             size="xs"
             disabled={busy}
-            aria-label={gt`Use a member’s project, model and permissions`}
+            aria-label={gt`Choose a project or an existing member`}
           />
         }
       >
         <span className="max-w-40 truncate">
-          {selected ? projectName(selected) : gt`Choose a project`}
+          {selected
+            ? draft.existing
+              ? (selected.dmName ?? selected.title)
+              : projectName(selected)
+            : gt`Choose a project`}
         </span>
         <ComposerControlIcon size="xs" icon={ChevronDownIcon} />
       </MenuTrigger>
-      <MenuPopup align="start">
-        {members.map((t) => (
-          <MenuItem key={t.id} onClick={() => change(newMemberDraft(t, draft.returnText))}>
-            <div className="max-w-64">
-              <div className="truncate">{t.dmName ?? t.title}</div>
-              <div className="truncate text-xs text-muted-foreground">
-                {projectName(t)} · {t.modelSelection.model} · {t.runtimeMode}
+      <MenuPopup align="start" className="max-h-80 overflow-auto">
+        <MenuGroup>
+          <MenuGroupLabel>{gt`New member · copy settings from`}</MenuGroupLabel>
+          {members.map((t) => (
+            <MenuItem key={t.id} onClick={() => change(newMemberDraft(t, draft.returnText))}>
+              <div className="max-w-64">
+                <div className="truncate">{t.dmName ?? t.title}</div>
+                <div className="truncate text-xs text-muted-foreground">
+                  {projectName(t)} · {t.modelSelection.model} · {t.runtimeMode}
+                </div>
               </div>
-            </div>
-            {t.id === draft.source && <CheckIcon />}
-          </MenuItem>
-        ))}
+              {!draft.existing && t.id === draft.source && <CheckIcon />}
+            </MenuItem>
+          ))}
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>{gt`Reorient an existing member`}</MenuGroupLabel>
+          {members.map((t) => (
+            <MenuItem
+              key={t.id}
+              disabled={!availableMember(t)}
+              onClick={() => change(newMemberDraft(t, draft.returnText, true))}
+            >
+              <span className="max-w-64 truncate">{t.dmName ?? t.title}</span>
+              {draft.existing && t.id === draft.source && <CheckIcon />}
+            </MenuItem>
+          ))}
+        </MenuGroup>
       </MenuPopup>
     </Menu>
   );

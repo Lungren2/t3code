@@ -473,6 +473,7 @@ const migrationEntries = [
     "ProjectSettledThreadsIndex",
     () => import("./Migrations/171_ProjectSettledThreadsIndex.ts"),
   ],
+  [172, "GroupIntroductions", () => import("./Migrations/172_GroupIntroductions.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

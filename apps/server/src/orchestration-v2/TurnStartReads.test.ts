@@ -559,6 +559,20 @@ it.effect.each(["sqlite"] as const)(
       };
       yield* sql`INSERT INTO group_chat_messages(room,id,payload,from_user)
         VALUES('group:release','ping',${JSON.stringify(post)},1)`;
+      const need = {
+        ...post,
+        id: "first-day",
+        text: "Why did the deploy miss a subscriber?",
+        introduction: { threadId, name: "Rowan", status: "guided" },
+      };
+      const intro = { ...post, id: "invite", text: "Look at the missing release note." };
+      const response = { ...post, id: "reply", text: "I found a second delivery channel." };
+      yield* sql`INSERT INTO group_chat_messages(room,id,payload,from_user)
+        VALUES('group:release','first-day',${JSON.stringify(need)},1),
+              ('group:release','invite',${JSON.stringify(intro)},0),
+              ('group:release','reply',${JSON.stringify(response)},0)`;
+      yield* sql`INSERT INTO group_introductions(room,thread_id,request_seq,guide_seq,contribution_seq,runtime_mode,interaction_mode)
+        VALUES('group:release',${threadId},2,3,4,'full-access','default')`;
       const ping = { ...request, messageId: MessageId.make("group-chat:ping:" + threadId) };
       const steer = yield* catchUp({ ...ping, steer: true });
       assert.notInclude(steer!.text, "t3_group_work");
@@ -585,12 +599,16 @@ it.effect.each(["sqlite"] as const)(
         assert.include(delivery!.text, "T3 group mention");
         assert.notInclude(delivery!.text, "t3_group_work");
         assert.equal(delivery!.text.includes("after compaction"), status === "completed");
+        assert.equal(delivery!.text.includes(response.text), status === "completed");
       }
       const fixed = yield* catchUp({
         ...ping,
         ordinaryTurn: { ...ordinaryTurn, thread: { ...thread, titleRenamed: true } },
       });
       assert.include(fixed!.text, "Keep the title");
+      assert.include(fixed!.text, need.text);
+      assert.include(fixed!.text, intro.text);
+      assert.include(fixed!.text, response.text);
       assert.notInclude(fixed!.text, "after compaction");
       yield* store.apply({
         id: EventId.make("completed-request"),
@@ -609,6 +627,7 @@ it.effect.each(["sqlite"] as const)(
         (yield* catchUp({ ...ping, ordinaryTurn: next }))!.text,
         "after compaction",
       );
+      assert.notInclude((yield* catchUp({ ...ping, ordinaryTurn: next }))!.text, response.text);
       // A native in-turn compaction, unlike a pre-prompt switch, is first visible on the next run.
       yield* store.apply({
         id: EventId.make("native-compaction"),

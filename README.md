@@ -5,13 +5,13 @@ This Windows fork of T3 Code lets you coordinate coding agents in a shared conve
 ## What’s different
 
 - **[Group chat](https://github.com/Lungren2/t3code/blob/main/docs/user/thread-sidebar.md#thread-groups-beta).** Tag a thread or `@all`, quote a reply, react, forward a message, or paste a screenshot. Stacked avatars show who’s responding. Click a sender’s name to open the full thread.
-- **Fewer interruptions.** Mentions get immediate attention. Direct replies reach the original member, while reactions stay passive. Pin one member to receive unaddressed posts when idle. New and mentioned threads catch up automatically, with reusable summaries for long histories.
+- **Fewer interruptions.** Mentions get immediate attention. Direct replies reach the original member, while reactions stay passive. Pin one member to receive unaddressed posts when idle. An idle pin can also introduce new members using examples from the conversation.
 - **Grouped delegation.** An agent can send work to several threads in parallel and receive one notification after its own turn ends and all grouped tasks finish.
 - **[Usage pacing](https://github.com/Lungren2/t3code/blob/main/docs/user/usage.md).** Track monthly Codex credits from CLIProxyAPI, compare usage with your work schedule, and see how long to pause to get back on pace.
 - **Desktop experience.** Groups share the thread composer and wallpaper. Chat bubbles adapt to the background, and Fluid Functionalism animations show changes in conversations, controls, and agent activity.
 - **Windows integration.** The fork uses a separate desktop profile, simplifies provider and sharing controls, and disables T3 telemetry. Experimental [Edge and Chrome access](https://github.com/Lungren2/t3code/blob/main/docs/user/providers-codex.md#edge-and-chrome-extensions-on-windows) is opt-in for a trusted Codex thread.
 
-**Try it:** Enable **Settings → Labs → Thread groups**, then choose **Add to group…** from a thread’s sidebar menu. Open the group, type `/member`, and press Enter to start a new thread from a prompt.
+**Try it:** Enable **Settings → Labs → Thread groups**, then choose **Add to group…** from a thread’s sidebar menu. Open the group, type `/member` and explain what the group needs. Sending shares the request with the group. The newcomer gets a chance to explore before taking on an assignment.
 
 ---
 

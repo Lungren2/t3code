@@ -349,6 +349,8 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               messages: result.messages.map((m) => ({
                 id: m.id,
                 handoffScope: m.handoffScope,
+                introduction: m.introduction,
+                exampleIds: m.exampleIds,
                 author: m.author.title.slice(0, 80),
                 text: input.messageId ? m.text : m.text.slice(0, GROUP_READ_PREVIEW_CHARS),
                 ...(m.attachments?.length ? { images: m.attachments.length } : {}),
@@ -404,6 +406,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             type: "post",
             id,
             text: input.text ?? "",
+            exampleIds: input.exampleIds,
             handoffScope: input.handoffScope,
             mentions: all ? "all" : (input.mentions ?? []),
             ...(input.replyTo ? { reply: { room, id: input.replyTo } } : {}),

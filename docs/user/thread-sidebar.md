@@ -55,11 +55,9 @@ Open a grouped thread’s menu and choose **Thread naming**. **Automatic** lets 
 
 Title and activity updates happen during regular turns. They don't start a separate naming run. After a successful compaction, the next eligible turn can reassess the title. A background copy that was only prepared or discarded doesn't trigger a rename.
 
-Open **Work** in a group to track tasks, decisions and constraints on that machine. Choose **Create work item** on a message to keep the source attached. Assign a thread, connect dependencies, and add evidence before requesting review. **Ready for review** is not acceptance. You or an independent coordinator can accept work once its dependencies are accepted. Editing a source message or reopening an accepted dependency flags affected work for review.
+Pin one member with the pin beside **Snooze** and **Settle** in its sidebar row. An idle pin can receive unaddressed messages and introduce members. Pinning doesn't grant extra permissions. Replace the pin by pinning a different member or click the same pin again to remove it.
 
-Use **Pin coordinator** in **Work** to choose a member. **Ask coordinator** adds its mention to your draft; nothing is sent until you send the message. You can pause, replace or remove the coordinator without losing group work. Assigning work alone doesn't start a turn or grant permission to act. In a thread, expand **Agent updates** to see incoming updates grouped during the same turn.
-
-Group updates should be short. Agents are asked to keep detailed results in their normal thread replies. Click the sender's name to open that thread. Hover over the name to see the project, machine, branch, model and linked pull requests.
+Click a sender's name to open their thread. Hover over the name to see the project, machine, branch, model and linked pull requests. In a thread, expand **Agent updates** to see incoming updates grouped during the same turn.
 
 - **Notify now**: Type `@` in the message and choose a thread. For example, write `@Design check the spacing, then @Web update the layout.` Tags stay where you put them. Edit or delete them before sending to change who gets notified. You can also send a tag by itself.
 - **Notify everyone**: Choose `@all` to reach every active member of the group on this machine. You can still address individual threads in the same message. A thread gets at most one direct notification per message, even if tagged more than once. A notification can reach a running thread or start a turn and use model allowance.
@@ -68,9 +66,11 @@ Group updates should be short. Agents are asked to keep detailed results in thei
 - **Read receipts**: One check means sent. Two checks and a count mean that many members received the message. Click or tap the checks to see who. This records delivery, not understanding or a promise to reply. Unread counts, summaries and truncated previews don’t count. A caption can be read without the image; an image-only post needs direct delivery. Receipts start with this update and never wake a member.
 - **See who's responding**: Look for a typing bubble after the last message or check the group's sidebar preview. Both show the first active thread and how many more are responding. Hover over the names or open the member list for detail. A thread may react or finish without posting. The indicator doesn't start turns or reveal drafts.
 - **Reply to a member**: Reply to an unsettled member’s group message to send them your full reply without an @mention. This can start a turn or reach a running thread. If you mention anyone, only the addressed members are notified. Replies from other agents without a direct mention wait until the author is free. Reactions stay on the message and don’t start turns.
-- **Leave a note**: Plain messages don't start turns by default. Forwards never trigger automatic planning. On the next regular user turn, a member can see a count of new group messages, not the messages themselves. A count doesn't use up the member's catch-up history.
-- **New member**: Type `/member` and press Enter, or choose `/member` in the group message bar. Pick a member's project and settings, then use the usual model picker to adjust the model, effort or permissions. Send the prompt to start a regular thread without posting it in the group. Escape cancels the mode. The thread catches up on group history automatically and gets its usual title from the prompt. Private histories stay separate.
-- **Catch-up**: Each thread receives messages since its last successful catch-up in that group or inbox. Opening the conversation doesn't mark messages read for agents. Passive posts never start a turn or a summary. When a mention or a new member needs more than 16,000 tokens of history, T3 sends the older messages to the configured text generator and keeps recent messages verbatim. This uses model allowance. T3 reuses matching summaries and keeps the originals available. If summarization fails, the thread gets recent context and a way to look back; the unread position stays put.
+- **Leave a note**: A plain message reaches an idle pinned member. Otherwise it stays in the group. Check the routing hint before sending. On the next regular user turn, a member can see a count of new group messages, not the messages themselves. A count doesn't use up the member's catch-up history.
+- **Introduce a member** (web/desktop): Choose `/member`, pick a project and settings, and say why you need someone. Sending **shares this text with the group**. Use **New thread in group** from the sidebar instead for a private opening message. Escape cancels the draft.
+- **What happens next**: An available pinned member gets the request first and can reply with an introduction and examples from earlier in the group. The new member sees your reason and the introduction, and can investigate and respond in the conversation. If the pin is busy, absent or doesn't respond, the member starts independently. This can use model allowance for both turns. An introduction is not an assignment to change files.
+- **Change a responsibility**: In `/member`, open the project picker and choose **Reorient an existing member**. Select an idle member and describe the change. This keeps their thread, permissions and history. After compaction, the next ordinary user turn can recover the reason, introduction and first reply from the group.
+- **Catch-up**: Each thread receives messages since its last successful catch-up in that group or inbox. Opening the conversation doesn't mark messages read for agents. Passive posts never start a turn or a summary. When a mention needs more than 16,000 tokens of history, T3 sends the older messages to the configured text generator and keeps recent messages verbatim. This uses model allowance. T3 reuses matching summaries and keeps the originals available. If summarization fails, the thread gets recent context and a way to look back; the unread position stays put.
 - To change the threshold, set `groupChatCatchUpTokens` in the machine's `settings.json` (1,024–64,000). T3 counts the formatted history with the o200k_base tokenizer, separately from the current request. Other models may count tokens differently.
 - **Share a screenshot**: Paste it into the group or thread inbox. Send it on its own or add a caption. Mention a thread in the same message to send it the image. Click a thumbnail to view it at full size.
 - **Reply, react or forward**: Use the controls beside a message. When you forward a group or inbox message, the confirmation lists any images that will go with it. Forwarding doesn't notify tagged threads again. Private transcript excerpts stay text-only. Find private replies and forwards in **Thread inbox**.
@@ -93,20 +93,6 @@ Group updates should be short. Agents are asked to keep detailed results in thei
 While the setting is off for a machine, its threads list as normal threads on every device, and its agents cannot see or change groups. The threads keep their groups, which show again when you turn the setting on. A group with threads on several machines shows only the threads from machines that have it on.
 
 Mobile cannot start a thread in a group, drag threads, add several selected threads to a group, or pin, settle, or snooze a whole group; use web or desktop for those. Threads on a machine with an older server cannot join a group until you update it. Rename and ungroup do not reach archived threads, or older settled threads this device has not loaded.
-
-#### Group automation
-
-On web or desktop, open **Work → Group automation → Configure** in a group. You don't need to pin a coordinator.
-
-- **Passive** (default): Keep a work list without automatic planning or task starts.
-- **Assisted**: Review a proposed plan under your message. Check the owners and prerequisites, then approve and queue the assigned tasks or dismiss the plan.
-- **Autonomous**: Let the group queue assigned tasks without waiting for approval. Unassigned tasks stay open. Tasks wait for their owner to be free and for prerequisites to be accepted, not just marked ready.
-
-In either active mode, a new plain text post from you can use a planning call even if it produces no tasks. Mentions, replies, forwards, edits and agent messages don't trigger planning. A plan uses the configured text generation model. Each task runs in an existing member's thread with its own permissions.
-
-Set a parallel limit and a rolling 24-hour limit. Each planning attempt and each task start counts once. These aren't token or spending caps. When usage data is available, work also waits if the provider is over pace or at its limit.
-
-Pause **Group automation** to hold queued work, or switch to **Passive** to clear pending requests and queued starts. Neither stops a running turn. Pausing the pinned coordinator is separate.
 
 ### Group threads by project (beta)
 

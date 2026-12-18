@@ -356,6 +356,20 @@ function memberTitle(thread: SidebarThreadSummary) {
   return (thread.group && thread.dmName) || thread.title;
 }
 
+function MemberActivityLabel({
+  thread,
+  groupId,
+  activity,
+}: {
+  thread: SidebarThreadSummary;
+  groupId: string;
+  activity: string;
+}) {
+  const gt = useGT();
+  const { head } = useRoomSnapshot(thread.environmentId, groupChatKey({ groupId }));
+  return head?.introducing?.includes(thread.id) ? gt`Getting acquainted…` : activity;
+}
+
 function MemberPin({ thread, groupId }: { thread: SidebarThreadSummary; groupId: string }) {
   const gt = useGT();
   const { enabled, head, error } = useRoomSnapshot(thread.environmentId, groupChatKey({ groupId }));
@@ -1537,7 +1551,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     activity || policy?.suggestion ? (
       <div className="mt-0.5 flex h-4 min-w-0 items-center gap-1 text-xs text-secondary-label">
         <span dir="auto" className="min-w-0 flex-1 truncate">
-          {activity ?? gt`Suggested title`}
+          {thread.group && activity && canOperateThread && !props.preview ? (
+            <MemberActivityLabel thread={thread} groupId={thread.group.id} activity={activity} />
+          ) : (
+            (activity ?? gt`Suggested title`)
+          )}
         </span>
         {policy?.suggestion && (
           <ThreadTitleSuggestion key={policy.revision} threadRef={threadRef} policy={policy} />

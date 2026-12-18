@@ -18,6 +18,7 @@ import {
   OrchestrationV2DispatchCommandResult,
   ThreadGroup,
   GroupChatMentions,
+  GroupIntroductionExamples,
   GroupWorkItem,
   ThreadTitlePolicyChange,
   ThreadId,
@@ -144,7 +145,7 @@ const GroupHandoffTool = Tool.make("t3_group_handoff", {
 const GroupChatTool = Tool.make("t3_group_chat", {
   ...commandTool,
   description:
-    "Keep group posts to a decision, blocker or ask; point to your thread for details. For an assignment, post with one mention and handoffScope (short unique id); otherwise omit it. Mention to wake; @all only on request. Reactions stay quiet. Never share private material.",
+    "Add useful context, not routine reports. Mentions wake; reactions don’t. @all only on request. Assign with one mention and a unique handoffScope. Keep private work private.",
   parameters: Schema.Struct({
     action: Schema.Literals([
       "read",
@@ -158,6 +159,7 @@ const GroupChatTool = Tool.make("t3_group_chat", {
     room: Schema.optional(Schema.Literals(["group", "inbox"])),
     text: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(4000))),
     replyTo: Schema.optional(TrimmedNonEmptyString),
+    exampleIds: Schema.optional(GroupIntroductionExamples),
     mentions: Schema.optional(GroupChatMentions),
     handoffScope: Schema.optional(GroupWorkItem.fields.id),
     messageId: Schema.optional(TrimmedNonEmptyString),
