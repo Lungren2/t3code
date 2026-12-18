@@ -20,7 +20,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useResizeDrag } from "~/hooks/useResizeDrag";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
-import { useClientSettings } from "~/hooks/useSettings";
 import {
   getLocalStorageItem,
   setLocalStorageItem,
@@ -260,7 +259,7 @@ function SidebarProvider({
               "--sidebar-width": SIDEBAR_WIDTH,
               "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
               "--workspace-titlebar-content-left":
-                "calc(var(--workspace-controls-left) + var(--workspace-titlebar-control-size) + var(--workspace-titlebar-control-gap))",
+                "calc(var(--workspace-controls-left) + var(--workspace-titlebar-control-size) + var(--workspace-history-width, 0px) + var(--workspace-titlebar-control-gap))",
               ...style,
             } as React.CSSProperties
           }
@@ -313,12 +312,7 @@ function Sidebar({
 }) {
   const { isMobile, state, openMobile, setOpenMobile, setMobileSheetMounted } = useSidebar();
   const gt = useGT();
-  // Not usePanelAnimationSettings: its navigation suppression would snap the sheet shut mid-exit when an item navigates.
-  const panelAnimationDurationMs = useClientSettings(
-    (settings) => settings.panelAnimationDurationMs,
-  );
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const panelAnimationsActive = panelAnimationDurationMs > 0 && !prefersReducedMotion;
   const offcanvasCollapsed = !isMobile && collapsible === "offcanvas" && state === "collapsed";
 
   const resolvedResizable = resolveSidebarResizable({ collapsible, isMobile, resizable });
@@ -354,9 +348,10 @@ function Sidebar({
           {/* Children stay mounted while closed so their window shortcuts, like thread jumps, keep working. */}
           <SheetPopup
             keepMounted
-            {...(panelAnimationsActive ? {} : { transitionDurationMs: 0 })}
+            {...(prefersReducedMotion ? { transitionDurationMs: 0 } : {})}
+            drawer
             className={cn(
-              "w-(--sidebar-width) max-w-none bg-sidebar surface-grain p-0 text-sidebar-foreground",
+              "w-(--sidebar-width) max-w-none bg-sidebar/90 surface-grain p-0 text-sidebar-foreground backdrop-blur-md",
               className,
             )}
             data-mobile="true"
@@ -406,7 +401,7 @@ function Sidebar({
         <div
           className={cn(
             "relative w-(--sidebar-width) bg-transparent",
-            "[[data-panel-animations=true]_&]:transition-[width] [[data-panel-animations=true]_&]:[transition-duration:var(--panel-animation-duration)] [[data-panel-animations=true]_&]:ease-(--spring-slow-curve)",
+            "motion-safe:transition-[width] motion-safe:spring-slow",
             "group-data-[collapsible=offcanvas]:w-0",
             "group-data-[side=right]:rotate-180",
             variant === "floating" || variant === "inset"
@@ -414,11 +409,12 @@ function Sidebar({
               : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
           )}
           data-slot="sidebar-gap"
+          data-ending-style={offcanvasCollapsed ? "" : undefined}
         />
         <div
           className={cn(
             "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) md:flex",
-            "[[data-panel-animations=true]_&]:transition-[left,right,width] [[data-panel-animations=true]_&]:[transition-duration:var(--panel-animation-duration)] [[data-panel-animations=true]_&]:ease-(--spring-slow-curve)",
+            "motion-safe:transition-[left,right,width] motion-safe:spring-slow",
             side === "left"
               ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
               : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
@@ -428,6 +424,7 @@ function Sidebar({
             className,
           )}
           data-slot="sidebar-container"
+          data-ending-style={offcanvasCollapsed ? "" : undefined}
           {...props}
         >
           <div

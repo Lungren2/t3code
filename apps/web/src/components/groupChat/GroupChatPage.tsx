@@ -382,15 +382,24 @@ function RoomHistory({
         role="main"
         className="flex h-dvh min-h-0 flex-col overflow-hidden overscroll-y-none"
       >
-        <WorkspacePageHeader data-chat-header electron={isElectron} className="gap-2.5">
+        <WorkspacePageHeader
+          data-chat-header
+          electron={isElectron}
+          className={groupId ? "gap-2.5 pl-0" : "gap-2.5"}
+        >
           {groupId ? (
             <Menu>
               <MenuTrigger
-                render={<Button variant="ghost" size="icon" />}
-                className="shrink-0 [-webkit-app-region:no-drag]"
+                data-group-picture=""
+                render={
+                  <button
+                    type="button"
+                    className="aspect-square h-full shrink-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [-webkit-app-region:no-drag]"
+                  />
+                }
                 aria-label={gt`Change group picture`}
               >
-                <GroupPicture id={groupId} name={title} />
+                <GroupPicture id={groupId} name={title} fill />
               </MenuTrigger>
               <MenuPopup align="start">{picture.items}</MenuPopup>
             </Menu>

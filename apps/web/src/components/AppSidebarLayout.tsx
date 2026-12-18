@@ -43,6 +43,7 @@ import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
+import { HistoryNavigationButton } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
@@ -416,6 +417,23 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
           side="bottom"
         />
       ) : null}
+      {showSidebar && isElectron && (
+        <div
+          className={cn(
+            "pointer-events-auto hidden items-center md:flex [-webkit-app-region:no-drag]",
+            isSidebarVisible && "translate-x-1.5 translate-y-[2px]",
+          )}
+        >
+          <HistoryNavigationButton
+            direction="back"
+            onBackdrop={isSidebarVisible && !!stageBackdropVariant}
+          />
+          <HistoryNavigationButton
+            direction="forward"
+            onBackdrop={isSidebarVisible && !!stageBackdropVariant}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -478,6 +496,7 @@ export function AppSidebarLayout({
       <SidebarProvider
         className="h-dvh! min-h-0!"
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
+        data-sidebar-history={showSidebar && isElectron ? "" : undefined}
         storageKey="chat_thread_sidebar_open"
         style={sidebarProviderStyle}
       >

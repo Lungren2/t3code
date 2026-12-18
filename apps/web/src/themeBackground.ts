@@ -55,8 +55,13 @@ async function sampleWallpaper(url: string) {
 function show(nextUrl: string | null): void {
   const root = document.documentElement;
   root.style.removeProperty(THEME_TINT_VARIABLE);
-  if (nextUrl === null) root.style.removeProperty(THEME_BACKGROUND_VARIABLE);
-  else root.style.setProperty(THEME_BACKGROUND_VARIABLE, `url("${nextUrl}")`);
+  if (nextUrl === null) {
+    root.style.removeProperty(THEME_BACKGROUND_VARIABLE);
+    delete root.dataset.themeWallpaper;
+  } else {
+    root.style.setProperty(THEME_BACKGROUND_VARIABLE, `url("${nextUrl}")`);
+    root.dataset.themeWallpaper = "";
+  }
   if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
   objectUrl = nextUrl;
   if (nextUrl && typeof Image !== "undefined") {

@@ -42,7 +42,15 @@ function usePicture(id: string) {
   return useLocalStorage("t3:group-picture:" + id, "", Schema.String);
 }
 
-export function GroupPicture({ id, name }: { id: string; name: string }) {
+export function GroupPicture({
+  id,
+  name,
+  fill = false,
+}: {
+  id: string;
+  name: string;
+  fill?: boolean;
+}) {
   const [src] = usePicture(id);
   // Seed by group, not title, so renaming a room doesn't change its colour.
   let hue = 0;
@@ -50,7 +58,7 @@ export function GroupPicture({ id, name }: { id: string; name: string }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-white ring-1 ring-inset ring-white/15"
+      className={`inline-flex ${fill ? "size-full" : "size-8"} shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-semibold text-white ring-1 ring-inset ring-white/15`}
       style={{ backgroundColor: `hsl(${hue} 53% 34%)` }}
     >
       {src.startsWith("data:image/") ? (

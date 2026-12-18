@@ -207,14 +207,53 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   );
 }
 
+/* Use the viewport as the cover box for both sides of the moving sidebar edge. */
+html[data-theme-wallpaper] [data-workspace-area="conversation"] {
+  background-attachment: fixed;
+}
+
+/* Continue the viewport wallpaper through the gutters around the inset surfaces. */
+html[data-theme-wallpaper]
+  :is(
+    [data-slot="sidebar-wrapper"],
+    [data-chat-column],
+    [data-slot="sidebar-inset"]:has(> [data-chat-header])
+  ) {
+  --workspace-wallpaper-shade: color-mix(in srgb, var(--background) 66%, transparent);
+  background-image:
+    linear-gradient(var(--workspace-wallpaper-shade), var(--workspace-wallpaper-shade)),
+    var(--theme-background-image);
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
 /* Keep the shell's native title bar hit area and the resize rail intact. Only the
    painted surfaces move inwards. The mobile sidebar is already a sheet. */
 @media (width >= 48rem) {
+  [data-sidebar-history] {
+    --workspace-history-width: calc(2 * var(--workspace-titlebar-control-size));
+  }
+
   [data-slot="sidebar-container"][data-app-sidebar] {
     padding: 6px 0 6px 6px;
   }
 
+  html[data-theme-wallpaper] [data-slot="sidebar-container"][data-app-sidebar]::before {
+    content: "";
+    position: absolute;
+    inset: 6px 0 6px 6px;
+    z-index: -1;
+    border-radius: 16px;
+    background: var(--theme-background-image) center / cover no-repeat fixed;
+    filter: blur(14px);
+    clip-path: inset(0 round 16px);
+    pointer-events: none;
+  }
+
   [data-app-sidebar] > [data-slot="sidebar-inner"] {
+    background-color: color-mix(in srgb, var(--sidebar) 82%, transparent);
     padding-top: 2px;
     border: 0;
     border-radius: 16px;
@@ -248,7 +287,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 [data-slot="sidebar-wrapper"]
   :is([data-chat-header], [data-workspace-header])
-  :is([data-slot="button"], [data-slot="menu-trigger"]) {
+  :is([data-slot="button"], [data-slot="menu-trigger"]):not([data-group-picture]) {
   border-radius: 9px;
 }
 
@@ -1717,6 +1756,14 @@ html[data-theme-token-probe] *::after {
 html[data-theme-id] [data-chat-header] {
   background-color: var(--toolbar-background);
   color: var(--contrast-toolbar-foreground);
+}
+
+html[data-theme-wallpaper] [data-slot="sidebar-wrapper"] [data-chat-header] {
+  background-color: color-mix(
+    in srgb,
+    var(--toolbar-background, var(--background)) 80%,
+    transparent
+  );
 }
 
 html[data-theme-id] [data-chat-header] [data-slot="button"],
