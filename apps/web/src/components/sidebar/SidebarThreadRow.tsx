@@ -848,8 +848,8 @@ export function TopStatusIcon(props: {
 }) {
   const Icon = TOP_STATUS_ICONS[props.icon];
   return (
-    <SidebarSwap value={props.icon} icon className={props.className}>
-      <Icon aria-hidden className="size-full" />
+    <SidebarSwap value={props.icon} icon>
+      <Icon aria-hidden className={cn("size-4", props.className)} />
     </SidebarSwap>
   );
 }

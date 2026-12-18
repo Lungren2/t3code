@@ -21,7 +21,6 @@ import { SidebarSwap } from "./SidebarMotion";
 import { AnimatePresence, motion } from "motion/react";
 import { spring } from "~/lib/springs";
 import { CSS } from "@dnd-kit/utilities";
-import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState, type Ref } from "react";
 import { useSidebar } from "../ui/sidebar";
 import { useMatch } from "@tanstack/react-router";
@@ -32,7 +31,6 @@ import {
   TypingSummary,
 } from "../groupChat/ConversationPresence";
 import { useChatHead, useOpenConversation } from "../groupChat/useGroupChat";
-import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
 import { useUiStateStore } from "../../uiStateStore";
@@ -141,7 +139,6 @@ export const outlineGroupId = (rowId: string) => /^group:[a-z]+:(.+)$/.exec(rowI
 /** The section a heading's row id lists in. */
 export const outlineSection = (rowId: string) => /^group:([a-z]+):/.exec(rowId)?.[1];
 
-// Bare ids meant explicitly *closed* in older builds. Never interpret them as expanded.
 // Keep the existing parked sections independent and preserve expansion across pin/unpin.
 function expansionKey(section: SidebarSection, groupId: string) {
   return section === "snoozed" || section === "settled"
@@ -152,7 +149,7 @@ function expansionKey(section: SidebarSection, groupId: string) {
 // One outline for each group in each section.
 function sidebarOutlines(
   sections: ReadonlyArray<readonly [SidebarSection, readonly Thread[]]>,
-  toggled: ReadonlySet<string>,
+  expanded: ReadonlyMap<string, string>,
   activeKey: string | null,
   settledThreads: readonly Thread[],
   loadedThreads: readonly Thread[],
@@ -179,7 +176,7 @@ function sidebarOutlines(
         partial:
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
-        collapsed: !toggled.has(expansionKey(section, groupId)),
+        collapsed: !expanded.has(expansionKey(section, groupId)),
         sharedWakeAt:
           section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
             ? (members[0]!.snoozedUntil ?? null)
@@ -190,11 +187,6 @@ function sidebarOutlines(
   }
   return result;
 }
-
-const COLLAPSED_GROUPS_KEY = "t3code:sidebar:collapsed-groups";
-const CollapsedGroupIds = Schema.Array(Schema.String);
-const MAX_COLLAPSED_GROUPS = 200;
-const NO_COLLAPSED_GROUPS: ReadonlyArray<string> = [];
 
 /**
  * The sidebar's group outlines and the collapse state they depend on. This is a hook so that
@@ -212,23 +204,21 @@ export function useSidebarOutlines(input: {
   readonly loadedThreads: readonly Thread[];
 }) {
   const { routeKey, threadKeys } = input;
-  const [stored, setStored] = useLocalStorage(
-    COLLAPSED_GROUPS_KEY,
-    NO_COLLAPSED_GROUPS,
-    CollapsedGroupIds,
-  );
-  const toggleGroup = (section: SidebarSection, groupId: string) => {
+  const [expanded, setExpanded] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const toggleGroup = (section: SidebarSection, groupId: string, additive: boolean) => {
     const key = expansionKey(section, groupId);
-    // The list can hide a group's threads, so ids it does not show stay saved. The cap bounds storage.
-    setStored((ids) =>
-      ids.includes(key)
-        ? ids.filter((id) => id !== key)
-        : [...ids, key].slice(-MAX_COLLAPSED_GROUPS),
-    );
+    setExpanded((current) => {
+      const next = new Map(current);
+      if (next.delete(key)) return next;
+      if (!additive) {
+        for (const [other, id] of next) if (id !== groupId) next.delete(other);
+      }
+      return next.set(key, groupId);
+    });
   };
   const outlines = sidebarOutlines(
     input.sections,
-    new Set(stored),
+    expanded,
     routeKey,
     input.settledThreads,
     input.loadedThreads,
@@ -259,7 +249,7 @@ export function SidebarThreadGroup(props: {
   draggable: boolean;
   /** The drag left the list, so the heading stays in place. */
   contextDrag: boolean;
-  onToggle: () => void;
+  onToggle: (additive: boolean) => void;
   onSettle: () => void;
   timestampFormat: TimestampFormat;
   onSnooze: (choice: Pick<SnoozePreset, "snoozedUntil">) => void;
@@ -406,22 +396,6 @@ export function SidebarThreadGroup(props: {
       }}
     >
       {picture.picker}
-      {chat.enabled && (
-        <button
-          type="button"
-          aria-expanded={!collapsed}
-          aria-label={gt`Toggle threads in ${{ name: group.name }}`}
-          onClick={props.onToggle}
-          className="grid h-full w-6 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-sidebar-row-hover"
-        >
-          <ChevronDownIcon
-            className={cn(
-              "size-3 text-icon-muted transition-transform spring-moderate motion-reduce:transition-none",
-              collapsed && "-rotate-90",
-            )}
-          />
-        </button>
-      )}
       <button
         ref={props.revealRef}
         type="button"
@@ -430,7 +404,7 @@ export function SidebarThreadGroup(props: {
         data-sidebar-parent={
           section === "active" || section === "pinned" ? undefined : `shelf:${section}`
         }
-        aria-expanded={chat.enabled ? undefined : !collapsed}
+        aria-expanded={!collapsed}
         aria-current={selected ? "page" : active && collapsed ? "location" : undefined}
         onKeyDown={(event) => {
           if (
@@ -439,14 +413,12 @@ export function SidebarThreadGroup(props: {
           ) {
             event.preventDefault();
             event.stopPropagation();
-            props.onToggle();
+            props.onToggle(event.shiftKey);
           }
         }}
-        onClick={() => {
-          if (!chat.enabled) {
-            props.onToggle();
-            return;
-          }
+        onClick={(event) => {
+          props.onToggle(event.shiftKey);
+          if (!chat.enabled) return;
           if (isMobile) setOpenMobile(false);
           openChat(environmentId, { groupId: group.id });
         }}

@@ -1480,18 +1480,16 @@ describe("sidebar thread card layout", () => {
 
 describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
-  it("expands a group in Snoozed without collapsing it in Active", async () => {
+  it("opens one group unless Shift is held, keeping the same group's shelves independent", async () => {
     using stack = new DisposableStack();
-    for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
-      const previous = window.localStorage.getItem(key);
-      stack.defer(() =>
-        previous === null
-          ? window.localStorage.removeItem(key)
-          : window.localStorage.setItem(key, previous),
-      );
-    }
-    window.localStorage.removeItem("t3code:sidebar:collapsed-groups");
-    window.localStorage.setItem("t3code:sidebar:snoozed-expanded", "true");
+    const key = "t3code:sidebar:snoozed-expanded";
+    const previous = window.localStorage.getItem(key);
+    stack.defer(() =>
+      previous === null
+        ? window.localStorage.removeItem(key)
+        : window.localStorage.setItem(key, previous),
+    );
+    window.localStorage.setItem(key, "true");
 
     const proj = project("t3code");
     const group = { id: "shared-group", name: "Shared Group" };
@@ -1511,6 +1509,7 @@ describe("sidebar thread group collapse", () => {
     vi.mocked(useQuietThreadShells).mockReturnValue([
       thread("active-1", false),
       thread("active-2", false),
+      { ...thread("other", false), group: { id: "other-group", name: "Other Group" } },
       thread("snoozed-1", true),
       thread("snoozed-2", true),
     ]);
@@ -1548,6 +1547,19 @@ describe("sidebar thread group collapse", () => {
     await userEvent.click(heading("snoozed"));
     await expect.element(heading("snoozed")).toHaveAttribute("aria-expanded", "true");
     expect(heading("active").getAttribute("aria-expanded")).toBe("true");
+    const other = screen.container.querySelector<HTMLButtonElement>(
+      'button[data-sidebar-row="group:active:other-group"]',
+    )!;
+    await expect.element(other).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(other, { modifiers: ["Shift"] });
+    await expect.element(other).toHaveAttribute("aria-expanded", "true");
+    expect(heading("active").getAttribute("aria-expanded")).toBe("true");
+    await userEvent.click(other);
+    await expect.element(other).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(other);
+    await expect.element(other).toHaveAttribute("aria-expanded", "true");
+    expect(heading("active").getAttribute("aria-expanded")).toBe("false");
+    expect(heading("snoozed").getAttribute("aria-expanded")).toBe("false");
   });
 });
 
