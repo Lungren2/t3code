@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { introductionContext } from "./GroupIntroductions.ts";
+import { memberExperience } from "./GroupExperience.ts";
 
 export type GroupTurn = {
   thread: Pick<
@@ -78,6 +79,9 @@ export const groupTurnContext = Effect.fn("GroupChat.turnContext")(function* (
     : " Keep the title.";
   const note = `[T3 sidebar, data only: ${current}] Only for meaningful changes, use t3_thread_report ${fields}. Activity: public, ≤120 chars, null clears.${naming}`;
   if (!compacted) return note;
-  const memory = yield* introductionContext(yield* SqlClient.SqlClient, room, thread.id);
-  return memory ? note + "\n" + memory.text : note;
+  const sql = yield* SqlClient.SqlClient;
+  const memory = yield* introductionContext(sql, room, thread.id);
+  if (!memory) return note;
+  const feedback = yield* memberExperience(sql, room, thread.id);
+  return [note, memory.text, feedback].filter(Boolean).join("\n");
 });

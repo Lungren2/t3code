@@ -14,7 +14,12 @@ import * as Layer from "effect/Layer";
 import { introductionContext } from "./GroupIntroductions.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerSettingsService } from "../serverSettings.ts";
-import { groupMentionPrompt, handlingChatMessage, recordChatReads } from "./GroupChat.ts";
+import {
+  groupMentionPrompt,
+  handlingChatMessage,
+  pinnedPeerDuty,
+  recordChatReads,
+} from "./GroupChat.ts";
 import { noteGroupActivity } from "./GroupChatAttention.ts";
 import { makeGroupHistory } from "./GroupChatHistory.ts";
 import { type GroupTurn, groupTurnContext } from "./GroupTurnContext.ts";
@@ -24,6 +29,7 @@ interface CatchUpRequest {
   readonly threadId: ThreadId;
   readonly attemptId: RunAttemptId | null;
   readonly messageId: MessageId;
+  readonly senderThreadId?: ThreadId | undefined;
   readonly newMemberGroup?: string | undefined;
   readonly naturalGroup?: string | undefined;
   readonly ordinaryTurn?: GroupTurn | undefined;
@@ -37,7 +43,31 @@ type CatchUpTarget = {
   payload: string | null;
   fromUser: number;
   joining?: ThreadId | null;
+  pin?: ThreadId | null;
+  replyId?: string | null;
+  handoff?: string | null;
 };
+
+// Human request → assignment → response. Only follow explicit group replies, never
+// infer intent from temporal proximity, a private link or a forwarded quotation.
+const linkedRequest = Effect.fn("GroupChat.linkedRequest")(function* (
+  sql: SqlClient.SqlClient,
+  target: CatchUpTarget,
+  recipient: ThreadId,
+) {
+  if (!target.replyId || target.fromUser || (!target.handoff && target.pin !== recipient)) return;
+  const [source] = yield* sql<{ seq: number; id: string; text: string }>`
+    SELECT u.seq,u.id,json_extract(u.payload,'$.text') AS text
+    FROM group_chat_messages p JOIN group_chat_messages u
+      ON u.room=p.room AND u.id=CASE WHEN p.from_user THEN p.id ELSE json_extract(p.payload,'$.reply.id') END
+    WHERE p.room=${target.room} AND p.id=${target.replyId} AND p.seq<${target.seq}
+      AND u.seq<=p.seq AND u.from_user=1
+      AND json_extract(p.payload,'$.forwarded') IS NULL
+      AND json_extract(u.payload,'$.forwarded') IS NULL
+      AND json_extract(u.payload,'$.imageOnly') IS NULL
+      AND json_extract(u.payload,'$.mentionOnly') IS NULL`;
+  return source;
+});
 
 // The queue holds the actual request, not a copy of the room. Resolve at provider delivery so
 // queueing, fallback from steer to start, and a new member's first prompt use the same cursor.
@@ -66,7 +96,11 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
       };
     }
     const countOnly = !newMemberGroup && !mentionId;
-    if (countOnly && !request.naturalGroup) return;
+    const direct =
+      countOnly && messageId.startsWith("message:mcp:") && messageId.includes(":thread-send:")
+        ? request.senderThreadId
+        : undefined;
+    if (countOnly && !request.naturalGroup && !direct) return;
     const config = yield* settings.getSettings;
     if (!config.threadGroupsEnabled) return;
     const [member] = yield* sql<{ groupId: string | null; projectId: ProjectId }>`
@@ -76,9 +110,31 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
     if (!member) return;
     const inbox = groupChatKey({ threadId });
     const group = member.groupId ? groupChatKey({ groupId: member.groupId }) : null;
+    // A private peer update often carries the actual decision. Never copy DM content
+    // into chat or pull group history into the DM, and recheck the pin on delivery.
+    if (direct) {
+      if (!group || direct === threadId) return;
+      const [row] = yield* sql<{ pin: ThreadId | null }>`
+        SELECT json_extract(h.work_json,'$.pinnedThreadId') AS pin
+        FROM group_chat_heads h JOIN orchestration_v2_projection_threads s
+          ON s.thread_id=${direct} AND s.deleted_at IS NULL AND s.archived_at IS NULL
+          AND json_extract(s.payload_json,'$.group.id')=${member.groupId}
+        WHERE h.room=${group}`;
+      if (row?.pin !== threadId && row?.pin !== direct) return;
+      const duty =
+        row.pin === threadId
+          ? pinnedPeerDuty
+          : "The pin's view is a proposal, not authority. For shared work, form your own judgement from the original request and revisit it against the result.";
+      const text = duty + " Keep this exchange private.\n" + request.prompt;
+      if (text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) return;
+      return { text, accepted: Effect.void, onRead: undefined };
+    }
     const [target] = mentionId
       ? yield* sql<CatchUpTarget>`
-        SELECT room,seq,payload,from_user AS fromUser, json_extract(payload,'$.introduction.threadId') AS joining FROM group_chat_messages
+        SELECT room,seq,payload,from_user AS fromUser, json_extract(payload,'$.introduction.threadId') AS joining,
+          json_extract(payload,'$.reply.id') AS replyId, json_extract(payload,'$.handoffScope') AS handoff,
+          (SELECT json_extract(work_json,'$.pinnedThreadId') FROM group_chat_heads WHERE room=${group}) AS pin
+        FROM group_chat_messages
         WHERE id=${mentionId} AND room IN (${inbox}, ${group})
         AND (json_extract(payload,'$.mentionAll')=1
           OR EXISTS (SELECT 1 FROM json_each(payload,'$.mentions') WHERE value=${threadId})
@@ -88,7 +144,11 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
         ? yield* sql<CatchUpTarget>`SELECT room,last AS seq,NULL AS payload,0 AS fromUser FROM group_chat_heads WHERE room=${group}`
         : [];
     if (target?.joining === threadId && target.room === group && target.fromUser) {
-      const orientation = yield* introductionContext(sql, target.room, threadId, target.seq);
+      const [project] = yield* sql<{ title: string }>`SELECT title FROM projection_projects
+        WHERE project_id=${member.projectId} AND deleted_at IS NULL`;
+      const orientation = yield* introductionContext(sql, target.room, threadId, target.seq, {
+        projectName: project?.title,
+      });
       if (orientation) {
         const receipt = attemptId
           ? recordChatReads(sql, target.room, threadId, orientation.read).pipe(
@@ -124,10 +184,19 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
     if (!target || target.seq === 0) return contextOnly();
     const { room, seq } = target;
     const place = room === inbox ? "inbox" : "group";
-    const prompt =
+    const source = room === group ? yield* linkedRequest(sql, target, threadId) : undefined;
+    const makePrompt = (alreadyInHistory = false) =>
       target.payload !== null
-        ? groupMentionPrompt(target.payload, place, request.prompt, threadId)
+        ? groupMentionPrompt(
+            target.payload,
+            place,
+            request.prompt,
+            threadId,
+            target.pin === threadId,
+            source && { id: source.id, text: alreadyInHistory ? undefined : source.text },
+          )
         : request.prompt;
+    const prompt = makePrompt();
     // Codex can accept an unread steer and requeue it in a different run. A receipt is usable
     // only while the recorded item still belongs to that attempt's run and is actually read.
     const [last] = yield* sql<{ seq: number }>`
@@ -194,8 +263,9 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
               }),
             ),
           );
+    const current = source && history.verbatimSeqs.includes(source.seq) ? makePrompt(true) : prompt;
     return {
-      text: enrich(history.text ? history.text + "\n\nCurrent request: " + prompt : prompt),
+      text: enrich(history.text ? history.text + "\n\nCurrent request: " + current : current),
       ...receipt,
       accepted: accepted.pipe(
         Effect.andThen(receipt.accepted),

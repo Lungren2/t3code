@@ -15,6 +15,7 @@ import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { GROUP_READ_PREVIEW_CHARS } from "../../../orchestration-v2/GroupChatReads.ts";
+import { chatMessage, conversationAround } from "./groupConversation.ts";
 import { groupChat } from "../../../orchestration-v2/GroupChat.ts";
 import { fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as Option from "effect/Option";
@@ -334,7 +335,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           };
         }
         if (input.action === "read") {
-          const result = yield* apply({
+          const read = apply({
             room,
             action: {
               type: "read",
@@ -342,26 +343,32 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               ...(input.before === undefined ? {} : { before: input.before }),
             },
           });
+          const result = yield* read;
+          const focus = input.messageId ? result.messages[0] : undefined;
+          const conversation = focus
+            ? yield* sql.withTransaction(conversationAround(sql, room, focus)).pipe(
+                Effect.orElseSucceed(() => ({
+                  unavailable: "Could not load surrounding replies.",
+                })),
+              )
+            : undefined;
           const members = result.members ?? [];
           return {
             message: chatJson({
-              members: members.slice(0, 30).map((t) => ({ id: t.id, title: t.title.slice(0, 80) })),
-              messages: result.messages.map((m) => ({
-                id: m.id,
-                handoffScope: m.handoffScope,
-                introduction: m.introduction,
-                exampleIds: m.exampleIds,
-                author: m.author.title.slice(0, 80),
-                text: input.messageId ? m.text : m.text.slice(0, GROUP_READ_PREVIEW_CHARS),
-                ...(m.attachments?.length ? { images: m.attachments.length } : {}),
-                ...(m.text.length > GROUP_READ_PREVIEW_CHARS && !input.messageId
-                  ? { truncated: true }
-                  : {}),
-                replyTo: m.reply?.id,
-                forwarded: m.forwarded?.author.title,
-                mentions: m.mentionAll ? ["@all"] : m.mentions,
-                reactions: m.reactions.map((r) => r.emoji).slice(0, 12),
+              members: members.slice(0, 30).map(({ id, title, responsibility }) => ({
+                id,
+                title: title.slice(0, 80),
+                ...(responsibility && {
+                  responsibility: {
+                    quote: responsibility.text.slice(0, 160),
+                    sourceMessageId: responsibility.sourceMessageId,
+                    ...(responsibility.text.length > 160 && { truncated: true }),
+                  },
+                }),
               })),
+              ...(members.length > 30 && { omittedMembers: members.length - 30 }),
+              messages: result.messages.map((m) => chatMessage(m, focus ? "full" : "list")),
+              conversation,
               before: result.more ? result.messages[0]?.seq : undefined,
             }),
           };

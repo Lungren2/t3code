@@ -1,3 +1,4 @@
+import * as SqlClient from "effect/sql/SqlClient";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -556,6 +557,65 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.isTrue((yield* call(agent(true), "t3_group_chat", post)).isError);
       const detail = yield* call(agent(true), "t3_group_handoff", inspect);
       assert.include(JSON.stringify(detail.structuredContent), "Validate importer");
+
+      const sql = yield* SqlClient.SqlClient;
+      const room = "group:" + group!.id;
+      const seed = (id: string, text: string, replyTo?: string, otherRoom = false) => {
+        const author = { threadId: null, title: "You" };
+        const payload = JSON.stringify({
+          id,
+          seq: 0,
+          text,
+          author,
+          at: 1,
+          mentions: [first],
+          reactions: [],
+          undelivered: [],
+          ...(replyTo && { reply: { id: replyTo, author, text: "old excerpt" } }),
+        });
+        return sql`INSERT INTO group_chat_messages(room,id,payload,from_user)
+          VALUES(${otherRoom ? "thread:private" : room},${id},${payload},1)`;
+      };
+      yield* seed("question", "Can we ship the importer?");
+      yield* seed("answer", "Ship it", "question");
+      yield* seed("unrelated", "Not part of the exchange");
+      yield* seed("hold", "Wait for sign-off", "question");
+      yield* seed("reason", "Customer data is incomplete", "hold");
+      yield* seed("private", "Private detail", "answer", true);
+      const readOne = Effect.fn("readOne")(function* (messageId: string) {
+        const response = yield* call(agent(true), "t3_group_chat", { action: "read", messageId });
+        assert.isFalse(response.isError, JSON.stringify(response.content));
+        return (response.structuredContent as { message: string }).message;
+      });
+      const exchange = yield* readOne("answer");
+      assert.include(exchange, "Can we ship the importer?");
+      assert.notInclude(exchange, "old excerpt");
+      assert.include(exchange, "Wait for sign-off");
+      assert.include(exchange, "Customer data is incomplete");
+      assert.include(exchange, '"authorKind":"human"');
+      assert.include(exchange, first);
+      assert.notInclude(exchange, "Not part of the exchange");
+      assert.notInclude(exchange, "Private detail");
+      assert.deepEqual(
+        yield* sql`SELECT id FROM group_chat_messages JOIN group_chat_reads USING(seq)
+        WHERE room=${room} AND thread_id=${parent}`,
+        [{ id: "answer" }],
+      );
+      yield* seed("cross", "Public reply", "private");
+      const cross = yield* readOne("cross");
+      assert.include(cross, "parentUnavailable");
+      assert.notInclude(cross, "Private detail");
+      for (let i = 0; i < 7; i++) yield* seed("update" + i, "Revision " + i, "answer");
+      const recent = yield* readOne("answer");
+      assert.include(recent, '"omittedInWindow":3');
+      assert.notInclude(recent, "Revision 0");
+      assert.include(recent, "Revision 6");
+      yield* sql`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<129)
+        INSERT INTO group_chat_messages(room,id,payload,from_user)
+        SELECT ${room},'noise-'||i,'{}',0 FROM n`;
+      const incomplete = yield* readOne("answer");
+      assert.include(incomplete, '"incomplete"');
+      assert.notInclude(incomplete, "Revision 6");
       const shell = yield* projections.getThreadShell(parent);
       const report = {
         runId: shell?.activeRunId,

@@ -450,6 +450,7 @@ export const layer: Layer.Layer<
             attemptId: loaded.providerTurn.runAttemptId,
             steer: true,
             messageId: message.id,
+            senderThreadId: message.createdBy === "agent" ? message.senderThreadId : undefined,
             prompt,
           });
           const cleanup =

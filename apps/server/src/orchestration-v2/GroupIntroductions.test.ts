@@ -1,0 +1,89 @@
+import { expect, it } from "@effect/vitest";
+import { ThreadId, type GroupChatMessage } from "@t3tools/contracts";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Effect from "effect/Effect";
+import * as SqlClient from "effect/sql/SqlClient";
+import chat from "../persistence/Migrations/136_GroupChat.ts";
+import introductions from "../persistence/Migrations/172_GroupIntroductions.ts";
+import { introductionContext } from "./GroupIntroductions.ts";
+
+it.effect(
+  "opens a selected exchange into later decisions and live replies without claiming unread context",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* chat;
+      yield* sql`CREATE TABLE orchestration_v2_projection_threads(
+      thread_id TEXT, payload_json TEXT, archived_at TEXT, deleted_at TEXT)`;
+      yield* introductions;
+      const threadId = ThreadId.make("new");
+      const room = "group:chat";
+      yield* sql`INSERT INTO orchestration_v2_projection_threads VALUES
+      (${threadId},'{"group":{"id":"chat","name":"Field Operations"}}',NULL,NULL)`;
+      const human = { threadId: null, title: "You" };
+      const peer = { threadId: ThreadId.make("guide"), title: "Finn" };
+      const post = (
+        seq: number,
+        text: string,
+        extra: Partial<GroupChatMessage> = {},
+        key = room,
+      ) => {
+        const message: GroupChatMessage = {
+          id: "p" + seq,
+          seq: 0,
+          at: seq,
+          text,
+          author: peer,
+          mentions: [],
+          reactions: [],
+          undelivered: [],
+          ...extra,
+        };
+        return sql`INSERT INTO group_chat_messages VALUES
+        (${seq},${key},${message.id},${JSON.stringify(message)},${message.author.threadId === null ? 1 : 0})`;
+      };
+      const reply = (seq: number) => ({ id: "p" + seq, author: peer, text: "stale quote" });
+      yield* post(1, "Operators work in gloves.");
+      yield* post(2, "What about a keyboard?", { reply: reply(1) });
+      yield* post(3, "Try the keyboard.", { author: human, reply: reply(2) });
+      yield* post(4, "We tried it on site. It failed.", { reply: reply(3) });
+      yield* post(5, "Keep the physical buttons.", { author: human });
+      yield* post(6, "Private detail", {}, "thread:guide");
+      yield* post(7, "Own the operator experience.", {
+        author: human,
+        introduction: { name: "Silas", threadId, status: "guided" },
+      });
+      yield* post(8, "Welcome! " + "a".repeat(4000), { exampleIds: ["p3"] });
+      yield* post(9, "📷", { imageOnly: true, reply: reply(3) });
+      yield* post(10, "Field notes: " + "b".repeat(1300), { reply: reply(3) });
+      yield* post(11, "I already have the controls.", { reply: reply(6) });
+      yield* post(12, "Try voice input instead.", {
+        author: human,
+        forwarded: { id: "forwarded", author: peer },
+      });
+      yield* post(13, "I can take the display.", { reply: reply(11) });
+      yield* sql`INSERT INTO group_introductions VALUES
+      (7,${room},${threadId},8,NULL,'default','default',NULL)`;
+      const context = yield* introductionContext(sql, room, threadId, 7, { projectName: "Depot" });
+      expect(context?.text).toContain(
+        'You are "Silas", joining the group "Field Operations" in project "Depot"',
+      );
+      expect(context?.text).toContain(
+        '"author":"Human user","text":"Own the operator experience."',
+      );
+      expect(context?.text).toContain('"text":"Try the keyboard.","replyTo":"p2"');
+      expect(context?.text).toContain(
+        '"author":"Peer: Finn","text":"We tried it on site. It failed."',
+      );
+      expect(context?.text).toContain("Operators work in gloves.");
+      expect(context?.text).toContain("Keep the physical buttons.");
+      expect(context?.text).toContain("I already have the controls.");
+      expect(context?.text).toContain('"forwardedFrom":"Peer: Finn"');
+      expect(context?.text).toContain('"sinceInvitation":true');
+      expect(context?.text).toContain('"imagesOmitted":true');
+      expect(context?.text).toContain("Field notes:");
+      expect(context?.text).toContain("For this introductory turn only");
+      expect(context?.text).not.toMatch(/Private detail|stale quote/);
+      expect(context?.read.toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 7, 11, 12, 13]);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);

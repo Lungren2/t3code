@@ -2,6 +2,7 @@ import type {
   ChatImageAttachment,
   EnvironmentId,
   GroupChatMessage,
+  GroupChatRoom,
   ThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -14,6 +15,7 @@ import { buildExpandedImagePreview, type ExpandedImagePreview } from "../chat/Ex
 import { useGroupName } from "./GroupProfile";
 import { GroupSender } from "./GroupSender";
 import { ReplyPreview } from "./ReplyPreview";
+import { useChatCommand } from "./useGroupChat";
 import { GROUP_MENTION_KIND, groupMentionMarkdown } from "./inlineMentions";
 import ChatMarkdown from "../ChatMarkdown";
 import {
@@ -34,14 +36,16 @@ import {
   ChevronDownIcon,
   LockKeyholeIcon,
   ArrowUpRightIcon,
+  MessagesSquareIcon,
+  XIcon,
 } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent } from "motion/react";
-import { useState } from "react";
+import { Suspense, use, useState } from "react";
 import { spring } from "~/lib/springs";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
-import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
+import { Popover, PopoverClose, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 
 interface ReceiptProps {
   readers: readonly ThreadId[];
@@ -185,6 +189,133 @@ export function GroupImages({
   );
 }
 
+type OriginalRead = Promise<GroupChatMessage | undefined>;
+
+function OriginalMessage({
+  environmentId,
+  result,
+  retry,
+}: {
+  environmentId: EnvironmentId;
+  result: OriginalRead;
+  retry: () => void;
+}) {
+  const message = use(result);
+  const gt = useGT();
+  const name = useGroupName();
+  const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  if (!message) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
+        <T>Original message unavailable.</T>
+        <Button variant="ghost" size="sm" onClick={retry}>
+          <T>Retry</T>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-xs">
+        <strong className="wrap-anywhere" dir="auto">
+          {message.author.threadId ? message.author.title : name}
+        </strong>
+        <TimelineRowTimestamp
+          createdAt={new Date(message.at).toISOString()}
+          timestampFormat={timestampFormat}
+          alwaysVisible
+        />
+      </div>
+      {message.forwarded && (
+        <div className="mb-1 text-xs text-muted-foreground wrap-anywhere">
+          {gt`Forwarded · ${{ author: message.forwarded.author.threadId ? message.forwarded.author.title : name }}`}
+        </div>
+      )}
+      {message.attachments?.length ? (
+        <GroupImages environmentId={environmentId} attachments={message.attachments} />
+      ) : null}
+      {!message.imageOnly && (
+        <p className="text-sm whitespace-pre-wrap wrap-anywhere" dir="auto">
+          {message.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+function IntroductionExamples({
+  environmentId,
+  groupId,
+  ids,
+}: {
+  environmentId: EnvironmentId;
+  groupId: string;
+  ids: readonly string[];
+}) {
+  const gt = useGT();
+  const run = useChatCommand(environmentId);
+  const [reads, setReads] = useState<OriginalRead[]>([]);
+  // Resolve the exact group posts, never a quote's source or a forwarded inbox reference.
+  const read = (messageId: string) =>
+    run({ room: { groupId }, action: { type: "read", messageId } }).then(
+      ({ messages }) => messages.find((post) => post.id === messageId),
+      () => undefined,
+    );
+  const label = ids.length === 1 ? gt`Original message` : gt`Original messages`;
+  return (
+    <Popover
+      onOpenChange={(open) => {
+        if (open) setReads(ids.map(read));
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) setReads([]);
+      }}
+    >
+      <PopoverTrigger
+        render={<Button variant="ghost" size="compact" />}
+        className="mt-1 max-w-full"
+      >
+        <MessagesSquareIcon className="size-3.5 shrink-0" />
+        <span className="truncate">{label}</span>
+        {ids.length > 1 && <span className="tabular-nums">{ids.length}</span>}
+      </PopoverTrigger>
+      <PopoverPopup align="start" width="lg" padding="compact">
+        <div className="flex items-center justify-between gap-2">
+          <PopoverTitle>{label}</PopoverTitle>
+          <PopoverClose
+            render={<Button variant="ghost-muted" size="icon-sm" />}
+            aria-label={gt`Close`}
+          >
+            <XIcon />
+          </PopoverClose>
+        </div>
+        <ol className="max-h-[min(40dvh,24rem)] divide-y overflow-y-auto overscroll-contain">
+          {reads.map((result, index) => (
+            <li key={ids[index]} className="min-w-0 py-2">
+              <Suspense
+                fallback={
+                  <span role="status" className="text-xs text-muted-foreground">
+                    <T>Loading…</T>
+                  </span>
+                }
+              >
+                <OriginalMessage
+                  environmentId={environmentId}
+                  result={result}
+                  retry={() => {
+                    const next = read(ids[index]!);
+                    setReads((current) => current.with(index, next));
+                  }}
+                />
+              </Suspense>
+            </li>
+          ))}
+        </ol>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
 const quickEmoji = ["👍", "❤️", "😂", "😮", "🙏", "👀", "🎉", "✅", "🤔", "👎"];
 
 function ReactionChip({
@@ -240,6 +371,7 @@ function ReactionChip({
 
 export function ConversationMessage({
   environmentId,
+  room,
   message,
   animateArrival = false,
   sender,
@@ -254,6 +386,7 @@ export function ConversationMessage({
   group,
 }: {
   environmentId: EnvironmentId;
+  room?: GroupChatRoom | undefined;
   message: GroupChatMessage;
   animateArrival?: boolean;
   sender: EnvironmentThreadShell | undefined;
@@ -422,6 +555,19 @@ export function ConversationMessage({
                   headingLevelOffset={MESSAGE_HEADING_LEVEL}
                 />
               )}
+              {group && room && "groupId" in room && message.exampleIds?.length ? (
+                <IntroductionExamples
+                  key={JSON.stringify([
+                    environmentId,
+                    room.groupId,
+                    message.id,
+                    message.exampleIds,
+                  ])}
+                  environmentId={environmentId}
+                  groupId={room.groupId}
+                  ids={message.exampleIds}
+                />
+              ) : null}
               {introduction && (
                 <div className="clear-both pt-1 text-xs text-group-ink/80">
                   {introduction.status === "missed"

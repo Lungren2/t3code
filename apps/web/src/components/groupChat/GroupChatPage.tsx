@@ -3,6 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   type GroupChatRoom,
+  type GroupChatResult,
   type GroupChatInput,
   type GroupChatMessage,
   type EnvironmentId,
@@ -11,14 +12,29 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { UsersIcon, InboxIcon, ArrowUpRightIcon } from "lucide-react";
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { isElectron } from "../../env";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useVisibleThreadShells } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
 import { SidebarInset } from "../ui/sidebar";
 import { toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
@@ -137,6 +153,88 @@ interface RoomProps {
   room: GroupChatRoom;
 }
 
+type RoomMembers = NonNullable<GroupChatResult["members"]>;
+
+function GroupMemberMenu({
+  names,
+  members,
+  responding,
+  openThread,
+}: {
+  names: ReadonlyMap<ThreadId, string>;
+  members: RoomMembers;
+  responding: ReturnType<typeof conversationPresence>;
+  openThread: (id: ThreadId) => void;
+}) {
+  const gt = useGT();
+  const prefix = useId();
+  const [expanded, setExpanded] = useState(false);
+  const needs = new Map<ThreadId, string>();
+  for (const member of members) {
+    if (member.responsibility) needs.set(member.id, member.responsibility.text);
+  }
+  const showNeeds = expanded && needs.size > 0;
+  return (
+    <Menu>
+      <MenuTrigger
+        render={<Button variant="ghost-muted" size="sm" aria-label={gt`Group members`} />}
+      >
+        <UsersIcon />
+        {names.size}
+      </MenuTrigger>
+      <MenuPopup align="end" className={showNeeds ? "max-h-[65dvh] w-96" : "max-h-72 max-w-80"}>
+        {needs.size > 0 && (
+          <>
+            <MenuCheckboxItem
+              variant="switch"
+              closeOnClick={false}
+              checked={expanded}
+              onCheckedChange={setExpanded}
+            >
+              <T>Show responsibilities</T>
+            </MenuCheckboxItem>
+            <MenuSeparator />
+          </>
+        )}
+        {Array.from(names, ([id, name], index) => {
+          const need = showNeeds && needs.get(id);
+          const descriptionId = prefix + index;
+          const responder = responding.get(id);
+          return (
+            <Fragment key={id}>
+              <MenuItem
+                aria-describedby={need ? descriptionId : undefined}
+                onClick={() => openThread(id)}
+              >
+                {responder && <MemberActivity responder={responder} />}
+                <span
+                  className={
+                    showNeeds
+                      ? "min-w-0 flex-1 font-medium wrap-anywhere"
+                      : "min-w-0 flex-1 truncate"
+                  }
+                >
+                  {name}
+                </span>
+                <ArrowUpRightIcon />
+              </MenuItem>
+              {need && (
+                <p
+                  id={descriptionId}
+                  dir="auto"
+                  className="px-2 pb-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground"
+                >
+                  {need}
+                </p>
+              )}
+            </Fragment>
+          );
+        })}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 export function GroupChatPage(props: RoomProps) {
   const snapshot = useChatHead(props.environmentId, props.room);
   // A rewind invalidates every cached page, including any older reads still in flight.
@@ -193,7 +291,7 @@ function RoomHistory({
   const [forward, setForward] = useState<GroupChatMessage | null>(null);
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const [moreBusy, setMoreBusy] = useState(false);
-  const [extra, setExtra] = useState<readonly { id: ThreadId; title: string }[]>([]);
+  const [extra, setExtra] = useState<RoomMembers>([]);
   const names = new Map(members.map((t) => [t.id, t.dmName ?? t.title]));
   for (const t of extra) if (!names.has(t.id)) names.set(t.id, t.title);
   const viewport = useRef<HTMLDivElement>(null);
@@ -413,23 +511,12 @@ function RoomHistory({
           </div>
           <div className="ms-auto flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
             {groupId ? (
-              <Menu>
-                <MenuTrigger
-                  render={<Button variant="ghost-muted" size="sm" aria-label={gt`Group members`} />}
-                >
-                  <UsersIcon />
-                  {names.size}
-                </MenuTrigger>
-                <MenuPopup align="end" className="max-h-72 max-w-80 overflow-auto">
-                  {Array.from(names, ([id, name]) => (
-                    <MenuItem key={id} onClick={() => openThread(id)}>
-                      {responding.has(id) && <MemberActivity responder={responding.get(id)!} />}
-                      <span className="truncate">{name}</span>
-                      <ArrowUpRightIcon />
-                    </MenuItem>
-                  ))}
-                </MenuPopup>
-              </Menu>
+              <GroupMemberMenu
+                names={names}
+                members={enabled && !streamError && !error ? extra : []}
+                responding={responding}
+                openThread={openThread}
+              />
             ) : threadId ? (
               <Button variant="outline" size="sm" onClick={() => openThread(threadId)}>
                 <T>Open thread</T>
@@ -521,6 +608,7 @@ function RoomHistory({
                         {day}
                         <ConversationMessage
                           environmentId={environmentId}
+                          room={room}
                           message={read ? { ...message, seenBy: read.seenBy } : message}
                           animateArrival={historyEnd !== null && message.seq > historyEnd}
                           sender={

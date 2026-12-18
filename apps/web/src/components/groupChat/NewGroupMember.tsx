@@ -37,7 +37,7 @@ import { groupPinStatus } from "@t3tools/contracts";
 
 export interface MemberDraft {
   source: ThreadId;
-  existing: boolean;
+  existing?: ThreadId | undefined;
   modelSelection: ModelSelection;
   runtimeMode: RuntimeMode;
   threadId: ThreadId;
@@ -45,17 +45,12 @@ export interface MemberDraft {
   returnText: string;
 }
 
-export function newMemberDraft(
-  template: EnvironmentThreadShell,
-  returnText: string,
-  existing = false,
-): MemberDraft {
+export function newMemberDraft(template: EnvironmentThreadShell, returnText: string): MemberDraft {
   return {
     source: template.id,
     modelSelection: template.modelSelection,
     runtimeMode: template.runtimeMode,
-    existing,
-    threadId: existing ? template.id : newThreadId(),
+    threadId: newThreadId(),
     messageId: newMessageId(),
     returnText,
   };
@@ -78,14 +73,52 @@ type MemberControlProps = {
   change: (draft: MemberDraft) => void;
 };
 
-export function MemberSource({
-  members,
-  draft,
-  busy,
-  change,
-}: MemberControlProps & {
+type MemberPickerProps = MemberControlProps & {
   members: readonly EnvironmentThreadShell[];
-}) {
+};
+
+export function MemberRecipient({ members, draft, busy, change }: MemberPickerProps) {
+  const gt = useGT();
+  const selected = members.find((t) => t.id === draft.existing);
+  const label = !draft.existing
+    ? gt`New member`
+    : selected
+      ? gt`Update ${{ name: selected.dmName ?? selected.title }}`
+      : gt`Choose a member`;
+  const select = (existing?: ThreadId) => {
+    if (existing !== draft.existing) change({ ...draft, existing, messageId: newMessageId() });
+  };
+  return (
+    <Menu>
+      <MenuTrigger render={<ComposerControl size="xs" disabled={busy} />}>
+        <span className="max-w-48 truncate">{label}</span>
+        <ComposerControlIcon size="xs" icon={ChevronDownIcon} />
+      </MenuTrigger>
+      <MenuPopup align="start" className="max-h-80 overflow-auto">
+        <MenuItem onClick={() => select()}>
+          {gt`New member`}
+          {!draft.existing && <CheckIcon />}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>{gt`Change a member’s responsibility`}</MenuGroupLabel>
+          {members.map((t) => {
+            const available = availableMember(t);
+            return (
+              <MenuItem key={t.id} disabled={!available} onClick={() => select(t.id)}>
+                <span className="max-w-52 truncate">{t.dmName ?? t.title}</span>
+                {!available && <span className="text-xs">{gt`Unavailable`}</span>}
+                {t.id === draft.existing && <CheckIcon />}
+              </MenuItem>
+            );
+          })}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+export function MemberSource({ members, draft, busy, change }: MemberPickerProps) {
   const gt = useGT();
   const projects = useProjects();
   const projectName = (member: EnvironmentThreadShell) =>
@@ -99,16 +132,12 @@ export function MemberSource({
           <ComposerControl
             size="xs"
             disabled={busy}
-            aria-label={gt`Choose a project or an existing member`}
+            aria-label={gt`Choose project and starting settings`}
           />
         }
       >
         <span className="max-w-40 truncate">
-          {selected
-            ? draft.existing
-              ? (selected.dmName ?? selected.title)
-              : projectName(selected)
-            : gt`Choose a project`}
+          {selected ? projectName(selected) : gt`Choose a project`}
         </span>
         <ComposerControlIcon size="xs" icon={ChevronDownIcon} />
       </MenuTrigger>
@@ -123,21 +152,7 @@ export function MemberSource({
                   {projectName(t)} · {t.modelSelection.model} · {t.runtimeMode}
                 </div>
               </div>
-              {!draft.existing && t.id === draft.source && <CheckIcon />}
-            </MenuItem>
-          ))}
-        </MenuGroup>
-        <MenuSeparator />
-        <MenuGroup>
-          <MenuGroupLabel>{gt`Reorient an existing member`}</MenuGroupLabel>
-          {members.map((t) => (
-            <MenuItem
-              key={t.id}
-              disabled={!availableMember(t)}
-              onClick={() => change(newMemberDraft(t, draft.returnText, true))}
-            >
-              <span className="max-w-64 truncate">{t.dmName ?? t.title}</span>
-              {draft.existing && t.id === draft.source && <CheckIcon />}
+              {t.id === draft.source && <CheckIcon />}
             </MenuItem>
           ))}
         </MenuGroup>

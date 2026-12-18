@@ -325,7 +325,15 @@ export const GroupChatResult = Schema.Struct({
     Schema.Array(Schema.Struct({ seq: PositiveInt, seenBy: Schema.Array(ThreadId) })),
   ),
   editPreview: Schema.optional(GroupChatEditPreview),
-  members: Schema.optional(Schema.Array(Schema.Struct({ id: ThreadId, title: Schema.String }))),
+  members: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        id: ThreadId,
+        title: Schema.String,
+        responsibility: Schema.optional(Schema.Struct({ text: Text, sourceMessageId: Id })),
+      }),
+    ),
+  ),
   messages: Schema.Array(GroupChatMessage),
   more: Schema.Boolean,
 });

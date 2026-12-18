@@ -32,12 +32,14 @@ it("shares a member request with the group and distinguishes reorientation from 
     />,
   );
   await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "/member ");
-  await expect.element(screen.getByText("Shared with group")).toBeVisible();
-  await expect.element(screen.getByText("Sage will introduce them")).toBeVisible();
-  const reason = screen.getByRole("textbox", { name: "Reason for introduction" });
+  await expect.element(screen.getByText("Visible to Studio", { exact: false })).toBeVisible();
+  await expect
+    .element(screen.getByText("Ask Sage for an introduction", { exact: false }))
+    .toBeVisible();
+  const reason = screen.getByRole("textbox", { name: "Responsibility" });
   await userEvent.type(reason, "People miss replies");
   expect(send).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole("button", { name: "Share introduction request" }));
+  await userEvent.click(screen.getByRole("button", { name: "Share and add member" }));
   const request = send.mock.calls[0]?.[0];
   expect(request).toMatchObject({
     type: "introduce",
@@ -47,13 +49,34 @@ it("shares a member request with the group and distinguishes reorientation from 
   });
   if (request?.type !== "introduce") throw new Error("Expected an introduction");
   expect(request.threadId).not.toBe(guide.id);
-  await userEvent.click(screen.getByRole("button", { name: "Introduce a member" }));
-  await userEvent.click(
-    screen.getByRole("button", { name: "Choose a project or an existing member" }),
+  const start = screen.getByRole("button", { name: "Give someone a responsibility" });
+  await userEvent.type(
+    screen.getByRole("textbox", { name: "Message" }),
+    "Own the conversation itself",
   );
-  await userEvent.click(page.getByRole("menuitem", { name: "Finn", exact: true }));
-  await userEvent.type(reason, "Own the conversation itself");
-  await userEvent.click(screen.getByRole("button", { name: "Share introduction request" }));
+  await userEvent.click(start);
+  const choose = (name: string) =>
+    userEvent.click(page.getByRole("menuitem", { name, exact: true }));
+  const recipient = (name: string) => screen.getByRole("button", { name, exact: true });
+  await userEvent.click(recipient("New member"));
+  await choose("Sage");
+  await expect.element(screen.getByText("Send directly", { exact: false })).toBeVisible();
+  await userEvent.click(recipient("Update Sage"));
+  await choose("New member");
+  await expect.element(reason).toHaveTextContent("Own the conversation itself");
+  await userEvent.click(recipient("Cancel"));
+  await expect
+    .element(screen.getByRole("textbox", { name: "Message" }))
+    .toHaveTextContent("Own the conversation itself");
+  expect(send).toHaveBeenCalledTimes(1);
+  await userEvent.click(start);
+  await userEvent.click(recipient("New member"));
+  await choose("Finn");
+  await expect.element(recipient("Update Finn")).toBeVisible();
+  await expect
+    .element(screen.getByText("Ask Sage for an introduction", { exact: false }))
+    .toBeVisible();
+  await userEvent.click(recipient("Share responsibility change"));
   expect(send.mock.calls[1]?.[0]).toEqual({
     type: "introduce",
     id: expect.any(String),

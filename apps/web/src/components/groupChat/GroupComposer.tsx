@@ -77,6 +77,7 @@ import {
   type MemberDraft,
   newMemberDraft,
   MemberSource,
+  MemberRecipient,
   MemberModel,
   availableMember,
 } from "./NewGroupMember";
@@ -237,8 +238,17 @@ export function GroupComposer({
     (t) => !t.settledAt && t.settledOverride !== "settled",
   ).length;
   const guide =
-    member && pinned && pinned.id !== member.threadId && availableMember(pinned) ? pinned : null;
-  const template = member && members.find((t) => t.id === member.source);
+    member && pinned && pinned.id !== member.existing && availableMember(pinned) ? pinned : null;
+  const template = member && members.find((t) => t.id === (member.existing ?? member.source));
+  const memberError = !member
+    ? null
+    : !template
+      ? member.existing
+        ? gt`This member left the group. Choose another member.`
+        : gt`Choose a project for the new member.`
+      : member.existing && !availableMember(template)
+        ? gt`${{ name: template.dmName ?? template.title }} is unavailable. Wait or choose someone else.`
+        : null;
   const canCreate = !!group && !editing && !member && !reply && !hasMentions && !hasImages;
   const listId = useId();
   const position = Math.min(cursor ?? text.length, text.length);
@@ -254,7 +264,7 @@ export function GroupComposer({
         (text.trim() !== editing.initialText.trim() ||
           images.length > 0 ||
           retained.length !== (editing.message.attachments?.length ?? 0)))) &&
-    (!member || (!!template && !!group && (!member.existing || availableMember(template))));
+    (!member || (!!group && !memberError));
   const prefix = text.slice(0, position);
   const trigger =
     !dismissed && canCreate && text.startsWith("/") ? detectComposerTrigger(text, position) : null;
@@ -300,7 +310,7 @@ export function GroupComposer({
       id: "/member",
       type: "action",
       label: "/member",
-      description: gt`Introduce a member`,
+      description: gt`Give someone a responsibility`,
     });
   const active = items.find((item) => item.id === selected) ?? items[0];
 
@@ -409,7 +419,7 @@ export function GroupComposer({
     }
     if (!editing && !member && group && /^\/member(?:\s|$)/iu.test(text)) {
       if (canCreate) beginMember(text.slice(7).trimStart(), "");
-      else setError(gt`Clear the reply, images and mentions before starting a thread.`);
+      else setError(gt`Clear the reply, images and mentions before using /member.`);
       return;
     }
     setBusy(true);
@@ -420,7 +430,7 @@ export function GroupComposer({
         await send({
           type: "introduce",
           id: member.messageId,
-          threadId: member.threadId,
+          threadId: member.existing ?? member.threadId,
           text: text.trim(),
           guideId: guide?.id ?? null,
           ...(member.existing
@@ -536,25 +546,26 @@ export function GroupComposer({
     return gt`Notify ${{ names: name }}`;
   };
   const routing = !member && (hasMentions || (group && !command)) ? address() : null;
-  const memberSource = member ? (
-    <MemberSource draft={member} busy={busy} members={members} change={changeMember} />
-  ) : (
-    <AnimatePresence initial={false} mode="popLayout">
-      {routing && (
-        <motion.span
-          key={post.inlineMentions.length}
-          title={routing}
-          className="inline-block max-w-[min(40vw,18rem)] truncate text-xs text-muted-foreground"
-          initial={{ opacity: 0, y: 2 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={spring.fast}
-          exit={{ opacity: 0, y: -2, transition: spring.fast.exit }}
-        >
-          {routing}
-        </motion.span>
-      )}
-    </AnimatePresence>
-  );
+  const memberSource =
+    member && !member.existing ? (
+      <MemberSource draft={member} busy={busy} members={members} change={changeMember} />
+    ) : (
+      <AnimatePresence initial={false} mode="popLayout">
+        {routing && (
+          <motion.span
+            key={post.inlineMentions.length}
+            title={routing}
+            className="inline-block max-w-[min(40vw,18rem)] truncate text-xs text-muted-foreground"
+            initial={{ opacity: 0, y: 2 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={spring.fast}
+            exit={{ opacity: 0, y: -2, transition: spring.fast.exit }}
+          >
+            {routing}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    );
   const inlineReferences = {
     render: (kind: string, contextId: string) => {
       const threadId = targets.get(contextId);
@@ -581,8 +592,8 @@ export function GroupComposer({
       <MemberModel draft={member} busy={busy} template={template} change={changeMember} />
     ) : canCreate ? (
       <ComposerControl
-        title={gt`Introduce a member`}
-        aria-label={gt`Introduce a member`}
+        title={gt`Give someone a responsibility`}
+        aria-label={gt`Give someone a responsibility`}
         disabled={busy || !!lengthWarning}
         onClick={() =>
           beginMember(
@@ -631,17 +642,28 @@ export function GroupComposer({
                               </span>
                             </>
                           ) : member ? (
-                            <>
-                              <strong>
-                                <T>Shared with group</T>
-                              </strong>
-                              <ComposerBanner.Separator />
-                              <span className="truncate">
-                                {guide
-                                  ? gt`${{ name: guide.dmName ?? guide.title }} will introduce them`
-                                  : gt`Starts independently`}
+                            <span
+                              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
+                              aria-live="polite"
+                            >
+                              <MemberRecipient
+                                draft={member}
+                                busy={busy}
+                                members={members}
+                                change={changeMember}
+                              />
+                              <span className="min-w-0 whitespace-normal wrap-anywhere">
+                                {group && gt`Visible to ${{ group: group.name }}`}
+                                {!memberError && (
+                                  <>
+                                    <ComposerBanner.Separator />
+                                    {guide
+                                      ? gt`Ask ${{ name: guide.dmName ?? guide.title }} for an introduction`
+                                      : gt`Send directly`}
+                                  </>
+                                )}
                               </span>
-                            </>
+                            </span>
                           ) : (
                             reply && <ReplyPreview message={reply.message} names={names} />
                           )}
@@ -722,12 +744,12 @@ export function GroupComposer({
                       skills={[]}
                       richTextEnabled={richText}
                       disabled={busy}
-                      ariaLabel={member ? gt`Reason for introduction` : gt`Message`}
+                      ariaLabel={member ? gt`Responsibility` : gt`Message`}
                       placeholder={
                         member
                           ? member.existing
-                            ? gt`What responsibility is changing?`
-                            : gt`Why does the group need someone new?`
+                            ? gt`What should they take over, and who needs it?`
+                            : gt`Who needs help, and what should someone own?`
                           : group
                             ? gt`Message`
                             : gt`Message · @ to notify`
@@ -765,7 +787,7 @@ export function GroupComposer({
                   </ComposerInlineReferences>
                 </ComposerSurface.Body>
                 <ComposerPromptLengthValidation
-                  message={lengthWarning ?? error ?? draft.imageError ?? null}
+                  message={lengthWarning ?? error ?? memberError ?? draft.imageError ?? null}
                 />
                 <ComposerSurface.Footer leading={memberSource} controls={controls}>
                   <ComposerSendButton
@@ -773,7 +795,9 @@ export function GroupComposer({
                       editing
                         ? gt`Edit from here`
                         : member
-                          ? gt`Share introduction request`
+                          ? member.existing
+                            ? gt`Share responsibility change`
+                            : gt`Share and add member`
                           : gt`Send message`
                     }
                     busy={busy}

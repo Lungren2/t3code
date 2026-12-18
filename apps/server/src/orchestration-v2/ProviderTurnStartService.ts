@@ -1843,6 +1843,8 @@ export const layer: Layer.Layer<
               threadId,
               attemptId: attempt.id,
               messageId: providerMessage.id,
+              senderThreadId:
+                providerMessage.createdBy === "agent" ? providerMessage.senderThreadId : undefined,
               naturalGroup,
               ordinaryTurn,
               newMemberGroup:

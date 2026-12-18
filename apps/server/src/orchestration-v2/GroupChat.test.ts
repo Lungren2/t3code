@@ -64,6 +64,8 @@ const groupTables = Effect.gen(function* () {
   yield* attention;
   yield* rewind;
   yield* reads;
+  yield* sql`CREATE TABLE projection_projects(project_id TEXT PRIMARY KEY, title TEXT, deleted_at TEXT)`;
+  yield* sql`INSERT INTO projection_projects VALUES ('example','Delivery Lab',NULL)`;
   yield* sql`CREATE TABLE orchestration_v2_projection_run_attempts(attempt_id TEXT, thread_id TEXT, run_id TEXT, status TEXT)`;
   yield* sql`CREATE TABLE orchestration_v2_projection_runs(run_id TEXT, status TEXT,thread_id TEXT)`;
   yield* sql`CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id TEXT, run_id TEXT, status TEXT, payload_json TEXT,thread_id TEXT)`;
@@ -191,8 +193,22 @@ it.effect(
       yield* work(pin, 0);
       expect(yield* Effect.isFailure(work(assign, 0, a))).toBe(true);
       expect((yield* readHeads)[0]?.pinnedThreadId).toBe(a);
+      const peerUpdate = (from: ThreadId, to: ThreadId, steer = false) =>
+        catchUp({
+          threadId: to,
+          senderThreadId: from,
+          steer,
+          attemptId: null,
+          messageId: MessageId.make("message:mcp:fixture:thread-send:peer"),
+          prompt: "Private: tests passed.",
+        });
+      expect((yield* peerUpdate(b, a))?.text).toContain("While pinned");
+      expect((yield* peerUpdate(a, b, true))?.text).toContain("proposal, not authority");
+      expect(yield* peerUpdate(outside, a)).toBeUndefined();
+      expect(yield* peerUpdate(b, joiningId)).toBeUndefined();
       yield* work({ ...pin, threadId: null }, 1);
       expect((yield* readHeads)[0]?.pinnedThreadId).toBeUndefined();
+      expect(yield* peerUpdate(b, a, true)).toBeUndefined();
       yield* work(pin, 2);
       yield* work(assign, 3, joiningId);
       const submit = {
@@ -813,17 +829,36 @@ it.effect(
       yield* act(plain);
       yield* act(plain);
       expect(notices.at(-1)).toContain("while you were pinned");
+      expect(notices.at(-1)).toContain("first contact for this message");
       expect(yield* readers(plain.id)).toEqual([a]);
       waiting = true;
       expect((yield* act({ ...plain, id: "busy" })).messages[0]?.undelivered).toEqual([a]);
       waiting = false;
-      yield* act({ ...plain, id: "peer" }, b);
+      yield* act({ ...plain, id: "peer", mentions: [a], reply: { room, id: plain.id } }, b);
+      expect(notices.at(-1)).toContain("While pinned, hold your own work");
+      expect(notices.at(-1)).toContain('"messageId":"plain"');
+      expect(notices.at(-1)).toContain("React or stay silent");
       yield* work({ ...pin, threadId: joiningId }, pruned.revision);
       yield* act({ ...plain, id: "explicit", mentions: [b] });
+      expect(notices.at(-1)).not.toContain("first contact for this message");
+      const replay = yield* catchUp({
+        threadId: a,
+        attemptId: null,
+        messageId: MessageId.make("group-chat:plain:a"),
+        prompt: plain.text,
+      });
+      expect(replay?.text).not.toContain("first contact for this message");
+      const peerReplay = yield* catchUp({
+        threadId: a,
+        attemptId: null,
+        messageId: MessageId.make("group-chat:peer:a"),
+        prompt: plain.text,
+      });
+      expect(peerReplay?.text).not.toContain("While pinned, hold your own work");
       yield* act({ ...plain, id: "response-to-peer", reply: { room, id: "peer" } });
       yield* act({ ...plain, id: "response-to-user", reply: { room, id: "plain" } });
       yield* act({ type: "react", id: "peer", emoji: "👍" });
-      expect(wakes.slice(beforePin)).toEqual([a, b, b]);
+      expect(wakes.slice(beforePin)).toEqual([a, a, b, b]);
       // Existing threads get a generated shell name before the projection stores it.
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.dmName') WHERE thread_id=${joiningId}`;
       const tag = "@" + dmNameFor(joiningId);
@@ -834,7 +869,7 @@ it.effect(
         mentions: [joiningId],
         inlineMentions: [{ start: 0, end: tag.length, threadId: joiningId }],
       });
-      expect(wakes.slice(beforePin)).toEqual([a, b, b, joiningId]);
+      expect(wakes.slice(beforePin)).toEqual([a, a, b, b, joiningId]);
       const intro = {
         type: "introduce",
         id: "introduction",
@@ -862,6 +897,12 @@ it.effect(
       yield* act({ ...guideReply, exampleIds: [plain.id] }, joiningId);
       expect(wakes.slice(beforeIntro)).toEqual([joiningId, a]);
       expect(notices.at(-1)).toContain(guideReply.text);
+      expect(notices.at(-1)).toContain("Delivery Lab");
+      const memberRole = Effect.gen(function* () {
+        const group = yield* act({ type: "read", omitWork: true });
+        return group.members?.find((m) => m.id === a)?.responsibility;
+      });
+      expect(yield* memberRole).toEqual({ text: intro.text, sourceMessageId: intro.id });
       expect(notices.at(-1)).toContain(plain.text);
       expect(notices.at(-1)).toContain(intro.text);
       expect(notices.at(-1)).not.toContain("Private context");
@@ -876,13 +917,49 @@ it.effect(
       expect(recall?.text).toContain(guideReply.text);
       expect(yield* introductionContext(sql, "group:other", a)).toBeUndefined();
       yield* act({ ...intro, id: "new-need", text: "Reconsider discoverability" });
+      expect((yield* memberRole)?.sourceMessageId).toBe(intro.id);
+      expect((yield* introductionContext(sql, "group:room", a))?.text).toContain(contribution);
       yield* TestClock.adjust("6 seconds");
       expect(yield* recoverIntroductions(sql, threads)).toBe(true);
       expect(yield* recoverIntroductions(sql, threads)).toBe(false);
+      expect((yield* memberRole)?.sourceMessageId).toBe("new-need");
       expect(wakes.slice(-2)).toEqual([joiningId, a]);
       const fallback = yield* act({ ...intro, id: "independent", guideId: null });
       expect(fallback.messages[0]?.introduction?.status).toBe("independent");
       expect(wakes.slice(-2)).toEqual([a, a]);
+      // The person implementing and the pin hearing back both need the end of the ask.
+      // The on-screen reply preview stops at 512 and the pin has already read the post.
+      const originalAsk = "People miss replies. ".repeat(30) + "Keep the conversation visible.";
+      yield* act({ ...plain, id: "full-ask", text: originalAsk });
+      yield* act(
+        {
+          ...plain,
+          id: "pass-along",
+          handoffScope: "reply-flow",
+          text: "Own the flow for people following the conversation.",
+          mentions: [b],
+          reply: { room, id: "full-ask" },
+        },
+        joiningId,
+      );
+      expect(wakes.at(-1)).toBe(b);
+      expect(notices.at(-1)?.split(originalAsk)).toHaveLength(2);
+      expect(notices.at(-1)).toContain("before work");
+      yield* act({ ...plain, id: "different-user-post", mentions: [a] });
+      yield* act(
+        {
+          ...plain,
+          id: "back-to-pin",
+          text: "The form passes all checks.",
+          mentions: [joiningId],
+          reply: { room, id: "pass-along" },
+        },
+        b,
+      );
+      expect(wakes.at(-1)).toBe(joiningId);
+      expect(notices.at(-1)).toContain("While pinned");
+      expect(notices.at(-1)?.split(originalAsk)).toHaveLength(2);
+      expect(notices.at(-1)).not.toContain("Private context");
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.group') WHERE thread_id=${a}`;
       expect(yield* introductionContext(sql, "group:room", a)).toBeUndefined();
     }).pipe(Effect.provide(groupLayer)),
