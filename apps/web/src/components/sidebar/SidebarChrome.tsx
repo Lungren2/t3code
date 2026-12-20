@@ -1,4 +1,10 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChartNoAxesColumnIcon,
+  SettingsIcon,
+  NewspaperIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -50,6 +56,9 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron: boolean;
 }) {
   const stageLabel = useEnvironmentStageLabel();
+  const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const onBriefing = useLocation({ select: (location) => location.pathname === "/" });
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
   const backdropVariant = resolveSidebarStageBackdropVariant(
@@ -78,6 +87,19 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5 md:ml-[var(--workspace-titlebar-content-left)]">
+        <Button
+          variant={backdropVariant ? "media-navigation" : "ghost"}
+          size="sm"
+          aria-current={onBriefing ? "page" : undefined}
+          className="[-webkit-app-region:no-drag]"
+          onClick={() => {
+            if (isMobile) setOpenMobile(false);
+            void navigate({ to: "/" });
+          }}
+        >
+          <NewspaperIcon />
+          <T>Briefing</T>
+        </Button>
         {pillLabel ? (
           <div className="ml-1 flex h-7 items-center">
             <Badge data-environment-identification="pill" size="sm" variant="secondary">

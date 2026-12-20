@@ -53,9 +53,8 @@ type CatchUpTarget = {
 const linkedRequest = Effect.fn("GroupChat.linkedRequest")(function* (
   sql: SqlClient.SqlClient,
   target: CatchUpTarget,
-  recipient: ThreadId,
 ) {
-  if (!target.replyId || target.fromUser || (!target.handoff && target.pin !== recipient)) return;
+  if (!target.replyId || target.fromUser) return;
   const [source] = yield* sql<{ seq: number; id: string; text: string }>`
     SELECT u.seq,u.id,json_extract(u.payload,'$.text') AS text
     FROM group_chat_messages p JOIN group_chat_messages u
@@ -125,7 +124,10 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
         row.pin === threadId
           ? pinnedPeerDuty
           : "The pin's view is a proposal, not authority. For shared work, form your own judgement from the original request and revisit it against the result.";
-      const text = duty + " Keep this exchange private.\n" + request.prompt;
+      const text =
+        duty +
+        " The DM stays private. If the user requested a group contribution, post your own public answer in your own voice via t3_group_chat, room group. Don't forward the DM or private details.\n" +
+        request.prompt;
       if (text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) return;
       return { text, accepted: Effect.void, onRead: undefined };
     }
@@ -184,7 +186,13 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
     if (!target || target.seq === 0) return contextOnly();
     const { room, seq } = target;
     const place = room === inbox ? "inbox" : "group";
-    const source = room === group ? yield* linkedRequest(sql, target, threadId) : undefined;
+    // A new handoff is a change of work, not a new professional identity. Keep
+    // the member's own answer distinct from the person's request and the guide.
+    if (room === group && target.handoff && !target.fromUser) {
+      const history = yield* introductionContext(sql, room, threadId, undefined, { handoff: true });
+      if (history) context = history.text;
+    }
+    const source = room === group ? yield* linkedRequest(sql, target) : undefined;
     const makePrompt = (alreadyInHistory = false) =>
       target.payload !== null
         ? groupMentionPrompt(

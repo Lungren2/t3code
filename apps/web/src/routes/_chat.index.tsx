@@ -14,6 +14,7 @@ import { HostedEmptyState } from "../components/HostedEmptyState";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../components/ui/empty";
 import { SidebarInset } from "../components/ui/sidebar";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
+import { Briefing } from "../components/briefing/Briefing";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import {
@@ -84,11 +85,19 @@ function IndexDraftLanding() {
   const mostRecentProject =
     waitingForPrimary && !timedOut ? null : (availableProject ?? recentProjects[0] ?? null);
   const attempt = startState.retryRequest;
+  const hasHistory = threads.some(
+    (t) => !t.archivedAt && !t.deletedAt && (t.latestRun || t.group || t.itemCount),
+  );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
   useEffect(() => {
     // Starting a draft after the user has left would replace the page they picked.
-    if (mostRecentProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
+    if (
+      hasHistory ||
+      mostRecentProject === null ||
+      startedAttemptRef.current === attempt ||
+      !isStillOnIndex()
+    ) {
       return;
     }
     const projectRef = scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
@@ -105,9 +114,13 @@ function IndexDraftLanding() {
       .catch(() => {
         setStartState((state) => ({ ...state, failed: true }));
       });
-  }, [attempt, handleNewThread, mostRecentProject]);
+  }, [attempt, handleNewThread, mostRecentProject, hasHistory]);
 
   if (mostRecentProject !== null) {
+    if (hasHistory)
+      return (
+        <Briefing threads={threads} projects={recentProjects} startProject={mostRecentProject} />
+      );
     return startState.failed ? (
       <DraftStartError
         onRetry={() => {

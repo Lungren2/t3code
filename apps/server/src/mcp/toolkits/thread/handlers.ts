@@ -15,7 +15,7 @@ import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { GROUP_READ_PREVIEW_CHARS } from "../../../orchestration-v2/GroupChatReads.ts";
-import { chatMessage, conversationAround } from "./groupConversation.ts";
+import { chatMessage, conversationAround, statementPreview } from "./groupConversation.ts";
 import { groupChat } from "../../../orchestration-v2/GroupChat.ts";
 import { fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as Option from "effect/Option";
@@ -360,9 +360,10 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
                 title: title.slice(0, 80),
                 ...(responsibility && {
                   responsibility: {
-                    quote: responsibility.text.slice(0, 160),
-                    sourceMessageId: responsibility.sourceMessageId,
-                    ...(responsibility.text.length > 160 && { truncated: true }),
+                    request: statementPreview(responsibility),
+                    ...(responsibility.response && {
+                      memberResponse: statementPreview(responsibility.response),
+                    }),
                   },
                 }),
               })),

@@ -3,10 +3,23 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { GROUP_READ_PREVIEW_CHARS } from "../../../orchestration-v2/GroupChatReads.ts";
+import { groupFollowUps } from "../../../orchestration-v2/GroupDiscussion.ts";
 
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(GroupChatMessage));
-const windowSize = 128;
-const replyLimit = 6;
+
+export function statementPreview({
+  text,
+  sourceMessageId,
+}: {
+  text: string;
+  sourceMessageId: string;
+}) {
+  return {
+    quote: text.slice(0, 160),
+    sourceMessageId,
+    ...(text.length > 160 && { truncated: true }),
+  };
+}
 
 export function chatMessage(m: GroupChatMessage, mode: "list" | "full" | "reply") {
   const full = mode === "full";
@@ -47,33 +60,11 @@ export const conversationAround = Effect.fn("mcp.conversationAround")(function* 
     ? yield* sql<{ payload: string }>`SELECT payload FROM group_chat_messages
     WHERE room=${key} AND id=${parentId} AND seq<${focus.seq}`
     : [];
-  // Limit indexed room rows before matching replies. A busy room can have years
-  // of unrelated traffic and no index on the reply embedded in the payload.
-  const rows = yield* sql<{ id: string; replyTo: string | null; seq: number }>`
-    SELECT id,seq,json_extract(payload,'$.reply.id') AS replyTo FROM group_chat_messages
-    WHERE room=${key} AND seq>${focus.seq} ORDER BY seq DESC LIMIT ${windowSize + 1}`;
-  const linked = new Set([focus.id]);
-  if (parent && parentId) linked.add(parentId);
-  const replies: number[] = [];
-  for (const row of rows.slice(0, windowSize).reverse()) {
-    if (!row.replyTo || !linked.has(row.replyTo)) continue;
-    linked.add(row.id);
-    replies.push(row.seq);
-  }
-  const selected = replies.slice(-replyLimit);
-  const bodies = selected.length
-    ? yield* sql<{ payload: string }>`
-    SELECT payload FROM group_chat_messages WHERE room=${key} AND seq IN ${sql.in(selected)} ORDER BY seq`
-    : [];
+  const { messages, ...coverage } = yield* groupFollowUps(sql, room, focus);
   return {
     parent: parent ? chatMessage(yield* decode(parent.payload), "full") : undefined,
     ...(parentId && !parent && { parentUnavailable: true }),
-    laterReplies: yield* Effect.forEach(bodies, (row) =>
-      Effect.map(decode(row.payload), (m) => chatMessage(m, "reply")),
-    ),
-    ...(replies.length > replyLimit && { omittedInWindow: replies.length - replyLimit }),
-    ...(rows.length > windowSize && {
-      incomplete: `Only the latest ${windowSize} later room messages were searched; earlier links may be missing.`,
-    }),
+    laterReplies: messages.map((message) => chatMessage(message, "reply")),
+    ...coverage,
   };
 });

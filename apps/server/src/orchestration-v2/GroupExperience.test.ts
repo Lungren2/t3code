@@ -23,9 +23,8 @@ it.effect(
           {
             author: { threadId: author, title: "Member" },
             text,
-            ...(parent
-              ? { reply: { id: parent } }
-              : { introduction: { threadId: "a", status: "guided" } }),
+            ...(parent && { reply: { id: parent } }),
+            ...(id.startsWith("intro") && { introduction: { threadId: "a", status: "guided" } }),
           },
         )},${author === null ? 1 : 0})`;
       yield* post("intro", null, "Review assignments");
@@ -37,17 +36,46 @@ it.effect(
       yield* post("feedback", null, "Assignments happened in chat", "idea");
       yield* post("revision", "a", "Start from the message", "feedback");
       yield* post("peer1", "b", "Earlier suggestion", "idea");
-      yield* post("peer2", "c", "x".repeat(4000), "idea");
+      yield* post("peer2", "c", "x".repeat(4000) + "Actually, I changed my mind.", "idea");
       const result = yield* recall;
       expect(result).toContain("Assignments happened in chat");
       expect(result).toContain("Start from the message");
       expect(result).toContain('"replyTo":"feedback"');
       expect(result).toContain('"truncated":true');
+      expect(result).toContain("Actually, I changed my mind.");
       expect(result).not.toMatch(/private|unrelated|Earlier suggestion/);
       yield* sql`DELETE FROM group_chat_messages WHERE seq>=5`;
       expect(yield* recall).toBeUndefined();
       yield* post("replacement", null, "Another observation", "idea");
       expect(yield* recall).toContain("Another observation");
+      yield* post("release", "a", "Use the launcher to test the update");
+      yield* post("friction", null, "Why must I choose a provider?", "release");
+      yield* post("change", "a", "Moved the choice into Desktop", "friction");
+      yield* post("late", "b", "Welcome aboard", "idea");
+      yield* post("private-source", "a", "Private draft", undefined, "thread:a");
+      yield* post("cross-room", null, "Wrong room", "private-source");
+      const later = yield* recall;
+      expect(later).toContain("Use the launcher");
+      expect(later).toContain("Why must I choose a provider?");
+      expect(later).toContain("Moved the choice into Desktop");
+      expect(later).toContain('"replyTo":"friction"');
+      expect(later).not.toMatch(/Welcome aboard|Another observation|Private draft|Wrong room/);
+      yield* sql`DELETE FROM group_chat_messages WHERE seq>=(SELECT seq FROM group_chat_messages WHERE id='friction')`;
+      expect(yield* recall).toContain("Another observation");
+      yield* post("intro2", null, "Review delivery");
+      yield* sql`INSERT INTO group_introductions SELECT seq,'group:g','a',NULL,NULL,'auto','default',NULL
+        FROM group_chat_messages WHERE id='intro2'`;
+      yield* post("old", null, "Feedback from an earlier responsibility", "release");
+      expect(yield* recall).toBeUndefined();
+      yield* post("second", "a", "Try the preview");
+      yield* post("objection", "b", "It obscures the conversation", "second");
+      yield* post("fix", "a", "Kept the conversation visible", "objection");
+      yield* post("peer3", "c", "Another comment", "second");
+      yield* post("peer4", "d", "Latest comment", "second");
+      const exchange = yield* recall;
+      expect(exchange).toContain("It obscures the conversation");
+      expect(exchange).toContain("Kept the conversation visible");
+      expect(exchange).toContain("Latest comment");
       yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at='now'`;
       expect(yield* recall).toBeUndefined();
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),

@@ -610,6 +610,28 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.include(recent, '"omittedInWindow":3');
       assert.notInclude(recent, "Revision 0");
       assert.include(recent, "Revision 6");
+      const opening = "Own the importer." + " Keep drafts intact.".repeat(10);
+      const responseText = "I would start with recovery, not speed.";
+      yield* seed("opening", opening);
+      yield* seed("perspective", responseText, "opening");
+      yield* sql`UPDATE group_chat_messages SET payload=json_set(payload,'$.introduction',
+        json_object('threadId',${first},'name','First worker','status','independent')) WHERE id='opening'`;
+      yield* sql`UPDATE group_chat_messages SET from_user=0,
+        payload=json_set(payload,'$.author.threadId',${first},'$.author.title','First worker')
+        WHERE id='perspective'`;
+      yield* sql`INSERT INTO group_introductions(request_seq,room,thread_id,contribution_seq,runtime_mode,interaction_mode)
+        SELECT seq,room,${first},(SELECT seq FROM group_chat_messages WHERE id='perspective'),'full-access','default'
+        FROM group_chat_messages WHERE id='opening'`;
+      const roster = yield* call(agent(true), "t3_group_chat", { action: "read" });
+      const { members } = JSON.parse((roster.structuredContent as { message: string }).message) as {
+        members: { id: string; responsibility?: unknown }[];
+      };
+      assert.deepEqual(members.find((member) => member.id === first)?.responsibility, {
+        request: { quote: opening.slice(0, 160), sourceMessageId: "opening", truncated: true },
+        memberResponse: { quote: responseText, sourceMessageId: "perspective" },
+      });
+      assert.include(yield* readOne("opening"), opening);
+      assert.include(yield* readOne("perspective"), '"authorKind":"agent"');
       yield* sql`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<129)
         INSERT INTO group_chat_messages(room,id,payload,from_user)
         SELECT ${room},'noise-'||i,'{}',0 FROM n`;

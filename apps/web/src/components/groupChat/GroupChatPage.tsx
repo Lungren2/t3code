@@ -169,11 +169,11 @@ function GroupMemberMenu({
   const gt = useGT();
   const prefix = useId();
   const [expanded, setExpanded] = useState(false);
-  const needs = new Map<ThreadId, string>();
+  const requests = new Map<ThreadId, NonNullable<RoomMembers[number]["responsibility"]>>();
   for (const member of members) {
-    if (member.responsibility) needs.set(member.id, member.responsibility.text);
+    if (member.responsibility) requests.set(member.id, member.responsibility);
   }
-  const showNeeds = expanded && needs.size > 0;
+  const showRequests = expanded && requests.size > 0;
   return (
     <Menu>
       <MenuTrigger
@@ -182,8 +182,8 @@ function GroupMemberMenu({
         <UsersIcon />
         {names.size}
       </MenuTrigger>
-      <MenuPopup align="end" className={showNeeds ? "max-h-[65dvh] w-96" : "max-h-72 max-w-80"}>
-        {needs.size > 0 && (
+      <MenuPopup align="end" className={showRequests ? "max-h-[65dvh] w-96" : "max-h-72 max-w-80"}>
+        {requests.size > 0 && (
           <>
             <MenuCheckboxItem
               variant="switch"
@@ -191,25 +191,25 @@ function GroupMemberMenu({
               checked={expanded}
               onCheckedChange={setExpanded}
             >
-              <T>Show responsibilities</T>
+              <T>Show requests and replies</T>
             </MenuCheckboxItem>
             <MenuSeparator />
           </>
         )}
         {Array.from(names, ([id, name], index) => {
-          const need = showNeeds && needs.get(id);
+          const request = showRequests && requests.get(id);
           const descriptionId = prefix + index;
           const responder = responding.get(id);
           return (
             <Fragment key={id}>
               <MenuItem
-                aria-describedby={need ? descriptionId : undefined}
+                aria-describedby={request ? descriptionId : undefined}
                 onClick={() => openThread(id)}
               >
                 {responder && <MemberActivity responder={responder} />}
                 <span
                   className={
-                    showNeeds
+                    showRequests
                       ? "min-w-0 flex-1 font-medium wrap-anywhere"
                       : "min-w-0 flex-1 truncate"
                   }
@@ -218,14 +218,27 @@ function GroupMemberMenu({
                 </span>
                 <ArrowUpRightIcon />
               </MenuItem>
-              {need && (
-                <p
-                  id={descriptionId}
-                  dir="auto"
-                  className="px-2 pb-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere text-muted-foreground"
-                >
-                  {need}
-                </p>
+              {request && (
+                <dl id={descriptionId} className="grid gap-1 px-2 pt-1 pb-3 text-sm wrap-anywhere">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    <T>What you asked for</T>
+                  </dt>
+                  <dd dir="auto" className="leading-relaxed whitespace-pre-wrap">
+                    {request.text}
+                  </dd>
+                  <dt className="mt-1 text-xs font-medium text-muted-foreground">
+                    <T>Their reply</T>
+                  </dt>
+                  {request.response ? (
+                    <dd dir="auto" className="leading-relaxed whitespace-pre-wrap">
+                      {request.response.text}
+                    </dd>
+                  ) : (
+                    <dd className="text-muted-foreground">
+                      <T>No linked reply</T>
+                    </dd>
+                  )}
+                </dl>
               )}
             </Fragment>
           );

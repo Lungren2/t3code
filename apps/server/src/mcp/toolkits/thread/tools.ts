@@ -145,7 +145,7 @@ const GroupHandoffTool = Tool.make("t3_group_handoff", {
 const GroupChatTool = Tool.make("t3_group_chat", {
   ...commandTool,
   description:
-    "Add useful context, not routine reports. Mentions wake; reactions don’t. @all only on request. Assign with one mention and a unique handoffScope. Keep private work private.",
+    "Discuss an open question with a mention and replyTo its source. Add a unique handoffScope only to assign work to one member. Mentions wake; reactions don’t. @all only on request. Keep private work private.",
   parameters: Schema.Struct({
     action: Schema.Literals([
       "read",

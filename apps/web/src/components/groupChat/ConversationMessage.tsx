@@ -44,6 +44,7 @@ import { Suspense, use, useState } from "react";
 import { spring } from "~/lib/springs";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { Popover, PopoverClose, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 
@@ -189,7 +190,9 @@ export function GroupImages({
   );
 }
 
-type OriginalRead = Promise<GroupChatMessage | undefined>;
+type OriginalRead = Promise<
+  { message: GroupChatMessage; followUps: readonly GroupChatMessage[] } | undefined
+>;
 
 function OriginalMessage({
   environmentId,
@@ -200,11 +203,10 @@ function OriginalMessage({
   result: OriginalRead;
   retry: () => void;
 }) {
-  const message = use(result);
+  const original = use(result);
   const gt = useGT();
   const name = useGroupName();
-  const timestampFormat = useClientSettings((s) => s.timestampFormat);
-  if (!message) {
+  if (!original) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
         <T>Original message unavailable.</T>
@@ -214,12 +216,68 @@ function OriginalMessage({
       </div>
     );
   }
+  const { message, followUps } = original;
+  const latest = followUps.at(-1);
+  return (
+    <>
+      <ExamplePost environmentId={environmentId} message={message} />
+      {latest && (
+        <Collapsible className="mt-2">
+          <CollapsibleTrigger className="group/later block w-full rounded-lg px-2.5 py-2 text-start text-xs hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+            <span className="flex items-center gap-1.5 font-medium">
+              <T>Later in the discussion</T>
+              <span className="ms-auto tabular-nums text-muted-foreground">{followUps.length}</span>
+              <ChevronDownIcon className="size-3.5 shrink-0 group-data-panel-open/later:rotate-180" />
+            </span>
+            <span
+              className="mt-1 line-clamp-2 text-muted-foreground wrap-anywhere group-data-panel-open/later:hidden"
+              dir="auto"
+            >
+              <bdi className="font-medium">
+                {latest.author.threadId ? latest.author.title : name}
+              </bdi>
+              {": "}
+              {latest.imageOnly ? gt`Attached images` : latest.text}
+            </span>
+          </CollapsibleTrigger>
+          <CollapsiblePanel animate={false}>
+            <ol className="divide-y px-2.5">
+              {followUps.map((reply) => (
+                <li key={reply.id} className="min-w-0 py-2">
+                  <ExamplePost environmentId={environmentId} message={reply} followUp />
+                </li>
+              ))}
+            </ol>
+          </CollapsiblePanel>
+        </Collapsible>
+      )}
+    </>
+  );
+}
+
+function ExamplePost({
+  environmentId,
+  message,
+  followUp = false,
+}: {
+  environmentId: EnvironmentId;
+  message: GroupChatMessage;
+  followUp?: boolean;
+}) {
+  const gt = useGT();
+  const name = useGroupName();
+  const timestampFormat = useClientSettings((s) => s.timestampFormat);
   return (
     <>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-xs">
-        <strong className="wrap-anywhere" dir="auto">
-          {message.author.threadId ? message.author.title : name}
-        </strong>
+        <span className="min-w-0 wrap-anywhere">
+          <strong dir="auto">{message.author.threadId ? message.author.title : name}</strong>
+          {followUp && message.reply && (
+            <span className="ms-1 text-muted-foreground">
+              {gt`replied to ${{ name: message.reply.author.threadId ? message.reply.author.title : name }}`}
+            </span>
+          )}
+        </span>
         <TimelineRowTimestamp
           createdAt={new Date(message.at).toISOString()}
           timestampFormat={timestampFormat}
@@ -258,7 +316,10 @@ function IntroductionExamples({
   // Resolve the exact group posts, never a quote's source or a forwarded inbox reference.
   const read = (messageId: string) =>
     run({ room: { groupId }, action: { type: "read", messageId } }).then(
-      ({ messages }) => messages.find((post) => post.id === messageId),
+      ({ messages, followUps = [] }) => {
+        const message = messages.find((post) => post.id === messageId);
+        return message && { message, followUps };
+      },
       () => undefined,
     );
   const label = ids.length === 1 ? gt`Original message` : gt`Original messages`;

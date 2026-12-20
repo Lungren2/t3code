@@ -45,6 +45,7 @@ import { DispatchModeLimit } from "./DispatchModeLimit.ts";
 import { sweepAttention } from "./GroupChatAttention.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
+import { makeGroupBriefing } from "./GroupBriefing.ts";
 import { groupChat, groupChatHeads } from "./GroupChat.ts";
 import { trackGroupSteer, settleGroupSteer, clearGroupSteers } from "./GroupChatReads.ts";
 import { changeGroupWork, recordGroupRequest, saveGroupWork, readGroupWork } from "./GroupWork.ts";
@@ -79,6 +80,78 @@ const groupTables = Effect.gen(function* () {
   yield* favoritesMigration;
   return sql;
 });
+
+it.effect("generates a sourced briefing only on request, without reads or wakes", () =>
+  Effect.gen(function* () {
+    const sql = yield* groupTables;
+    const room = { groupId: "brief" };
+    const actor = ThreadId.make("a");
+    yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json)
+      VALUES('a','{"group":{"id":"brief"},"projectId":"example","dmBio":"private bio"}')`;
+    const prompts: string[] = [];
+    const generator = fromRunner("fixture", (request) => {
+      prompts.push(request.prompt);
+      const summary = JSON.stringify([
+        { text: "Ready for review", sources: [prompts.length === 1 ? 99 : 0] },
+      ]);
+      return decodeJsonReply(request, "fixture", JSON.stringify({ summary }));
+    });
+    const reader = yield* makeGroupBriefing.pipe(Effect.provideService(TextGeneration, generator));
+    const threads = {} as Parameters<typeof groupChat>[1];
+    const act = (action: GroupChatInput["action"], caller?: ThreadId) =>
+      groupChat(sql, threads, { room, action }, caller, reader);
+    const generate = {
+      type: "briefing",
+      since: 10,
+      preferences: "Yesterday only",
+      today: 30,
+      yesterday: 10,
+    } as const;
+    const read = {
+      type: "read",
+      briefingSince: 10,
+      briefingPreferences: generate.preferences,
+      briefingToday: 30,
+      briefingYesterday: 10,
+    } as const;
+    const post = { type: "post", text: "Old news", id: "old", mentions: [] } as const;
+    yield* act(post);
+    yield* TestClock.adjust("20 millis");
+    const sent = yield* act({ ...post, id: "new", text: "Review the mock" });
+    expect(yield* Effect.isFailure(act(generate, actor))).toBe(true);
+    expect(
+      yield* Effect.isFailure(
+        groupChat(sql, threads, { room: { threadId: actor }, action: generate }, undefined, reader),
+      ),
+    ).toBe(true);
+    expect((yield* act(read)).briefing).toBeUndefined();
+    expect(prompts).toHaveLength(0);
+    expect((yield* act(generate)).briefing).toBeUndefined();
+    const expected = {
+      throughSeq: sent.messages[0]!.seq,
+      sections: [{ text: "Ready for review", sourceIds: ["new"] }],
+    };
+    const pair = yield* Effect.all([act(generate), act(generate)], { concurrency: 2 });
+    expect(pair.map((r) => r.briefing)).toEqual([expected, expected]);
+    expect((yield* act(read)).briefing).toEqual(expected);
+    expect((yield* act({ ...read, briefingYesterday: 11 })).briefing).toBeUndefined();
+    expect((yield* act({ ...read, briefingToday: 31 })).briefing).toBeUndefined();
+    expect((yield* act({ ...read, briefingPreferences: "Today" })).briefing).toBeUndefined();
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1]).toContain("Yesterday only");
+    expect(prompts[1]).toContain("Review the mock");
+    expect(prompts[1]).not.toMatch(/Old news|private bio/);
+    expect(yield* sql`SELECT * FROM group_chat_reads`).toEqual([]);
+    expect(yield* sql`SELECT * FROM group_chat_mentions`).toEqual([]);
+    yield* act({ ...post, id: "correction", text: "Do not ship" });
+    expect((yield* act(read)).briefing).toBeUndefined();
+    for (let i = 0; i < 3; i++) {
+      yield* act({ ...post, id: "long" + i, text: "x".repeat(8000) });
+    }
+    expect((yield* act(read)).briefingPartial).toBe(true);
+    expect(prompts).toHaveLength(2);
+  }).pipe(Effect.provide(groupLayer)),
+);
 
 it.effect(
   "keeps private context out of the group and bounds mention fan-out without losing messages",
@@ -204,6 +277,8 @@ it.effect(
         });
       expect((yield* peerUpdate(b, a))?.text).toContain("While pinned");
       expect((yield* peerUpdate(a, b, true))?.text).toContain("proposal, not authority");
+      expect((yield* peerUpdate(a, b, true))?.text).toContain("post your own public answer");
+      expect((yield* peerUpdate(b, a))?.text).toContain("Don't forward the DM");
       expect(yield* peerUpdate(outside, a)).toBeUndefined();
       expect(yield* peerUpdate(b, joiningId)).toBeUndefined();
       yield* work({ ...pin, threadId: null }, 1);
@@ -390,6 +465,7 @@ it.effect(
       }
       const heads = yield* readHeads;
       expect(heads.find((h) => h.room === "group:room")?.preview).toEqual({
+        at: (yield* act({ type: "read" })).messages.at(-1)?.at,
         sender: null,
         text: "Full body 69 of the design discussion for all members.",
         byThread: { a: "Another view?", b: "Yes" },
@@ -830,6 +906,7 @@ it.effect(
       yield* act(plain);
       expect(notices.at(-1)).toContain("while you were pinned");
       expect(notices.at(-1)).toContain("first contact for this message");
+      expect(notices.at(-1)).toContain("while their judgement can still change");
       expect(yield* readers(plain.id)).toEqual([a]);
       waiting = true;
       expect((yield* act({ ...plain, id: "busy" })).messages[0]?.undelivered).toEqual([a]);
@@ -913,6 +990,13 @@ it.effect(
         a,
       );
       const recall = yield* introductionContext(sql, "group:room", a);
+      expect((yield* memberRole)?.response).toEqual({
+        text: contribution,
+        sourceMessageId: "perspective",
+      });
+      const examples = yield* act({ type: "read", messageId: guideReply.id });
+      expect(examples.followUps?.map((m) => m.id)).toContain("perspective");
+      expect((yield* act({ type: "read", messageId: guideReply.id }, b)).followUps).toBeUndefined();
       expect(recall?.text).toContain(contribution);
       expect(recall?.text).toContain(guideReply.text);
       expect(yield* introductionContext(sql, "group:other", a)).toBeUndefined();
@@ -923,28 +1007,63 @@ it.effect(
       expect(yield* recoverIntroductions(sql, threads)).toBe(true);
       expect(yield* recoverIntroductions(sql, threads)).toBe(false);
       expect((yield* memberRole)?.sourceMessageId).toBe("new-need");
+      expect((yield* memberRole)?.response).toBeUndefined();
       expect(wakes.slice(-2)).toEqual([joiningId, a]);
       const fallback = yield* act({ ...intro, id: "independent", guideId: null });
       expect(fallback.messages[0]?.introduction?.status).toBe("independent");
       expect(wakes.slice(-2)).toEqual([a, a]);
+      yield* act(
+        {
+          ...plain,
+          id: "own-view",
+          text: "Protect the live conversation, even during edits.",
+          reply: { room, id: "independent" },
+        },
+        a,
+      );
       // The person implementing and the pin hearing back both need the end of the ask.
       // The on-screen reply preview stops at 512 and the pin has already read the post.
       const originalAsk = "People miss replies. ".repeat(30) + "Keep the conversation visible.";
       yield* act({ ...plain, id: "full-ask", text: originalAsk });
+      // A peer can consider the human's complete ask without taking a work item.
       yield* act(
         {
           ...plain,
-          id: "pass-along",
-          handoffScope: "reply-flow",
-          text: "Own the flow for people following the conversation.",
+          id: "consult",
+          text: "What would you keep?",
           mentions: [b],
           reply: { room, id: "full-ask" },
         },
         joiningId,
       );
       expect(wakes.at(-1)).toBe(b);
+      const consult = yield* catchUp({
+        threadId: b,
+        attemptId: null,
+        messageId: MessageId.make("group-chat:consult:b"),
+        prompt: "What would you keep?",
+      });
+      expect(consult?.text).toContain("Keep the conversation visible.");
+      expect(consult?.text).toContain("A mention alone");
+      expect(consult?.text).toContain("in your own words");
+      expect(consult?.text).not.toContain("t3_group_handoff id");
+      yield* act(
+        {
+          ...plain,
+          id: "pass-along",
+          handoffScope: "reply-flow",
+          text: "Own the flow for people following the conversation.",
+          mentions: [a],
+          reply: { room, id: "full-ask" },
+        },
+        joiningId,
+      );
+      expect(wakes.at(-1)).toBe(a);
+      expect(notices.at(-1)).toContain("Protect the live conversation, even during edits.");
+      expect(notices.at(-1)).toContain('"yourResponse"');
       expect(notices.at(-1)?.split(originalAsk)).toHaveLength(2);
       expect(notices.at(-1)).toContain("before work");
+      expect(notices.at(-1)).not.toContain("React or stay silent");
       yield* act({ ...plain, id: "different-user-post", mentions: [a] });
       yield* act(
         {
@@ -954,7 +1073,7 @@ it.effect(
           mentions: [joiningId],
           reply: { room, id: "pass-along" },
         },
-        b,
+        a,
       );
       expect(wakes.at(-1)).toBe(joiningId);
       expect(notices.at(-1)).toContain("While pinned");

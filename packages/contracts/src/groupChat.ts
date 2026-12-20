@@ -238,9 +238,27 @@ export const ChatFavorite = Schema.Struct({
   savedAt: NonNegativeInt,
 });
 export type ChatFavorite = typeof ChatFavorite.Type;
+const BriefingPreferences = Schema.optional(Schema.String.check(Schema.isMaxLength(600)));
+export const GroupBriefing = Schema.Struct({
+  throughSeq: PositiveInt,
+  sections: Schema.Array(
+    Schema.Struct({
+      text: TrimmedNonEmptyString.check(Schema.isMaxLength(480)),
+      sourceIds: Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
+});
+export type GroupBriefing = typeof GroupBriefing.Type;
 export const GroupChatInput = Schema.Struct({
   room: GroupChatRoom,
   action: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("briefing"),
+      since: NonNegativeInt,
+      preferences: BriefingPreferences,
+      today: Schema.optional(NonNegativeInt),
+      yesterday: Schema.optional(NonNegativeInt),
+    }),
     Schema.Struct({
       type: Schema.Literal("favorite"),
       id: TrimmedNonEmptyString,
@@ -263,6 +281,10 @@ export const GroupChatInput = Schema.Struct({
       before: Schema.optional(Schema.Number),
       messageId: Schema.optional(Id),
       omitWork: Schema.optional(Schema.Boolean),
+      briefingSince: Schema.optional(NonNegativeInt),
+      briefingPreferences: BriefingPreferences,
+      briefingToday: Schema.optional(NonNegativeInt),
+      briefingYesterday: Schema.optional(NonNegativeInt),
     }),
     Schema.Struct({
       type: Schema.Literal("previewEdit"),
@@ -318,6 +340,9 @@ export const GroupChatInput = Schema.Struct({
 });
 export type GroupChatInput = typeof GroupChatInput.Type;
 export const GroupChatResult = Schema.Struct({
+  briefingPartial: Schema.optional(Schema.Boolean),
+  briefingSupported: Schema.optional(Schema.Boolean),
+  briefing: Schema.optional(GroupBriefing),
   favorites: Schema.optional(Schema.Array(ChatFavorite)),
   favoriteIds: Schema.optional(Schema.Array(Schema.String)),
   work: Schema.optional(GroupWork),
@@ -330,10 +355,17 @@ export const GroupChatResult = Schema.Struct({
       Schema.Struct({
         id: ThreadId,
         title: Schema.String,
-        responsibility: Schema.optional(Schema.Struct({ text: Text, sourceMessageId: Id })),
+        responsibility: Schema.optional(
+          Schema.Struct({
+            text: Text,
+            sourceMessageId: Id,
+            response: Schema.optional(Schema.Struct({ text: Text, sourceMessageId: Id })),
+          }),
+        ),
       }),
     ),
   ),
+  followUps: Schema.optional(Schema.Array(GroupChatMessage).check(Schema.isMaxLength(6))),
   messages: Schema.Array(GroupChatMessage),
   more: Schema.Boolean,
 });
@@ -354,6 +386,7 @@ export const GroupChatHeads = Schema.Array(
     // Only shared rooms have previews. Older hosts still send just the counters.
     preview: Schema.optional(
       Schema.Struct({
+        at: Schema.optional(NonNegativeInt),
         sender: Schema.NullOr(Schema.String),
         text: Schema.String,
         byThread: Schema.Record(Schema.String, Schema.String),

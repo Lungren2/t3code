@@ -154,6 +154,7 @@ import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc";
 import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
+import { makeGroupBriefing, type GroupBriefingReader } from "./orchestration-v2/GroupBriefing.ts";
 import { groupChat, groupChatHeads } from "./orchestration-v2/GroupChat.ts";
 import { GroupChatError } from "@t3tools/contracts";
 import * as ServerConfig from "./config.ts";
@@ -3321,6 +3322,7 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
 );
 
 const layerWsRpc = (
+  briefing: GroupBriefingReader,
   currentSession: EnvironmentAuth.AuthenticatedSession,
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
@@ -3625,7 +3627,7 @@ const layerWsRpc = (
               ),
               Effect.flatMap((settings) =>
                 settings.threadGroupsEnabled
-                  ? groupChat(sql, threadManagement, input)
+                  ? groupChat(sql, threadManagement, input, undefined, briefing)
                   : Effect.fail(
                       new GroupChatError({ message: "Enable Thread groups in Settings → Labs." }),
                     ),
@@ -5169,6 +5171,7 @@ export const layer = Layer.unwrap(
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
     const sql = yield* SqlClient.SqlClient;
+    const briefing = yield* makeGroupBriefing;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
         Effect.provide(
@@ -5177,6 +5180,7 @@ export const layer = Layer.unwrap(
             Layer.unwrap(
               Effect.map(serverBrowser.profileReporter, (reportProfiles) =>
                 layerWsRpc(
+                  briefing,
                   connection.session,
                   connection.clientAnalyticsProps,
                   serverBrowser,
