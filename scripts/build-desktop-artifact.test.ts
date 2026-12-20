@@ -1025,6 +1025,9 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
           { provider: "github", owner: "Lungren2", repo: "t3code", releaseType: "release" },
         ]);
         assert.equal(config.forceCodeSigning, true);
+        assert.includeDeepMembers(config.extraResources as unknown[], [
+          { from: "C:/pinned", to: "codex" },
+        ]);
         assert.equal((config.win as Record<string, unknown>).verifyUpdateCodeSignature, true);
       }).pipe(
         Effect.provideService(HostProcess.Platform, "win32"),
@@ -1033,6 +1036,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
             ConfigProvider.fromEnv({
               env: {
                 CODEX_DEV_DESKTOP_OTA: "true",
+                CODEX_DEV_RUNTIME_DIR: "C:/pinned",
                 GITHUB_REPOSITORY: "pingdotgg/t3code",
                 AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: "Example publisher",
                 AZURE_TRUSTED_SIGNING_ENDPOINT: "https://eus.codesigning.azure.net/",

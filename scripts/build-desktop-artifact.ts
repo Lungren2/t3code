@@ -3015,6 +3015,13 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     buildConfig.publish = [
       { provider: "github", owner: "Lungren2", repo: "t3code", releaseType: "release" },
     ];
+    const codexBundle = yield* Config.String("CODEX_DEV_RUNTIME_DIR").pipe(Config.option);
+    if (Option.isSome(codexBundle)) {
+      buildConfig.extraResources = [
+        ...(buildConfig.extraResources as readonly unknown[]),
+        { from: codexBundle.value, to: "codex" },
+      ];
+    }
     buildConfig.forceCodeSigning = true;
     buildConfig.artifactName = "Codex-Dev-Desktop-${version}-${arch}.${ext}";
   } else if (platform !== "win" && !isDesktopPreviewVersion(version)) {

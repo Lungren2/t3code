@@ -27,7 +27,8 @@ import * as ServerConfig from "../../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import { desktopCodex, runtimeControl, runtimeTransition } from "../DesktopCodex.ts";
+import { ServerSettingsService } from "../../serverSettings.ts";
 import {
   codexViewedIdlePolicy,
   CodexProviderCapabilities,
@@ -237,6 +238,21 @@ export const CodexDriver: ProviderDriver<
       !config.homePath.trim() && environmentHome?.trim()
         ? { ...config, homePath: environmentHome }
         : config;
+    const policy = yield* Effect.serviceOption(ServerSettingsService);
+    const bundle =
+      (yield* HostProcess.Platform) === "win32" && !Option.getOrUndefined(policy)?.managedPolicy
+        ? desktopCodex(
+            pathService,
+            yield* HostProcess.ExecutablePath,
+            config.binaryPath,
+            homeConfig.homePath,
+            instanceId,
+          )
+        : undefined;
+    const runtime =
+      bundle && (yield* fileSystem.exists(bundle.latest).pipe(Effect.orElseSucceed(() => false)))
+        ? bundle
+        : undefined;
     const homeLayout = yield* resolveCodexHomeLayout(homeConfig);
     let login = { changed: Deferred.makeUnsafe<void>(), account: "" };
     const continuationIdentity = codexContinuationIdentity(homeLayout);
@@ -249,10 +265,22 @@ export const CodexDriver: ProviderDriver<
     });
     const stampIdentity: typeof stampInstance = (draft) => ({
       ...stampInstance(draft),
+      ...(runtime && {
+        models: draft.models.map((model) => ({
+          ...model,
+          capabilities: {
+            ...model.capabilities,
+            optionDescriptors: [
+              ...(model.capabilities?.optionDescriptors ?? []),
+              runtimeControl(runtime),
+            ],
+          },
+        })),
+      }),
       // The vendor installer puts `codex` on PATH, so it cannot fill a custom binary path.
       setup: {
         canAuthenticate: true,
-        canInstall: ["", "codex"].includes(config.binaryPath.trim()),
+        canInstall: !runtime && ["", "codex"].includes(config.binaryPath.trim()),
       },
     });
     yield* materializeCodexShadowHome(homeLayout).pipe(
@@ -269,7 +297,9 @@ export const CodexDriver: ProviderDriver<
     const effectiveConfig = {
       ...config,
       enabled,
-      binaryPath: expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
+      binaryPath: runtime
+        ? runtime[runtime.preferred]
+        : expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
       homePath: homeLayout.effectiveHomePath ?? "",
       launchArgs: codexHomeLaunchArgs(pathService, homeLayout, config.launchArgs),
     } satisfies CodexSettings;
@@ -299,7 +329,8 @@ export const CodexDriver: ProviderDriver<
       requiresInstallationWhileRunning: true,
       viewedIdlePolicy: () => codexViewedIdlePolicy(Deferred.await(login.changed)),
       getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
-      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      planSelectionTransition: (transition) =>
+        Effect.succeed(runtimeTransition(runtime, transition)),
       loadModule: () => import("../../orchestration-v2/Adapters/CodexAdapter.ts"),
       create: ({ createCodexAdapter }) =>
         createCodexAdapter(
@@ -309,9 +340,12 @@ export const CodexDriver: ProviderDriver<
             accentColor,
             environment,
             enabled,
-            config: homeConfig,
+            config: runtime
+              ? { ...homeConfig, binaryPath: effectiveConfig.binaryPath }
+              : homeConfig,
           },
           {
+            ...(runtime && { desktopRuntime: runtime }),
             onUsageLimits: (update) => snapshot.applyUsageLimits(update),
             usageLogin: () => login,
             models: Effect.suspend(() => snapshot.getSnapshot).pipe(
@@ -375,7 +409,7 @@ export const CodexDriver: ProviderDriver<
         resolveMaintenance().pipe(
           Effect.flatMap((maintenanceCapabilities) =>
             enrichProviderSnapshotWithVersionAdvisory(snapshot, maintenanceCapabilities, {
-              enableProviderUpdateChecks: settings.enableProviderUpdateChecks,
+              enableProviderUpdateChecks: !runtime && settings.enableProviderUpdateChecks,
             }),
           ),
           Effect.provideService(HttpClient.HttpClient, httpClient),

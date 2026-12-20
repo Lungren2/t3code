@@ -1,0 +1,11 @@
+{
+  "inputs": "runtime-inputs-0250e71d77",
+  "latest": {
+    "commit": "0250e71d774da90df7636ce499f8d945d979f47f",
+    "sha256": "d74d9483fde2a868af4721ef8940da95a4c2328efd67a6c4ab4dcebfc2be5cfe"
+  },
+  "baseline": {
+    "commit": "527a25873737e2bc52c52994e6483f0c7260807d",
+    "sha256": "e19f6b8ee741cc4e29302c85a713575455f274429b02312ffc3386638b034249"
+  }
+}

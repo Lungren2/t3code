@@ -196,7 +196,11 @@ import {
   makeProviderRetryTurnItem,
   PROVIDER_RETRY_BUDGET_MS,
 } from "@t3tools/provider-core/server/failure";
-import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import {
+  type DesktopCodex,
+  runtimeTransition,
+  threadRuntime,
+} from "../../provider/DesktopCodex.ts";
 import {
   isProviderNativeImageAttachment,
   providerMessageTextWithAttachmentPaths,
@@ -2286,7 +2290,12 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
     Pick<CodexAdapterOptions, "viewedIdlePolicy">,
   hooks: Pick<
     CodexAdapterOptions,
-    "onUsageLimits" | "usageLogin" | "resolveRuntime" | "compatibility" | "models"
+    | "onUsageLimits"
+    | "usageLogin"
+    | "resolveRuntime"
+    | "compatibility"
+    | "models"
+    | "desktopRuntime"
   > = {},
 ) {
   const clientFactory = yield* CodexAppServerClientFactory;
@@ -2342,6 +2351,7 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
 }, Effect.provide(CodexSampleUsage.layer));
 
 export interface CodexAdapterOptions {
+  readonly desktopRuntime?: DesktopCodex;
   readonly sampleUsage: CodexSampleUsage.CodexSampleUsage["Service"];
   readonly viewedIdlePolicy?: () => ProviderAdapter.ViewedIdlePolicy;
   readonly instanceId: ProviderInstanceId;
@@ -2400,9 +2410,11 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     getCapabilities: Effect.fn("CodexAdapter.getCapabilities")(function () {
       return Effect.succeed(CodexProviderCapabilities);
     }),
-    planSelectionTransition: Effect.fn("CodexAdapter.planSelectionTransition")(function () {
-      return Effect.succeed(turnScopedSelectionTransition());
-    }),
+    planSelectionTransition: Effect.fn("CodexAdapter.planSelectionTransition")(
+      function (transition) {
+        return Effect.succeed(runtimeTransition(adapterOptions.desktopRuntime, transition));
+      },
+    ),
     openSession: Effect.fn("CodexAdapter.openSession")(
       function* (input) {
         const usageLogin = adapterOptions.usageLogin?.();
@@ -2451,14 +2463,21 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 (host) => Effect.sync(host.close),
               )
             : undefined;
+        const desktopPick =
+          !resolvedRuntime && adapterOptions.desktopRuntime
+            ? threadRuntime(adapterOptions.desktopRuntime, input.modelSelection)
+            : undefined;
         const client = yield* clientFactory.open({
           instanceId: adapterOptions.instanceId,
           threadId: input.threadId,
           providerSessionId: input.providerSessionId,
           runtimePolicy: input.runtimePolicy,
-          settings: resolvedRuntime?.config ?? adapterOptions.settings,
+          settings: desktopPick
+            ? { ...adapterOptions.settings, binaryPath: desktopPick.binaryPath }
+            : (resolvedRuntime?.config ?? adapterOptions.settings),
           environment: {
             ...(resolvedRuntime?.environment ?? adapterOptions.environment),
+            ...(desktopPick && { CODEX_ASTRA_MINIMAL: desktopPick.minimal }),
             ...browserHost?.environment,
           },
         });

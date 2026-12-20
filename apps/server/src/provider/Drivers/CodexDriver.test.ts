@@ -467,6 +467,87 @@ it.layer(layerTest)("CodexDriver", (it) => {
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawn)),
   );
 
+  it.effect("routes Codex Dev runtime choices per thread without changing the account", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-codex-pair-" });
+      const homePath = path.join(root, ".codex-dev");
+      const latest = path.join(root, "resources", "codex", "latest", "codex.exe");
+      const baseline = path.join(root, "resources", "codex", "baseline", "codex.exe");
+      for (const file of [latest, baseline]) {
+        yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, "fixture");
+      }
+      const launches: Array<
+        Parameters<CodexAdapterSupport.CodexAppServerClientFactoryShape["open"]>[0]
+      > = [];
+      const instanceId = ProviderInstanceId.make("codex-astra-minimal");
+      const instance = yield* CodexDriver.create({
+        instanceId,
+        displayName: "Codex test",
+        enabled: false,
+        environment: [{ name: "CODEX_ASTRA_MINIMAL", value: "1", sensitive: false }],
+        config: {
+          ...CodexDriver.defaultConfig(),
+          homePath,
+          binaryPath: path.join(homePath, "releases", "a".repeat(40), "runtime", "codex.exe"),
+        },
+      }).pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.provideService(HostProcess.ExecutablePath, path.join(root, "Codex Dev Desktop.exe")),
+        Effect.provideService(
+          CodexAdapterSupport.CodexAppServerClientFactory,
+          CodexAdapterSupport.CodexAppServerClientFactory.of({
+            open: (launch) =>
+              Effect.sync(() => launches.push(launch)).pipe(
+                Effect.andThen(Effect.die("Fixture stops at process launch")),
+              ),
+          }),
+        ),
+      );
+      const current = { instanceId, model: "gpt-6.3-astra" };
+      const target = { ...current, options: [{ id: "codexDevRuntime", value: "baseline" }] };
+      const adapter = instance.orchestrationAdapter;
+      const sessionCapabilities = yield* adapter.getCapabilities();
+      expect(
+        yield* adapter.planSelectionTransition({ current, target, sessionCapabilities }),
+      ).toEqual({ type: "restart_session" });
+      expect(
+        yield* adapter.planSelectionTransition({
+          current,
+          target: { ...current, options: [{ id: "reasoningEffort", value: "high" }] },
+          sessionCapabilities,
+        }),
+      ).toEqual({ type: "apply_on_next_turn" });
+      for (const [i, modelSelection] of [current, target, current].entries()) {
+        yield* adapter
+          .openSession({
+            threadId: ThreadId.make("pick-" + i),
+            providerSessionId: ProviderSessionId.make("session-" + i),
+            modelSelection,
+            runtimePolicy: ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              cwd: root,
+            }),
+          })
+          .pipe(Effect.scoped, Effect.exit);
+      }
+      expect(
+        launches.map(({ settings, environment }) => [
+          settings.binaryPath,
+          settings.homePath,
+          environment.CODEX_ASTRA_MINIMAL,
+        ]),
+      ).toEqual([
+        [latest, homePath, "1"],
+        [baseline, homePath, "0"],
+        [latest, homePath, "1"],
+      ]);
+    }),
+  );
+
   it.effect("points a shadow home's bundled marketplace at the shadow CODEX_HOME", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

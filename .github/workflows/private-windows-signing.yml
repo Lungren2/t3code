@@ -54,7 +54,30 @@ jobs:
         run: >-
           vp test run scripts/build-desktop-artifact.test.ts
           apps/desktop/src/updates/DesktopUpdates.test.ts
-          -t 'DesktopUpdates|Codex Dev OTA|signs Windows builds|omits update feeds'
+          apps/server/src/provider/Drivers/CodexDriver.test.ts
+          -t 'DesktopUpdates|Codex Dev runtime|Codex Dev OTA|signs Windows builds|omits update feeds'
+      - name: Verify the pinned Codex archives before accessing the signer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'desktop-codex'
+          $files = @('codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe')
+          $pins = Get-Content -Raw .github/codex-dev-runtimes.json | ConvertFrom-Json
+          foreach ($channel in 'latest','baseline') {
+            $pin = $pins.$channel
+            if ($pin.commit -cnotmatch '^[0-9a-f]{40}$' -or $pin.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid pin' }
+            $zip = Join-Path $env:RUNNER_TEMP "$channel.zip"
+            gh release download $pins.inputs -R $env:GITHUB_REPOSITORY -p "$channel.zip" -O $zip
+            if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $zip).Hash -ne $pin.sha256) { throw "Unverified $channel archive" }
+            $bundle = [IO.Compression.ZipFile]::OpenRead($zip)
+            try {
+              if (Compare-Object $files $bundle.Entries.FullName -CaseSensitive) { throw "Unexpected $channel archive contents" }
+            } finally { $bundle.Dispose() }
+            $dest = Join-Path $root $channel
+            Expand-Archive -LiteralPath $zip -DestinationPath $dest
+            Set-Content -LiteralPath (Join-Path $dest 'revision.txt') -Value $pin.commit -Encoding ascii
+          }
+          "CODEX_DEV_RUNTIME_DIR=$root" >> $env:GITHUB_ENV
       - name: Load pinned non-exportable signer into the runner's personal store
         env:
           PFX_BASE64: ${{ secrets.CODEX_DEV_PFX_BASE64 }}
@@ -76,6 +99,16 @@ jobs:
               "CODEX_DEV_SIGNING_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
             } finally { $store.Dispose() }
           } finally { $cert.Dispose(); [Array]::Clear($pfx) }
+      - name: Sign the bundled Codex runtimes and their helpers
+        run: |
+          $sign = Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$sign) { throw 'Missing Windows SDK SignTool' }
+          $files = Get-ChildItem -LiteralPath $env:CODEX_DEV_RUNTIME_DIR -File -Recurse -Filter '*.exe'
+          if ($files.Count -ne 8) { throw 'Missing Codex runtime files' }
+          foreach ($file in $files) {
+            & $sign.FullName sign /sha1 $env:CODEX_DEV_SIGNING_THUMBPRINT /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $file.FullName
+            if ($LASTEXITCODE) { throw "Signing failed: $file" }
+          }
       - name: Build signed Windows installer without publishing
         env:
           CODEX_DEV_DESKTOP_OTA: "true"
@@ -118,6 +151,18 @@ jobs:
           if (!$sig.SignerCertificate -or $sig.SignerCertificate.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256 -or
               !$sig.TimeStamperCertificate -or $sig.Status -notin 'Valid','NotTrusted','UnknownError') { throw 'Installed app signature mismatch' }
           $resources = Join-Path $dest 'resources'
+          $pins = Get-Content -Raw ../.github/codex-dev-runtimes.json | ConvertFrom-Json
+          foreach ($channel in 'latest','baseline') {
+            $runtime = Join-Path $resources "codex/$channel"
+            if ((Get-Content -Raw (Join-Path $runtime revision.txt)).Trim() -cne $pins.$channel.commit) { throw 'Incorrect runtime revision' }
+            foreach ($binary in 'codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe') {
+              $signed = Get-AuthenticodeSignature -LiteralPath (Join-Path $runtime $binary)
+              if (!$signed.SignerCertificate -or $signed.SignerCertificate.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256 -or
+                  !$signed.TimeStamperCertificate -or $signed.Status -notin 'Valid','NotTrusted','UnknownError') { throw "Invalid runtime signature: $binary" }
+            }
+            & (Join-Path $runtime 'codex.exe') --version
+            if ($LASTEXITCODE) { throw "Installed $channel runtime failed" }
+          }
           $feed = Get-Content -LiteralPath (Join-Path $resources 'app-update.yml')
           $publisher = $sig.SignerCertificate.GetNameInfo('SimpleName', $false)
           foreach ($line in @('provider: github','owner: Lungren2','repo: t3code','updaterCacheDirName: codex-dev-desktop-updater','publisherName:',"  - $publisher")) {
