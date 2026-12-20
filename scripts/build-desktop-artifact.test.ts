@@ -766,6 +766,48 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
+  it.effect("Codex Dev OTA budgets only the exact pair of packaged runtimes", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const fixture = yield* makeWindowsPayloadFixture({ copyUnpackedNatives: true });
+        const input = {
+          stageDistDir: fixture.stageDistDir,
+          appExecutableName: fixture.appExecutableName,
+          targetArch: "x64" as const,
+          appVersion: WINDOWS_PAYLOAD_FIXTURE_VERSION,
+        };
+        const base = yield* validateWindowsPackagedPayload(input);
+        const validate = validateWindowsPackagedPayload({
+          ...input,
+          expectCodexRuntime: true,
+          fileLimit: base.fileCount,
+        });
+        assert.isTrue(yield* Effect.isFailure(validate));
+        const root = path.join(fixture.packagedAppDir, "resources", "codex");
+        for (const channel of ["latest", "baseline"]) {
+          const dir = path.join(root, channel);
+          yield* fs.makeDirectory(dir, { recursive: true });
+          for (const file of [
+            "codex.exe",
+            "codex-code-mode-host.exe",
+            "codex-command-runner.exe",
+            "codex-windows-sandbox-setup.exe",
+            "revision.txt",
+          ])
+            yield* fs.writeFileString(path.join(dir, file), "fixture");
+        }
+        assert.equal((yield* validate).fileCount, base.fileCount + 10);
+        yield* fs.writeFileString(path.join(root, "unexpected.exe"), "fixture");
+        assert.equal((yield* Effect.flip(validate))._tag, "WindowsPackagedPayloadValidationError");
+        yield* fs.remove(path.join(root, "unexpected.exe"));
+        yield* fs.writeFileString(path.join(fixture.packagedAppDir, "extra"), "fixture");
+        assert.isTrue(yield* Effect.isFailure(validate));
+      }),
+    ).pipe(Effect.provideService(HostProcess.Platform, "linux")),
+  );
+
   it.effect("rejects a Windows payload that regresses above the file-count budget", () =>
     Effect.scoped(
       Effect.gen(function* () {

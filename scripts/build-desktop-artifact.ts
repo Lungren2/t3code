@@ -774,6 +774,7 @@ const WindowsPackagedPayloadValidationReason = Schema.Literals([
   "sidecar-missing",
   "sidecar-invalid",
   "unpacked-native-missing",
+  "codex-runtime-invalid",
   "resource-monitor-missing",
   "wsl-runtime-missing",
   "wsl-runtime-invalid",
@@ -797,6 +798,9 @@ export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<Wi
     }
     if (this.reason === "unpacked-native-missing") {
       return `Windows server sidecar is missing ${String(this.missingFiles?.length ?? 0)} unpacked native files.`;
+    }
+    if (this.reason === "codex-runtime-invalid") {
+      return "Windows package must contain exactly the two pinned Codex runtimes, helpers and revisions.";
     }
     if (this.reason === "resource-monitor-missing") {
       return "Windows packaged payload is missing the resource monitor executable.";
@@ -3567,12 +3571,13 @@ export const validateWindowsPackagedPayload = Effect.fn(
   readonly targetArch: typeof BuildArch.Type;
   readonly appVersion: string;
   readonly expectWslRuntime?: boolean;
+  readonly expectCodexRuntime?: boolean;
   readonly fileLimit?: number;
   readonly verbose?: boolean;
 }) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const fileLimit = input.fileLimit ?? WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT;
+  let fileLimit = input.fileLimit ?? WINDOWS_PACKAGED_PAYLOAD_FILE_LIMIT;
   const isFile = (filePath: string) =>
     fs.stat(filePath).pipe(
       Effect.map((stat) => stat.type === "File"),
@@ -3761,6 +3766,30 @@ export const validateWindowsPackagedPayload = Effect.fn(
     }
   }
 
+  // Keep the original desktop budget. Only the exact signed bundle gets an allowance.
+  if (input.expectCodexRuntime) {
+    const root = path.join(resourcesDir, "codex");
+    const expected = ["latest", "baseline"].flatMap((channel) =>
+      [
+        "codex.exe",
+        "codex-code-mode-host.exe",
+        "codex-command-runner.exe",
+        "codex-windows-sandbox-setup.exe",
+        "revision.txt",
+      ].map((file) => path.join(root, channel, file)),
+    );
+    const missing = yield* Effect.filter(expected, (file) =>
+      isFile(file).pipe(Effect.map((found) => !found)),
+    );
+    if (missing.length || (yield* countPayloadFiles(root)) !== expected.length) {
+      return yield* new WindowsPackagedPayloadValidationError({
+        reason: "codex-runtime-invalid",
+        packagedAppDir,
+        missingFiles: missing,
+      });
+    }
+    fileLimit += expected.length;
+  }
   const fileCount = yield* countPayloadFiles(packagedAppDir);
   if (fileCount > fileLimit) {
     return yield* new WindowsPackagedPayloadValidationError({
@@ -4463,6 +4492,9 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       appExecutableName: "Codex Dev Desktop.exe",
       targetArch: options.arch,
       appVersion,
+      expectCodexRuntime:
+        stagePackageJson.name === "codex-dev-desktop" &&
+        Option.isSome(yield* Config.String("CODEX_DEV_RUNTIME_DIR").pipe(Config.option)),
       expectWslRuntime: bundlesWslRuntime({
         platform: options.platform,
         runtimeArchivePath: options.wslRuntime,

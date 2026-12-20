@@ -3,6 +3,8 @@ name: Codex Dev - private Windows signing
 # To request a draft, commit a new stable X.Y.Z to this file on main.
 # Review the entire SHA before approving its deployment. Never publish.
 on:
+  # Retry the same unpublished version after a packaging fix on main.
+  workflow_dispatch:
   push:
     branches: [main]
     paths: [.github/codex-dev-draft.version]
@@ -16,6 +18,7 @@ jobs:
   draft:
     if: >-
       github.repository == 'Lungren2/t3code' &&
+      github.ref == 'refs/heads/main' &&
       github.actor_id == github.repository_owner_id &&
       !github.event.created && !github.event.deleted && !github.event.forced
     environment: codex-dev-windows-signing
