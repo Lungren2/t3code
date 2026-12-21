@@ -439,7 +439,7 @@ export const make = Effect.gen(function* () {
   const forkInstaller =
     environment.isPackaged &&
     environment.platform === "win32" &&
-    environment.displayName === "Codex Dev Desktop";
+    environment.displayName === "Cove";
   const mockUpdates = !forkInstaller && config.mockUpdates && policy.message === null;
 
   const activeUpdateActionRef = yield* Ref.make<Option.Option<UpdateAction>>(Option.none());
@@ -1601,7 +1601,7 @@ export const make = Effect.gen(function* () {
       if (Option.isSome(channelBlockedReason(nextChannel))) {
         return yield* new DesktopUpdateChannelManagedError({
           channel: nextChannel,
-          policyMessage: policy.message ?? "Your administrator manages T3 Code updates.",
+          policyMessage: policy.message ?? "Your administrator manages Cove updates.",
         });
       }
       // A background check holds the updater only briefly, so wait it out instead of refusing.

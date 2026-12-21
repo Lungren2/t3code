@@ -45,7 +45,7 @@ jobs:
           $paths = git diff --name-only a13566eb7221f14edeb3acb17ae09e0eada223ee HEAD -- '*.ts' '*.tsx' '*.json' '*.md' '*.yml'
           vp fmt --write $paths
           git diff --no-color -- . ':!apps/web/src/i18n/translations'
-      - name: Build isolated Codex Dev Desktop
+      - name: Build isolated Cove
         if: success() && !contains(github.event.head_commit.message, '[verify]')
         run: vp run dist:desktop:artifact --platform win --target dir --arch x64 --output-dir release
         env:
@@ -53,7 +53,7 @@ jobs:
       - name: Archive desktop
         if: success() && !contains(github.event.head_commit.message, '[verify]')
         run: |
-          if (!(Test-Path 'release/win-unpacked/Codex Dev Desktop.exe')) { throw 'Missing desktop executable' }
+          if (!(Test-Path 'release/win-unpacked/Cove.exe')) { throw 'Missing desktop executable' }
           7z a -tzip -mx=1 desktop.zip ./release/win-unpacked/*
       - uses: actions/upload-artifact@v4
         if: success() && !contains(github.event.head_commit.message, '[verify]')

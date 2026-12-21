@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#14396b"/><stop offset=".21" stop-color="#557bab"/>
+      <stop offset=".4" stop-color="#ffa189"/><stop offset=".58" stop-color="#ffce98"/>
+    </linearGradient>
+    <linearGradient id="cloud" x2=".93" y2=".22">
+      <stop stop-color="#344f86"/><stop offset=".67" stop-color="#697baa"/><stop offset="1" stop-color="#ef8b8a"/>
+    </linearGradient>
+    <linearGradient id="ice" x1=".3" y1="0" x2=".67" y2="1">
+      <stop stop-color="#fdf9ee"/><stop offset=".23" stop-color="#95cde2"/><stop offset=".58" stop-color="#487fb1"/><stop offset="1" stop-color="#183860"/>
+    </linearGradient>
+    <linearGradient id="sun" x1=".6" y1="0" x2=".4" y2="1">
+      <stop stop-color="#ffd495"/><stop offset=".28" stop-color="#ff8255"/><stop offset=".72" stop-color="#da4d39"/><stop offset="1" stop-color="#822c41"/>
+    </linearGradient>
+    <linearGradient id="valley" x1="0" y1="0" x2=".85" y2=".4">
+      <stop stop-color="#375584"/><stop offset=".55" stop-color="#172e51"/><stop offset="1" stop-color="#0f203c"/>
+    </linearGradient>
+    <linearGradient id="rock" x2=".12" y2="1">
+      <stop stop-color="#324775"/><stop offset=".55" stop-color="#152e52"/><stop offset="1" stop-color="#081a35"/>
+    </linearGradient>
+    <linearGradient id="snow" x2=".4" y2="1">
+      <stop stop-color="#ffecd9"/><stop offset=".6" stop-color="#ffb494"/><stop offset="1" stop-color="#b97076"/>
+    </linearGradient>
+    <linearGradient id="bevel" x1=".25" y1="0" x2=".75" y2="1">
+      <stop stop-color="#e8f7ff" stop-opacity=".88"/>
+      <stop offset=".29" stop-color="#d4efff" stop-opacity=".16"/>
+      <stop offset=".48" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".69" stop-color="#030b20" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#020615" stop-opacity=".95"/>
+    </linearGradient>
+    <radialGradient id="skyLight" cx=".22" cy="0" r=".65">
+      <stop stop-color="#bcdfff" stop-opacity=".23"/>
+      <stop offset="1" stop-color="#bcdfff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soften" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="5"/>
+    </filter>
+    <rect id="outline" width="512" height="512" rx="112"/>
+    <clipPath id="tile"><use href="#outline"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <path fill="url(#cloud)" d="M0 83C98 116 160 86 241 109C132 106 89 159 0 151Z"/>
+    <path fill="#ffac99" opacity=".58" d="M512 49C453 78 392 77 332 82C402 95 457 80 512 86Z"/>
+    <path fill="#405689" opacity=".7" d="M0 165C80 190 129 143 219 150C165 160 112 198 0 214Z"/>
+    <rect width="512" height="512" fill="url(#skyLight)"/>
+    <g id="glacier">
+      <path fill="url(#ice)" d="M0 310L89 222L130 216L170 178L198 185L224 165L244 170L307 106Q311 102 318 104L379 114L406 140L426 145L467 199L512 216V512H0Z"/>
+      <path fill="#fff5df" d="M0 310L89 222L130 216L170 178L198 185L224 165L244 170L308 105L349 111L318 115L292 156L258 188L217 204L172 242L70 283Z"/>
+      <path fill="#d9eff5" d="M316 105L379 114L406 140L426 145L467 199L407 161L381 137Z"/>
+      <path fill="url(#sun)" d="M238 181L308 105L320 123L301 160L304 186L285 220L296 250L231 302L178 305L221 256L211 242L251 211L239 204L272 167Z"/>
+      <path fill="#ffba79" d="M251 211L287 151L308 105L302 139L273 196L274 224L232 264Z"/>
+      <path fill="url(#snow)" d="M0 311L73 252L147 234L199 196L256 167L195 238L122 275L69 315Z"/>
+      <path fill="url(#sun)" d="M26 289L89 222L130 216L170 178L198 185L150 211L138 233L74 250ZM193 211L224 165L244 170Z"/>
+      <path fill="#5e94bf" d="M306 184L326 141L335 160L380 181L417 221L358 190L393 244Z"/>
+    </g>
+    <path fill="none" stroke="#fff8e6" stroke-opacity=".48" stroke-width="2" stroke-linejoin="round" d="M89 222L130 216L170 178L198 185L224 165L244 170L307 106Q311 102 318 104L379 114"/>
+    <g id="foothills">
+      <path fill="none" stroke="#0b1a3b" stroke-opacity=".22" stroke-width="10" filter="url(#soften)" d="M0 326L137 273L111 306L179 289L223 297L278 251L306 181L341 210L365 266L398 272L448 333L512 358"/>
+      <path fill="url(#rock)" d="M0 326L137 273L111 306L179 289L223 297L278 251L306 181L341 210L365 266L398 272L448 333L512 358V512H0Z"/>
+      <path fill="#415583" d="M306 181L341 210L365 266L398 272L447 332L381 291L347 280L328 221Z"/>
+      <path fill="#253f69" d="M0 326L137 273L91 320L47 338L0 383ZM166 346L278 251L260 302Z"/>
+      <path fill="url(#valley)" d="M0 415L146 331L171 337L235 308L180 384L278 336L336 330L396 299L512 365V512H0Z"/>
+      <path fill="#091933" d="M0 432L65 412L102 414L209 390L263 389L366 344L422 346L512 313V512H0Z"/>
+      <path fill="#132742" d="M0 432L65 412L102 414L209 390L263 389L366 344L422 346L512 313L414 362L365 360L278 405L193 422L133 452L0 495Z"/>
+      <path fill="#08172d" d="M0 379L51 388L91 415L161 430L267 467L355 488L512 501V512H0Z"/>
+    </g>
+    <g fill="none" stroke="url(#bevel)">
+      <use href="#outline" stroke-width="20" opacity=".55" filter="url(#soften)"/>
+      <use href="#outline" stroke-width="5" opacity=".65"/>
+    </g>
+  </g>
+</svg>

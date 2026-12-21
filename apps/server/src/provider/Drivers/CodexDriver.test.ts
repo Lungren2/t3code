@@ -504,10 +504,7 @@ it.layer(layerTest)("CodexDriver", (it) => {
           },
         }).pipe(
           Effect.provideService(HostProcess.Platform, "win32"),
-          Effect.provideService(
-            HostProcess.ExecutablePath,
-            path.join(root, "Codex Dev Desktop.exe"),
-          ),
+          Effect.provideService(HostProcess.ExecutablePath, path.join(root, "Cove.exe")),
           Effect.provideService(
             CodexAdapterSupport.CodexAppServerClientFactory,
             CodexAdapterSupport.CodexAppServerClientFactory.of({

@@ -1,6 +1,6 @@
-# Codex Dev Desktop
+# Cove
 
-This Windows fork of T3 Code lets you coordinate coding agents in a shared conversation while keeping detailed work in each agent’s own thread. The changes below live on [`main`](https://github.com/Lungren2/t3code/tree/main).
+Cove is an unofficial Windows fork of T3 Code, independent of T3 Tools. It lets you coordinate coding agents in a shared conversation while keeping detailed work in each agent’s own thread. The changes below live on [`main`](https://github.com/Lungren2/t3code/tree/main).
 
 ## What’s different
 

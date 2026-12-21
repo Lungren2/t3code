@@ -7775,8 +7775,8 @@
   "a44c52a5872e5f6a": "Kunde inte kopiera uppdateringskommandot till urklipp.",
   "d301890d58e8e79d": "Urklipps-API:t är inte tillgängligt vid kopiering av omstartskommandot.",
   "2bf4d5fc40e2f0fa": "Kunde inte kopiera omstartskommandot till urklipp.",
-  "5212684812814585": [
-    "Uppdatera T3 Code-skrivbordsapparna på ",
+  "092fa409bbe020fc": [
+    "Uppdatera Cove-skrivbordsapparna på ",
     ["servers"],
     "? De stängs och startas om på de datorerna."
   ],
@@ -7798,8 +7798,8 @@
     "` med samma underkommando och alternativ. Det här uppdaterar inte ett installerat t3-kommando."
   ],
   "bb3c0629dd10fa7b": "Kunde inte kopiera uppdateringskommandot",
-  "1b9a7ec8537ef018": [
-    "Uppdatera T3 Code-skrivbordsappen som kör ",
+  "35aa34c981129bb7": [
+    "Uppdatera Cove-skrivbordsappen som kör ",
     ["serverLabel"],
     "? Den stängs och startas om på den datorn."
   ],
@@ -13244,8 +13244,8 @@
   "41c978af6006ea19": "Fler agenter i ACP Registry",
   "2e2db5059c528f47": "Bläddra",
   "53d6f3510e1d2505": "Ta med dina projekt",
-  "01c6bbc1f4d6794d": [
-    "T3 Code kan läsa din sessionshistorik från ",
+  "e2767b7b3ee55d57": [
+    "Cove kan läsa din sessionshistorik från ",
     {
       "i": 1,
       "v": "v"
@@ -18332,6 +18332,7 @@
   "5970e844f127f37f": "Ta bort nedladdad körmiljö",
   "b539d9ac22f1d10e": "Försök hämta konfigurationsstatus igen",
   "47707c446d5d4f6b": "Hoppa över nu",
+  "d4f781d997addc1f": "Välkommen till Cove",
   "b745d481a18e6108": "Av",
   "66767f7dc1521327": "Läs PR",
   "37db37a785bc7fb1": "Läs och agera",
@@ -19829,7 +19830,6 @@
   "2cc1ee6977e4b43a": "Godkänn appen på GitHub för att slutföra inloggningen.",
   "7979a498bb621ce5": "En mycket högre gräns för GitHub API än en personlig token eller gh login.",
   "f3884f4e29e50718": "Logga in med GitHub",
-  "edf393ff951b533a": "Välkommen till T3 Code",
   "f932a5c20cca3fa7": "Logga in nedan för bästa upplevelse",
   "4ce0ed431793c08c": "Logga in med Google",
   "ac1c9d60f51adb0b": "Logga in med e-post",
@@ -21955,8 +21955,8 @@
   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
   "a7be9c004ebea0fa": ["Inte tillbaka efter ", ["minutes"], " minuter"],
   "2d7f09fb99b5c4a9": "Uppdateringen tillämpades inte",
-  "03deefc7f37055c1": [
-    "T3 Code har fortfarande ",
+  "8100a785f8fc9632": [
+    "Cove har fortfarande ",
     ["current"],
     ". Installera ",
     ["version"],

@@ -58,7 +58,7 @@ import { installMainWindowRemoteRequestHeaderPolicy } from "./RemoteRequestHeade
 import { resolveSpellCheckerLanguages } from "./SpellCheckerLanguages.ts";
 import { holdBackgroundThrottlingOff } from "./backgroundThrottling.ts";
 
-const WINDOWS_TITLEBAR_HEIGHT = 40;
+const WINDOWS_TITLEBAR_HEIGHT = 56;
 
 class ContextMenuImageCopyError extends Schema.TaggedError<ContextMenuImageCopyError>()(
   "ContextMenuImageCopyError",
@@ -359,12 +359,16 @@ function getWindowTitleBarOptions(
     };
   }
 
+  const symbols =
+    platform === "win32"
+      ? { dark: "#d2d8e1", light: "#404957" }
+      : { dark: TITLEBAR_DARK_SYMBOL_COLOR, light: TITLEBAR_LIGHT_SYMBOL_COLOR };
   return {
     titleBarStyle: "hidden",
     titleBarOverlay: {
       color: TITLEBAR_COLOR,
       height: platform === "win32" ? WINDOWS_TITLEBAR_HEIGHT : WORKSPACE_TOPBAR_HEIGHT,
-      symbolColor: shouldUseDarkColors ? TITLEBAR_DARK_SYMBOL_COLOR : TITLEBAR_LIGHT_SYMBOL_COLOR,
+      symbolColor: shouldUseDarkColors ? symbols.dark : symbols.light,
     },
   };
 }

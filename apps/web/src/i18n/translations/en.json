@@ -7698,8 +7698,8 @@
   "a44c52a5872e5f6a": "Failed to copy update command to the clipboard.",
   "d301890d58e8e79d": "Clipboard API is unavailable while copying relaunch command.",
   "2bf4d5fc40e2f0fa": "Failed to copy relaunch command to the clipboard.",
-  "5212684812814585": [
-    "Update the T3 Code desktop apps on ",
+  "092fa409bbe020fc": [
+    "Update the Cove desktop apps on ",
     ["servers"],
     "? They will close and relaunch on those machines."
   ],
@@ -7721,8 +7721,8 @@
     "` using the same subcommand and options. This does not update an installed t3 command."
   ],
   "bb3c0629dd10fa7b": "Could not copy update command",
-  "1b9a7ec8537ef018": [
-    "Update the T3 Code desktop app that runs the ",
+  "35aa34c981129bb7": [
+    "Update the Cove desktop app that runs the ",
     ["serverLabel"],
     "? It will close and relaunch on that machine."
   ],
@@ -13093,8 +13093,8 @@
   "41c978af6006ea19": "More agents in the ACP Registry",
   "2e2db5059c528f47": "Browse",
   "53d6f3510e1d2505": "Bring in your projects",
-  "01c6bbc1f4d6794d": [
-    "T3 Code can read your ",
+  "e2767b7b3ee55d57": [
+    "Cove can read your ",
     {
       "i": 1,
       "v": "v"
@@ -18216,6 +18216,7 @@
   "5970e844f127f37f": "Remove downloaded runtime",
   "b539d9ac22f1d10e": "Retry setup status",
   "47707c446d5d4f6b": "Skip for now",
+  "d4f781d997addc1f": "Welcome to Cove",
   "b745d481a18e6108": "Off",
   "66767f7dc1521327": "Read PRs",
   "37db37a785bc7fb1": "Read and act",
@@ -19719,7 +19720,6 @@
   "2cc1ee6977e4b43a": "Approve the app on GitHub to finish signing in.",
   "7979a498bb621ce5": "A far higher GitHub API rate limit than a personal token or gh login.",
   "f3884f4e29e50718": "Sign in with GitHub",
-  "edf393ff951b533a": "Welcome to T3 Code",
   "f932a5c20cca3fa7": "Sign in below for the best experience",
   "4ce0ed431793c08c": "Sign in with Google",
   "ac1c9d60f51adb0b": "Sign in with email",
@@ -21802,8 +21802,8 @@
   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
   "a7be9c004ebea0fa": ["Not back after ", ["minutes"], " minutes"],
   "2d7f09fb99b5c4a9": "Update did not apply",
-  "03deefc7f37055c1": [
-    "T3 Code is still on ",
+  "8100a785f8fc9632": [
+    "Cove is still on ",
     ["current"],
     ". Install ",
     ["version"],

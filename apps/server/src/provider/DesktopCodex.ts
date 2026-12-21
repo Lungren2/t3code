@@ -8,7 +8,7 @@ export function desktopCodex(
   binary: string,
   home: string,
 ): string | undefined {
-  if (path.basename(executable) !== "Codex Dev Desktop.exe") return;
+  if (!["Cove.exe", "Codex Dev Desktop.exe"].includes(path.basename(executable))) return;
   const root = path.join(path.dirname(executable), "resources", "codex");
   const standard = !binary.trim() || binary.trim() === "codex";
   // Accounts choose their own home and credentials, not a different harness.

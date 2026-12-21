@@ -319,18 +319,13 @@ html[data-theme-wallpaper]
   border-radius: 9px;
 }
 
-/* The real Electron caption buttons stay on top, including Windows Snap Layouts. */
-.wco [data-slot="sidebar-wrapper"]::after {
-  content: "";
-  pointer-events: none;
-  position: fixed;
-  z-index: 40;
-  top: calc(var(--workspace-controls-top) + 6px);
-  right: 7px;
-  width: max(0px, calc(var(--workspace-native-controls-inset) - 0.75rem - 7px));
-  height: calc(var(--workspace-topbar-height) - 12px);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+.wco:not(.electron-windows) .workspace-reserve-caption {
+  padding-right: var(--workspace-native-controls-inset);
+}
+
+/* End the painted header before the native Windows hit targets, not underneath them. */
+.wco.electron-windows [data-slot="sidebar-wrapper"] .workspace-reserve-caption {
+  margin-right: max(2px, calc(var(--workspace-native-controls-inset) - 0.375rem));
 }
 
 /* The font tokens are declared outside the inline theme so utilities reference

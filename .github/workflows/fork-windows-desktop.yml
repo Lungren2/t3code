@@ -50,7 +50,7 @@ jobs:
           T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
       - shell: pwsh
         run: |
-          if (!(Test-Path 'release/win-unpacked/Codex Dev Desktop.exe')) { throw 'Missing desktop executable' }
+          if (!(Test-Path 'release/win-unpacked/Cove.exe')) { throw 'Missing desktop executable' }
           7z a -tzip -mx=1 desktop.zip ./release/win-unpacked/*
       - uses: actions/upload-artifact@v4
         with:

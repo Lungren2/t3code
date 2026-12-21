@@ -81,7 +81,7 @@ function WorkspaceToggle() {
     }
   };
   return (
-    <div className="@container min-w-0 flex-1 [-webkit-app-region:no-drag]">
+    <div className="@container flex min-w-0 flex-1 justify-end">
       <ToggleGroup
         value={[briefing ? "briefing" : "chat"]}
         onValueChange={(values) => switchView(values[0])}
