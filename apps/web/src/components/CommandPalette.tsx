@@ -62,6 +62,9 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { BookOpenIcon } from "lucide-react";
+import { openBriefing } from "../lib/startupLanding";
+import { useCodeWorkspace } from "./files/codeWorkspace";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
@@ -2089,6 +2092,18 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:briefing",
+    title: gt`Briefing`,
+    searchTerms: ["briefing", "catch up", "recap"],
+    icon: <BookOpenIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      useCodeWorkspace.setState({ returnTo: null });
+      await openBriefing(router);
     },
   });
 

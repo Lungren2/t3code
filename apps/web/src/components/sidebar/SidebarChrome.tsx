@@ -4,10 +4,12 @@ import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
-import { MessagesSquareIcon, BookOpenIcon } from "lucide-react";
+import { MessagesSquareIcon, CodeXmlIcon } from "lucide-react";
 import { ToggleGroup, Toggle } from "../ui/toggle-group";
-import { openBriefing, previousChat, showingBriefing } from "../../lib/startupLanding";
-import { useVisibleThreadShells } from "../../state/entities";
+import { enterCode, useCodeWorkspace } from "../files/codeWorkspace";
+import { previousChat, showingBriefing } from "../../lib/startupLanding";
+import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { useProjects } from "../../state/entities";
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
@@ -52,48 +54,59 @@ function WorkspaceToggle() {
   const gt = useGT();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
+  const {
+    activeThread,
+    activeDraftThread,
+    defaultProjectRef,
+    handleNewThread,
+    routeThreadRef,
+    routeDraftId,
+  } = useHandleNewThread();
+  const projects = useProjects();
+  const returnTo = useCodeWorkspace((state) => state.returnTo);
+  const code = returnTo !== null && !!(routeThreadRef || routeDraftId);
   const briefing = useLocation({
     select: (location) => showingBriefing(router, location.pathname, location.search.workspace),
   });
-  const threads = useVisibleThreadShells(briefing && !previousChat(router));
   const switchView = (next: string | undefined) => {
-    if (!next || next === (briefing ? "briefing" : "chat")) return;
-    if (isMobile) setOpenMobile(false);
-    if (next === "briefing") {
-      void openBriefing(router);
+    if (!next || (!briefing && next === (code ? "code" : "chat"))) return;
+    if (next === "chat") {
+      useCodeWorkspace.setState({ returnTo: null });
+      if (isMobile) setOpenMobile(false);
+      if (briefing) void router.navigate({ href: previousChat(router) ?? "/" });
+      else if (returnTo && returnTo !== router.state.location.href)
+        void router.navigate({ href: returnTo });
       return;
     }
-    const href = previousChat(router);
-    if (href) {
-      void router.navigate({ href });
-      return;
-    }
-    const last = threads
-      .filter((t) => !t.archivedAt && !t.deletedAt && t.lastVisitedAt)
-      .sort((a, b) => Date.parse(b.lastVisitedAt ?? "") - Date.parse(a.lastVisitedAt ?? ""))[0];
-    if (last) {
-      void router.navigate({
-        to: "/$environmentId/$threadId",
-        params: { environmentId: last.environmentId, threadId: last.id },
-      });
-    } else {
-      void router.navigate({ to: "/", search: { workspace: "chat" } });
-    }
+    const current = activeThread ?? activeDraftThread;
+    const root = projects.find(
+      (p) => p.environmentId === current?.environmentId && p.id === current.projectId,
+    );
+    if (!current && !defaultProjectRef) return;
+    enterCode(
+      router.state.location.href,
+      routeThreadRef,
+      current?.worktreePath ?? root?.workspaceRoot,
+    );
+    if (!current && defaultProjectRef) void handleNewThread(defaultProjectRef);
   };
   return (
-    <div className="@container flex min-w-0 flex-1 justify-end">
+    <div className="flex min-w-0 flex-1 justify-end">
       <ToggleGroup
-        value={[briefing ? "briefing" : "chat"]}
+        value={briefing ? [] : [code ? "code" : "chat"]}
         onValueChange={(values) => switchView(values[0])}
         aria-label={gt`Workspace`}
       >
-        <Toggle value="chat" aria-label={gt`Chat`}>
+        <Toggle value="chat" aria-label={gt`Chat`} title={gt`Chat`}>
           <MessagesSquareIcon aria-hidden />
-          <span className="hidden @min-[12rem]:inline">{gt`Chat`}</span>
         </Toggle>
-        <Toggle value="briefing" aria-label={gt`Briefing`}>
-          <BookOpenIcon aria-hidden />
-          <span className="hidden @min-[12rem]:inline">{gt`Briefing`}</span>
+        <Toggle
+          value="code"
+          disabled={!activeThread && !activeDraftThread && !defaultProjectRef}
+          aria-label={gt`Code`}
+          title={gt`Code`}
+        >
+          <CodeXmlIcon aria-hidden />
         </Toggle>
       </ToggleGroup>
     </div>

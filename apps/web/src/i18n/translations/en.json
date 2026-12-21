@@ -23677,5 +23677,50 @@
     ". Earlier changes may have applied. Message not sent."
   ],
   "18a6ab58f9da1ff2": "Voice note",
-  "4efc7c2df15d2082": "Transcript"
+  "4efc7c2df15d2082": "Transcript",
+  "5f0a36b3db7db055": "Open files",
+  "44b35526644a4fe0": "Replace",
+  "46e650a2022f560e": "Search failed. Try again.",
+  "7866710445f3b821": "Results changed. Review the new matches before replacing.",
+  "ab7af4a2fb1ce6f2": [
+    "Nothing changed. Check for unsaved edits, incomplete or changed content, or read-only files: ",
+    ["path"]
+  ],
+  "1f5923c73d452b8f": ["Replaced ", ["total"], " matches in ", ["written"], " files."],
+  "03198366cefad470": [
+    "Stopped at ",
+    ["path"],
+    ". Confirmed writes: ",
+    ["written"],
+    ". Search again before retrying."
+  ],
+  "f2fa03ec37c1ffe6": [
+    "Operation interrupted. Confirmed writes: ",
+    ["written"],
+    ". Search again before retrying."
+  ],
+  "23ce036a1b76bda9": "Search and replace",
+  "5f8a3e7eb86b1879": "Close search",
+  "19f66e6f6041a53c": "Find",
+  "07a7587d61f9fd9c": "Find (case-sensitive)",
+  "3553741d1e6ae8a1": "Replace with",
+  "50206e0082a047a1": [
+    "Write ",
+    ["total"],
+    " replacements to ",
+    ["files"],
+    " files on disk? This cannot be undone here."
+  ],
+  "41c823c3173190cf": [
+    "Delete ",
+    ["total"],
+    " matches from ",
+    ["files"],
+    " files on disk? This cannot be undone here."
+  ],
+  "0cee0cefb270b3f9": "Confirm replacement",
+  "75114f871de24dd8": "Replace all",
+  "c00892bffe8367f4": "Partial results. Narrow your search to replace all.",
+  "5fdaf3cf6b0ba68b": [["total"], " matches in ", ["files"], " files"],
+  "190ad7be53f873fe": ["Close ", ["path"]]
 }

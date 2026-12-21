@@ -25680,5 +25680,50 @@
     ". Wcześniejsze zmiany mogły zostać zastosowane. Wiadomość nie została wysłana."
   ],
   "18a6ab58f9da1ff2": "Wiadomość głosowa",
-  "4efc7c2df15d2082": "Transkrypcja"
+  "4efc7c2df15d2082": "Transkrypcja",
+  "5f0a36b3db7db055": "Otwarte pliki",
+  "44b35526644a4fe0": "Zamień",
+  "46e650a2022f560e": "Wyszukiwanie nie powiodło się. Spróbuj ponownie.",
+  "7866710445f3b821": "Wyniki się zmieniły. Przed zamianą sprawdź nowe dopasowania.",
+  "ab7af4a2fb1ce6f2": [
+    "Nie wprowadzono zmian. Sprawdź, czy są niezapisane zmiany, czy zawartość jest kompletna i aktualna oraz czy plik nie jest tylko do odczytu: ",
+    ["path"]
+  ],
+  "1f5923c73d452b8f": ["Liczba zamian: ", ["total"], ". Zmienione pliki: ", ["written"], "."],
+  "03198366cefad470": [
+    "Zatrzymano na pliku ",
+    ["path"],
+    ". Liczba plików z potwierdzonym zapisem: ",
+    ["written"],
+    ". Przed ponowną próbą wyszukaj ponownie."
+  ],
+  "f2fa03ec37c1ffe6": [
+    "Operacja przerwana. Liczba plików z potwierdzonym zapisem: ",
+    ["written"],
+    ". Przed ponowną próbą wyszukaj ponownie."
+  ],
+  "23ce036a1b76bda9": "Znajdź i zamień",
+  "5f8a3e7eb86b1879": "Zamknij wyszukiwanie",
+  "19f66e6f6041a53c": "Znajdź",
+  "07a7587d61f9fd9c": "Znajdź (uwzględnij wielkość liter)",
+  "3553741d1e6ae8a1": "Zamień na",
+  "50206e0082a047a1": [
+    "Zapisać zamiany (",
+    ["total"],
+    ") w plikach na dysku (",
+    ["files"],
+    ")? Tej operacji nie można tu cofnąć."
+  ],
+  "41c823c3173190cf": [
+    "Usunąć dopasowania (",
+    ["total"],
+    ") z plików na dysku (",
+    ["files"],
+    ")? Tej operacji nie można tu cofnąć."
+  ],
+  "0cee0cefb270b3f9": "Potwierdź zamianę",
+  "75114f871de24dd8": "Zamień wszystko",
+  "c00892bffe8367f4": "Wyniki są niepełne. Aby zamienić wszystko, zawęź wyszukiwanie.",
+  "5fdaf3cf6b0ba68b": ["Dopasowania: ", ["total"], ". Pliki: ", ["files"], "."],
+  "190ad7be53f873fe": ["Zamknij ", ["path"]]
 }

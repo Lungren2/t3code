@@ -22,7 +22,8 @@ Cove is an **unofficial fork** of [T3 Code](https://github.com/pingdotgg/t3code)
 - **Share the details.** Paste a screenshot, send a voice note with a transcript, or save a response to an inbox. Click a sender’s name to open their thread.
 - **Set the group’s reasoning.** Put `/set-reasoning:high` before a request to change the effort for current members before they receive it. The setting persists until you change it. Use `/set-reasoning:default` to restore model defaults.
 - **Inspect a turn.** Questions, approvals and answers stay in chat. Open **Thread details → Activity** for commands and changes, or choose **Explain turn** for a written account of a completed turn.
-- **Catch up on your terms.** Cove opens in Chat. Switch to **Briefing** for a recap. Generated briefings and turn explanations can use model credits.
+- **Edit alongside the conversation.** Switch to **Code** to browse projects in the sidebar and open files in the top bar. Search filters file names. Choose **Replace** to search contents, review matches and confirm changes across the current workspace. Edits save automatically.
+- **Catch up on your terms.** Cove opens in Chat. Choose **Briefing** from the command palette for a recap. Generated briefings and turn explanations can use model credits.
 
 ## Windows desktop
 

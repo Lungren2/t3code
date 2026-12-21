@@ -165,7 +165,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     var(--sidebar-content-inset) + 0.5rem - (var(--workspace-titlebar-control-size) - 1rem) / 2
   );
   --workspace-controls-left: calc(env(safe-area-inset-left) + var(--workspace-controls-left-inset));
-  --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
+  --workspace-controls-right: calc(env(safe-area-inset-right) + 1.25rem);
   --workspace-native-controls-inset: 0px;
   --workspace-titlebar-scroll-fade-height: 1.5rem;
   --chat-content-max-width: 46rem;
@@ -200,7 +200,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-controls-top: env(titlebar-area-y, 0px);
   --workspace-controls-left: calc(env(titlebar-area-x, 0px) + var(--workspace-controls-left-inset));
   --workspace-controls-right: calc(
-    100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 0.75rem
+    100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 1.5rem
   );
   --workspace-native-controls-inset: calc(
     100vw - env(titlebar-area-width, 100vw) - env(titlebar-area-x, 0px) + 0.75rem
@@ -210,6 +210,24 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 /* Use the viewport as the cover box for both sides of the moving sidebar edge. */
 html[data-theme-wallpaper] [data-workspace-area="conversation"] {
   background-attachment: fixed;
+}
+
+/* Carry the conversation's own wallpaper and tint under the floating header. */
+html[data-theme-wallpaper]
+  :is([data-chat-column], [data-slot="sidebar-inset"]):has(> [data-chat-header]) {
+  > [data-chat-header] {
+    z-index: 1;
+  }
+
+  > [data-chat-header] + div > div > [data-workspace-area="conversation"] {
+    margin-top: calc(-1 * var(--workspace-topbar-height));
+    border-top: var(--workspace-topbar-height) solid transparent;
+    background-clip: border-box;
+  }
+}
+
+[data-slot="sidebar-wrapper"][data-sidebar-state="collapsed"] {
+  --workspace-titlebar-control-gap: 1.5rem;
 }
 
 /* Continue the viewport wallpaper through the gutters around the inset surfaces. */

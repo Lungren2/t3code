@@ -1,3 +1,4 @@
+import { minuteTick } from "@t3tools/client-runtime/clock";
 import { themeCssValueFetches, themeCssWithoutDeclarations } from "@t3tools/shared/themeCss";
 
 // Theme CSS comes from imported files and from agents, so it must not fetch: a
@@ -7,6 +8,32 @@ import { themeCssValueFetches, themeCssWithoutDeclarations } from "@t3tools/shar
 
 let themeSheet: CSSStyleSheet | null = null;
 let appliedCss = "";
+const localMinute = "--theme-local-minute";
+let stopClock: (() => void) | undefined;
+
+function syncThemeClock(css: string) {
+  if (!css.includes(localMinute)) {
+    stopClock?.();
+    stopClock = undefined;
+    return;
+  }
+  if (stopClock) return;
+  const root = document.documentElement.style;
+  const update = () => {
+    const now = new Date();
+    root.setProperty(localMinute, String(now.getHours() * 60 + now.getMinutes()));
+  };
+  update();
+  const unsubscribe = minuteTick.subscribe(update);
+  document.addEventListener("visibilitychange", update);
+  window.addEventListener("focus", update);
+  stopClock = () => {
+    unsubscribe();
+    document.removeEventListener("visibilitychange", update);
+    window.removeEventListener("focus", update);
+    root.removeProperty(localMinute);
+  };
+}
 
 type RuleParent = Pick<CSSStyleSheet, "cssRules" | "deleteRule">;
 
@@ -134,9 +161,11 @@ export function applyThemeCss(css: string | undefined): void {
     // A half-cleaned sheet can still fetch; leave none applied so the next call retries.
     themeSheet.replaceSync("");
     appliedCss = "";
+    syncThemeClock("");
     for (const listener of themeCssListeners) listener();
     throw error;
   }
   appliedCss = next;
+  syncThemeClock(next);
   for (const listener of themeCssListeners) listener();
 }

@@ -13,11 +13,12 @@ import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronsDownUpIcon, ChevronsUpDownIcon } from "lucide-react";
+import { ChevronsDownUpIcon, ChevronsUpDownIcon, ReplaceIcon, SearchIcon } from "lucide-react";
 import { type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { InputGroup, InputGroupInput } from "~/components/ui/input-group";
+import { SidebarInput } from "~/components/ui/sidebar";
 import { toastManager } from "~/components/ui/toast";
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -67,6 +68,8 @@ interface FileBrowserPanelProps {
    * loaded folders. */
   hostFolder?: boolean;
   onRefreshSelectedFile?: () => void;
+  onSearchContents?: (query: string) => void;
+  sidebarActions?: React.ReactNode;
   workspaceMutationId: string | null;
   answersPanelFind?: boolean;
 }
@@ -100,6 +103,7 @@ function FileSearchField({
   ...props
 }: {
   ariaLabel: string;
+  sidebar: boolean;
   name: string;
   onClose: () => void;
   onValueChange: (value: string) => void;
@@ -107,34 +111,44 @@ function FileSearchField({
   value: string;
 }) {
   const gt = useGT();
-  return (
-    <InputGroup variant="ghost" className="h-7 min-w-0 flex-1">
-      {/* Native search inputs clear on Escape even during IME composition. */}
-      <InputGroupInput
-        ref={ref}
-        type="text"
-        role="searchbox"
-        name={props.name}
-        size="sm"
-        value={props.value}
-        aria-label={props.ariaLabel}
-        placeholder={gt`Search files`}
-        data-workspace-focus-default
-        spellCheck={false}
-        onChange={(event) => props.onValueChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229)
-            return;
-          if (props.value || event.repeat) {
-            event.preventDefault();
-            event.stopPropagation();
-            if (props.value) props.onClose();
-            return;
-          }
-          props.onClose();
-          event.currentTarget.blur();
-        }}
+  const input = {
+    ref,
+    // Native search inputs clear on Escape even during IME composition.
+    type: "text",
+    role: "searchbox",
+    name: props.name,
+    value: props.value,
+    "aria-label": props.ariaLabel,
+    "data-workspace-focus-default": true,
+    spellCheck: false,
+    onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+      props.onValueChange(event.target.value),
+    onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (event.key !== "Escape" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      if (props.value || event.repeat) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (props.value) props.onClose();
+        return;
+      }
+      props.onClose();
+      event.currentTarget.blur();
+    },
+  } as const;
+  return props.sidebar ? (
+    <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
+      <SearchIcon aria-hidden className="size-4 shrink-0 text-(--sidebar-icon-color)" />
+      <SidebarInput
+        {...input}
+        nativeInput
+        dir="auto"
+        placeholder={gt({ context: "search field placeholder" })`Search`}
+        className="min-w-0 flex-1"
       />
+    </label>
+  ) : (
+    <InputGroup variant="ghost" className="h-7 min-w-0 flex-1">
+      <InputGroupInput {...input} size="sm" placeholder={gt`Search files`} />
     </InputGroup>
   );
 }
@@ -181,6 +195,8 @@ export default function FileBrowserPanel({
   onOpenFile,
   onOpenFilePreview,
   onRefreshSelectedFile,
+  onSearchContents,
+  sidebarActions,
   workspaceMutationId,
   hostFolder = false,
   answersPanelFind = false,
@@ -269,7 +285,9 @@ export default function FileBrowserPanel({
               : []),
             { id: "copy-path", label: gt`Copy path` },
             { id: "copy-mention", label: gt`Copy mention` },
-            { id: "add-to-chat", label: gt`Add to chat` },
+            ...(!onSearchContents || composerRef?.current
+              ? [{ id: "add-to-chat", label: gt`Add to chat` }]
+              : []),
           ],
           position,
           pointerIsFresh ? pointer.source : undefined,
@@ -648,7 +666,11 @@ export default function FileBrowserPanel({
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col bg-background"
+      className={
+        onSearchContents
+          ? "flex min-h-0 flex-1 flex-col"
+          : "flex min-h-0 flex-1 flex-col bg-background"
+      }
       data-file-browser-panel={`${environmentId}:${cwd}`}
       data-panel-find-responder={answersPanelFind ? "" : undefined}
       // Capture runs before the tree's shadow-internal row handler opens the menu.
@@ -676,11 +698,18 @@ export default function FileBrowserPanel({
       }}
     >
       <div
-        className="flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2 in-data-[preview-panel-mode=inline]:mb-1 in-data-[preview-panel-mode=inline]:h-9 in-data-[preview-panel-mode=inline]:min-h-9 in-data-[preview-panel-mode=inline]:border-b-transparent"
+        className={
+          onSearchContents
+            ? "isolate flex h-10 shrink-0 items-center gap-1 px-2"
+            : "flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2 in-data-[preview-panel-mode=inline]:mb-1 in-data-[preview-panel-mode=inline]:h-9 in-data-[preview-panel-mode=inline]:min-h-9 in-data-[preview-panel-mode=inline]:border-b-transparent"
+        }
         data-surface-subheader
       >
-        <RefreshFilesButton isPending={isPending} onRefresh={handleRefresh} />
+        {!onSearchContents && (
+          <RefreshFilesButton isPending={isPending} onRefresh={handleRefresh} />
+        )}
         <FileSearchField
+          sidebar={!!onSearchContents}
           ref={searchInputRef}
           name="project-files-search"
           ariaLabel={gt`Search ${{ projectName }} files`}
@@ -688,6 +717,21 @@ export default function FileBrowserPanel({
           onValueChange={handleSearchValueChange}
           onClose={closeSearch}
         />
+        {onSearchContents && (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={gt`Replace`}
+                onClick={() => onSearchContents(query)}
+              />
+            }
+            label={gt`Replace`}
+          >
+            <ReplaceIcon className="size-3.5" />
+          </SharedTooltipTrigger>
+        )}
         {directoryPaths.length > 0 && !hostFolder ? (
           <SharedTooltipTrigger
             render={
@@ -708,6 +752,7 @@ export default function FileBrowserPanel({
             )}
           </SharedTooltipTrigger>
         ) : null}
+        {sidebarActions}
       </div>
       {error || pathSearch.error ? (
         <button

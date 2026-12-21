@@ -394,7 +394,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       className={cn(
         "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center gap-0.5",
         "motion-safe:transition-transform motion-safe:spring-moderate [[data-sidebar-drag-state]_&]:transition-none!",
-        isSidebarVisible && "md:translate-x-1.5",
+        isSidebarVisible
+          ? "md:translate-x-1.5"
+          : "md:translate-x-3 md:[.wco:not(.electron-windows)_&]:translate-x-0",
         mobileSidebarSheetMounted && "hidden",
       )}
       data-sidebar-control=""

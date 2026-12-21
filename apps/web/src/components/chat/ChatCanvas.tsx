@@ -201,7 +201,7 @@ export function ChatCanvas({
     measureDetailsCard: store.getState().measureDetailsCard,
     detailsCardTopInset: model.detailsCardTopInset,
     preferredDetailsCard: model.preferredDetailsCard,
-    detailsCardPlacement: model.detailsCardPlacement,
+    detailsCardPlacement: threadRef === null ? null : model.detailsCardPlacement,
   };
   const { layout } = context;
   const frame = layout.overlapsChat ? layout.frame : null;

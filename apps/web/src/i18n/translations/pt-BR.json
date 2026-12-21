@@ -23988,5 +23988,56 @@
     ". Alterações anteriores podem ter sido aplicadas. Mensagem não enviada."
   ],
   "18a6ab58f9da1ff2": "Mensagem de voz",
-  "4efc7c2df15d2082": "Transcrição"
+  "4efc7c2df15d2082": "Transcrição",
+  "5f0a36b3db7db055": "Arquivos abertos",
+  "44b35526644a4fe0": "Substituir",
+  "46e650a2022f560e": "Falha na busca. Tente novamente.",
+  "7866710445f3b821": "Os resultados mudaram. Confira as novas ocorrências antes de substituí-las.",
+  "ab7af4a2fb1ce6f2": [
+    "Nada foi alterado. Verifique se há alterações não salvas, conteúdo incompleto ou modificado ou arquivos somente leitura: ",
+    ["path"]
+  ],
+  "1f5923c73d452b8f": [
+    "Foram substituídas ",
+    ["total"],
+    " ocorrências em ",
+    ["written"],
+    " arquivos."
+  ],
+  "03198366cefad470": [
+    "A operação parou em ",
+    ["path"],
+    ". Gravações confirmadas: ",
+    ["written"],
+    ". Faça uma nova busca antes de tentar novamente."
+  ],
+  "f2fa03ec37c1ffe6": [
+    "Operação interrompida. Gravações confirmadas: ",
+    ["written"],
+    ". Faça uma nova busca antes de tentar novamente."
+  ],
+  "23ce036a1b76bda9": "Localizar e substituir",
+  "5f8a3e7eb86b1879": "Fechar busca",
+  "19f66e6f6041a53c": "Localizar",
+  "07a7587d61f9fd9c": "Localizar (diferenciar maiúsculas de minúsculas)",
+  "3553741d1e6ae8a1": "Substituir por",
+  "50206e0082a047a1": [
+    "Salvar ",
+    ["total"],
+    " substituições em ",
+    ["files"],
+    " arquivos no disco? Não é possível desfazer essa ação aqui."
+  ],
+  "41c823c3173190cf": [
+    "Excluir ",
+    ["total"],
+    " ocorrências de ",
+    ["files"],
+    " arquivos no disco? Não é possível desfazer essa ação aqui."
+  ],
+  "0cee0cefb270b3f9": "Confirmar substituição",
+  "75114f871de24dd8": "Substituir tudo",
+  "c00892bffe8367f4": "Resultados parciais. Refine a busca para substituir tudo.",
+  "5fdaf3cf6b0ba68b": [["total"], " ocorrências em ", ["files"], " arquivos"],
+  "190ad7be53f873fe": ["Fechar ", ["path"]]
 }

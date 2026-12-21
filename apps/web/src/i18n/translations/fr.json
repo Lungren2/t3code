@@ -24087,5 +24087,50 @@
     ". Les modifications précédentes ont peut-être été appliquées. Message non envoyé."
   ],
   "18a6ab58f9da1ff2": "Message vocal",
-  "4efc7c2df15d2082": "Transcription"
+  "4efc7c2df15d2082": "Transcription",
+  "5f0a36b3db7db055": "Fichiers ouverts",
+  "44b35526644a4fe0": "Remplacer",
+  "46e650a2022f560e": "La recherche a échoué. Réessayez.",
+  "7866710445f3b821": "Les résultats ont changé. Vérifiez les nouvelles occurrences avant de les remplacer.",
+  "ab7af4a2fb1ce6f2": [
+    "Aucune modification. Vérifiez s’il y a des modifications non enregistrées, du contenu incomplet ou modifié, ou des fichiers en lecture seule : ",
+    ["path"]
+  ],
+  "1f5923c73d452b8f": [["total"], " occurrences remplacées dans ", ["written"], " fichiers."],
+  "03198366cefad470": [
+    "Arrêt à ",
+    ["path"],
+    ". Écritures confirmées : ",
+    ["written"],
+    ". Relancez la recherche avant de réessayer."
+  ],
+  "f2fa03ec37c1ffe6": [
+    "Opération interrompue. Écritures confirmées : ",
+    ["written"],
+    ". Relancez la recherche avant de réessayer."
+  ],
+  "23ce036a1b76bda9": "Rechercher et remplacer",
+  "5f8a3e7eb86b1879": "Fermer la recherche",
+  "19f66e6f6041a53c": "Rechercher",
+  "07a7587d61f9fd9c": "Rechercher (respecter la casse)",
+  "3553741d1e6ae8a1": "Remplacer par",
+  "50206e0082a047a1": [
+    "Enregistrer ",
+    ["total"],
+    " remplacements dans ",
+    ["files"],
+    " fichiers sur le disque ? Cette action ne pourra pas être annulée ici."
+  ],
+  "41c823c3173190cf": [
+    "Supprimer ",
+    ["total"],
+    " occurrences de ",
+    ["files"],
+    " fichiers sur le disque ? Cette action ne pourra pas être annulée ici."
+  ],
+  "0cee0cefb270b3f9": "Confirmer le remplacement",
+  "75114f871de24dd8": "Tout remplacer",
+  "c00892bffe8367f4": "Résultats partiels. Affinez la recherche pour tout remplacer.",
+  "5fdaf3cf6b0ba68b": [["total"], " occurrences dans ", ["files"], " fichiers"],
+  "190ad7be53f873fe": ["Fermer ", ["path"]]
 }

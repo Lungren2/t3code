@@ -24038,5 +24038,48 @@
     " konnte nicht aktualisiert werden. Frühere Änderungen wurden möglicherweise übernommen. Nachricht nicht gesendet."
   ],
   "18a6ab58f9da1ff2": "Sprachnachricht",
-  "4efc7c2df15d2082": "Transkript"
+  "4efc7c2df15d2082": "Transkript",
+  "5f0a36b3db7db055": "Geöffnete Dateien",
+  "44b35526644a4fe0": "Ersetzen",
+  "46e650a2022f560e": "Suche fehlgeschlagen. Versuche es erneut.",
+  "7866710445f3b821": "Die Ergebnisse haben sich geändert. Prüfe vor dem Ersetzen die neuen Treffer.",
+  "ab7af4a2fb1ce6f2": [
+    "Nichts geändert. Prüfe, ob es ungespeicherte Änderungen, unvollständige oder geänderte Inhalte oder schreibgeschützte Dateien gibt: ",
+    ["path"]
+  ],
+  "1f5923c73d452b8f": [["total"], " Treffer in ", ["written"], " Dateien ersetzt."],
+  "03198366cefad470": [
+    "Bei ",
+    ["path"],
+    " angehalten. Bestätigte Schreibvorgänge: ",
+    ["written"],
+    ". Suche vor dem nächsten Versuch erneut."
+  ],
+  "f2fa03ec37c1ffe6": [
+    "Vorgang unterbrochen. Bestätigte Schreibvorgänge: ",
+    ["written"],
+    ". Suche vor dem nächsten Versuch erneut."
+  ],
+  "23ce036a1b76bda9": "Suchen und Ersetzen",
+  "5f8a3e7eb86b1879": "Suche schließen",
+  "19f66e6f6041a53c": "Suchen",
+  "07a7587d61f9fd9c": "Suchen (Groß- und Kleinschreibung beachten)",
+  "3553741d1e6ae8a1": "Ersetzen durch",
+  "50206e0082a047a1": [
+    ["total"],
+    " Ersetzungen in ",
+    ["files"],
+    " Dateien auf dem Datenträger speichern? Das lässt sich hier nicht rückgängig machen."
+  ],
+  "41c823c3173190cf": [
+    ["total"],
+    " Treffer aus ",
+    ["files"],
+    " Dateien auf dem Datenträger löschen? Das lässt sich hier nicht rückgängig machen."
+  ],
+  "0cee0cefb270b3f9": "Ersetzen bestätigen",
+  "75114f871de24dd8": "Alle ersetzen",
+  "c00892bffe8367f4": "Unvollständige Ergebnisse. Grenze die Suche ein, um alle Treffer zu ersetzen.",
+  "5fdaf3cf6b0ba68b": [["total"], " Treffer in ", ["files"], " Dateien"],
+  "190ad7be53f873fe": [["path"], " schließen"]
 }

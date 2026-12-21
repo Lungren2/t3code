@@ -1,6 +1,24 @@
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
+import { fakeTimers } from "../test/render";
 
 import { applyThemeCss } from "./themeCss";
+
+it("keeps an opted-in theme on local time across midnight and wake", () => {
+  using _clock = fakeTimers();
+  using _css = { [Symbol.dispose]: () => applyThemeCss(undefined) };
+  const minute = () => document.documentElement.style.getPropertyValue("--theme-local-minute");
+  vi.setSystemTime(new Date(2026, 11, 21, 23, 59, 59));
+  applyThemeCss(":root { --sky: var(--theme-local-minute); }");
+  expect(minute()).toBe("1439");
+  vi.advanceTimersByTime(1000);
+  expect(minute()).toBe("0");
+  vi.setSystemTime(new Date(2026, 11, 22, 7, 15));
+  window.dispatchEvent(new Event("focus"));
+  expect(minute()).toBe("435");
+  applyThemeCss(":root { --sky: navy; }");
+  window.dispatchEvent(new Event("focus"));
+  expect(minute()).toBe("");
+});
 
 it("applies theme CSS and drops every rule that would load a remote file", () => {
   const probe = document.createElement("div");
