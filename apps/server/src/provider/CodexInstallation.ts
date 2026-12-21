@@ -29,6 +29,8 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as NodeCrypto from "node:crypto";
 import * as ServerConfig from "../config.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
+import { desktopCodex } from "./DesktopCodex.ts";
 import {
   isLauncherExecutable,
   localBinaryFingerprint,
@@ -139,6 +141,7 @@ const installationError = (operation: string, detail: string, cause?: unknown) =
 const wrapFailure = (operation: string, detail: string) => (cause: unknown) =>
   isInstallationError(cause) ? cause : installationError(operation, detail, cause);
 export interface CodexExecutable {
+  readonly bundled?: true;
   readonly executablePath: string;
   readonly source: "managed" | "local";
   readonly version: string;
@@ -199,6 +202,11 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const serviceScope = yield* Effect.scope;
   const platform = yield* HostProcess.Platform;
+  const policy = yield* Effect.serviceOption(ServerSettingsService);
+  const bundle =
+    platform === "win32" && !Option.getOrUndefined(policy)?.managedPolicy
+      ? desktopCodex(path, yield* HostProcess.ExecutablePath, "codex", "")
+      : undefined;
   const environment = yield* HostProcess.Environment;
   // Spawns extend process.env, so only an env with the AppImage keys set to undefined removes them.
   const appImageFreeEnv = stripAppImageRuntimeEnv(environment);
@@ -485,11 +493,14 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
   });
   const resolveLocal = Effect.fn("CodexInstallation.resolveLocal")(
     function* () {
-      const executablePath = yield* resolveCommandPath("codex", { env: environment }).pipe(
-        Effect.provideService(HostProcess.Platform, platform),
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, path),
-      );
+      const executablePath =
+        bundle && (yield* fs.exists(bundle))
+          ? bundle
+          : yield* resolveCommandPath("codex", { env: environment }).pipe(
+              Effect.provideService(HostProcess.Platform, platform),
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provideService(Path.Path, path),
+            );
       if (executablePath === null) return null;
       // Keep launcher symlinks intact: version-manager shims dispatch by their invoked name.
       const realExecutablePath = yield* fs.realPath(executablePath);
@@ -529,6 +540,7 @@ export const makeCodexInstallation = Effect.fn("makeCodexInstallation")(function
         ? ({
             executablePath,
             source: "local",
+            ...(executablePath === bundle && { bundled: true as const }),
             version,
             managedVersionDirectory: null,
           } satisfies CodexExecutable)

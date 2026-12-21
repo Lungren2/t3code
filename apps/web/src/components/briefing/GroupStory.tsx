@@ -5,13 +5,15 @@ import type {
   GroupBriefing,
 } from "@t3tools/contracts";
 import { T, useGT } from "gt-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useState, useEffect, useEffectEvent } from "react";
+import { GroupAvatar } from "../groupChat/GroupAvatar";
 import { useChatCommand } from "../groupChat/useGroupChat";
 import { InlineButton } from "../ui/button";
 import ChatMarkdown from "../ChatMarkdown";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { spring } from "../../lib/springs";
-import { ChevronDownIcon } from "lucide-react";
+
 import type { ReportOptions } from "./BriefingPreferences";
 import { ReportFigure } from "./ReportFigure";
 
@@ -22,7 +24,42 @@ const clock = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 type Message = GroupChatMessage;
-
+type ChapterPart = GroupBriefing["sections"][number];
+function Diagram({ diagram }: { diagram: NonNullable<ChapterPart["diagram"]> }) {
+  const reduced = useReducedMotion();
+  return (
+    <figure className="@container/diagram space-y-5 border-y border-foreground/20 py-5">
+      <figcaption className="font-sans text-lg font-medium leading-snug text-balance wrap-anywhere">
+        {diagram.caption}
+      </figcaption>
+      <ol className="flex flex-col gap-3 @sm/diagram:flex-row">
+        {diagram.steps.map((step, i) => (
+          <motion.li
+            key={step}
+            className="relative flex min-w-0 flex-1 items-start gap-3 text-base leading-snug wrap-anywhere @sm/diagram:flex-col @sm/diagram:items-center @sm/diagram:text-center @sm/diagram:text-balance"
+            initial={reduced ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...spring.slow, delay: i * 0.055 }}
+          >
+            {i + 1 < diagram.steps.length && (
+              <span
+                aria-hidden
+                className="absolute start-4 top-8 -bottom-3 w-px bg-foreground/30 @sm/diagram:start-[calc(50%+1rem)] @sm/diagram:top-4 @sm/diagram:h-px @sm/diagram:w-[calc(100%-1.25rem)]"
+              />
+            )}
+            <span
+              aria-hidden
+              className="flex size-8 shrink-0 items-center justify-center rounded-full border border-info-foreground/40 bg-info-foreground/10 font-serif text-lg tabular-nums"
+            >
+              {i + 1}
+            </span>
+            <bdi>{step}</bdi>
+          </motion.li>
+        ))}
+      </ol>
+    </figure>
+  );
+}
 function Sources({
   host,
   posts,
@@ -32,48 +69,46 @@ function Sources({
   host: EnvironmentId;
   posts: readonly Message[];
   label: string;
-  paragraph?: { text: string; number: number };
+  paragraph: ChapterPart;
 }) {
   const reduced = useReducedMotion();
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
+  const contributors = new Map(
+    posts.flatMap(({ author }) =>
+      author.threadId ? [[author.threadId, author.title] as const] : [],
+    ),
+  );
   const toggle = (
     <button
       type="button"
       onClick={() => setExpanded(!expanded)}
       aria-expanded={expanded}
-      aria-label={label}
-      className={
-        paragraph
-          ? "cursor-pointer px-1 align-super text-base leading-none text-info-foreground hover:underline"
-          : "inline-flex max-w-full cursor-pointer items-center gap-1 text-base text-info-foreground hover:underline"
-      }
+      aria-label={[label, ...contributors.values()].join(" · ")}
+      className="mt-3 flex w-fit max-w-full cursor-pointer items-center gap-2 font-sans text-sm text-foreground/75 hover:text-foreground hover:underline aria-expanded:text-foreground"
     >
-      {paragraph ? (
-        <bdi>[{paragraph.number}]</bdi>
-      ) : (
-        <>
-          <span>{label}</span>
-          <motion.span
-            animate={{ rotate: expanded ? 180 : 0 }}
-            transition={reduced ? { duration: 0 } : spring.moderate}
-          >
-            <ChevronDownIcon className="size-4" />
-          </motion.span>
-        </>
-      )}
+      <span className="flex -space-x-1">
+        {Array.from(contributors.keys(), (id) => (
+          <GroupAvatar key={id} id={id} badge />
+        ))}
+      </span>
+      <bdi className="min-w-0 truncate">
+        {contributors.size ? Array.from(contributors.values()).join(", ") : label}
+      </bdi>
+      <ChevronDownIcon aria-hidden className={expanded ? "size-4 rotate-180" : "size-4"} />
     </button>
   );
   return (
     <>
-      {paragraph ? (
-        <p dir="auto" className="wrap-anywhere">
-          <EvidenceText host={host} posts={posts} text={paragraph.text} />
-          {toggle}
+      <div>
+        <p
+          dir="auto"
+          className="font-serif font-normal leading-relaxed wrap-anywhere [orphans:3] [widows:3] [hyphenate-limit-chars:8_4_4] @sm:text-justify @sm:hyphens-auto"
+        >
+          {paragraph.text}
         </p>
-      ) : (
-        toggle
-      )}
+        <div className="break-before-avoid">{toggle}</div>
+      </div>
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div
@@ -88,6 +123,11 @@ function Sources({
             }}
           >
             <div className="my-3 space-y-4 border-s border-foreground/25 ps-4">
+              {paragraph.commits?.map((commit) => (
+                <p key={commit.project + commit.hash} className="text-base wrap-anywhere">
+                  <bdi>{commit.project}</bdi> <code>{commit.hash}</code> {commit.subject}
+                </p>
+              ))}
               {posts.map((m) => (
                 <article key={m.id} className="space-y-1 text-base wrap-anywhere">
                   <div className="flex flex-wrap items-center gap-2 text-base text-foreground/75">
@@ -118,70 +158,6 @@ function Sources({
   );
 }
 
-function Paragraph({
-  host,
-  images,
-  children,
-}: {
-  host: EnvironmentId;
-  images: readonly Message[];
-  children: React.ReactNode;
-}) {
-  const reduced = useReducedMotion();
-  return (
-    <div className="space-y-6">
-      {children}
-      {images.length > 0 && (
-        <motion.div
-          initial={reduced ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={spring.slow}
-          className="space-y-6"
-        >
-          {images.map((m) => (
-            <ReportFigure key={m.id} host={host} message={m} />
-          ))}
-        </motion.div>
-      )}
-    </div>
-  );
-}
-
-// Generated prose is inert. Reuse only literal Markdown links from the cited
-// group posts so a model cannot introduce a new destination.
-function EvidenceText({
-  host,
-  posts,
-  text,
-}: {
-  host: EnvironmentId;
-  posts: readonly Message[];
-  text: string;
-}) {
-  for (const post of posts) {
-    for (const match of post.text.matchAll(/(?<!!)\[([^[\]\n]{4,90})\]\(https?:\/\/[^\s()]+\)/gu)) {
-      const label = match[1];
-      if (!label) continue;
-      const start = text.indexOf(label);
-      if (start < 0) continue;
-      return (
-        <>
-          {text.slice(0, start)}
-          <ChatMarkdown
-            inline
-            text={match[0]}
-            cwd={undefined}
-            environmentId={host}
-            parseRawHtml={false}
-          />
-          {text.slice(start + label.length)}
-        </>
-      );
-    }
-  }
-  return text;
-}
-
 function resolveSections(
   report: GroupBriefing | undefined,
   posts: readonly Message[],
@@ -193,10 +169,17 @@ function resolveSections(
   const sections = [];
   for (const section of report.sections) {
     const sources = posts.filter((post) => section.sourceIds.includes(post.id));
-    if (!sources.length || sources.length !== section.sourceIds.length) return;
-    const images = sources.filter((post) => post.attachments?.length && !illustrated.has(post.id));
-    for (const m of images) illustrated.add(m.id);
-    sections.push({ text: section.text, sources, images });
+    if (
+      (!sources.length && !section.commits?.length) ||
+      sources.length !== section.sourceIds.length
+    )
+      return;
+    const image = sources.find(
+      (post) =>
+        post.id === section.figureId && post.attachments?.length && !illustrated.has(post.id),
+    );
+    if (image) illustrated.add(image.id);
+    sections.push({ ...section, sources, image });
   }
   return sections;
 }
@@ -206,13 +189,11 @@ type Props = {
   groupId: string;
   options: ReportOptions;
   last: number;
-  unread: boolean;
 };
-export function GroupStory({ host, groupId, options, last, unread }: Props) {
+export function GroupStory({ host, groupId, options, last }: Props) {
   const { since, preferences, today, yesterday, automatic } = options;
   const run = useChatCommand(host);
   const [snapshot, setSnapshot] = useState<GroupChatResult | null>();
-  const gt = useGT();
   const reduced = useReducedMotion();
   const [phase, setPhase] = useState<"idle" | "writing" | "failed">("idle");
   const generate = async (page: GroupChatResult) => {
@@ -234,7 +215,11 @@ export function GroupStory({ host, groupId, options, last, unread }: Props) {
       setPhase("failed");
       return;
     }
-    setSnapshot({ ...page, briefing: report });
+    setSnapshot({
+      ...page,
+      briefing: report,
+      briefingPartial: result?.briefingPartial ?? page.briefingPartial,
+    });
     setPhase("idle");
   };
   const load = (signal?: AbortSignal) => {
@@ -256,9 +241,9 @@ export function GroupStory({ host, groupId, options, last, unread }: Props) {
           page?.briefingSupported &&
           automatic &&
           !page.briefing &&
-          !document.hidden &&
           (page.messages.at(-1)?.seq ?? 0) >= last &&
-          page.messages.some((m) => m.at >= since && !m.mentionOnly && m.author.threadId)
+          (page.briefingHasCommits ||
+            page.messages.some((m) => m.at >= since && !m.mentionOnly && m.author.threadId))
         ) {
           void generate(page);
         }
@@ -279,7 +264,7 @@ export function GroupStory({ host, groupId, options, last, unread }: Props) {
   if (snapshot === undefined)
     return (
       <p role="status" className="text-sm text-foreground/70">
-        <T>Loading conversation…</T>
+        <T>Writing recap…</T>
       </p>
     );
   if (!snapshot)
@@ -289,130 +274,92 @@ export function GroupStory({ host, groupId, options, last, unread }: Props) {
       </InlineButton>
     );
   const recent = snapshot.messages.filter((m) => m.at >= since && !m.mentionOnly);
-  const older = unread && !recent.length;
-  const posts = older ? snapshot.messages.slice(-1).filter((m) => !m.mentionOnly) : recent;
-  const seq = snapshot.messages.at(-1)?.seq ?? 0;
-  const updated = last > seq;
-  const sections = updated ? undefined : resolveSections(snapshot.briefing, recent, seq);
-  const latest = posts.findLast((m) => m.author.threadId || m.attachments?.length) ?? posts.at(-1);
-
-  const lead = latest?.imageOnly
-    ? (posts.find((m) => m.id === latest.reply?.id) ?? latest)
-    : latest;
-  const visual = posts.findLast(
-    (m) =>
-      m.attachments?.length && (m === lead || m.reply?.id === lead?.id || lead?.reply?.id === m.id),
-  );
-  const decisions = snapshot.work?.items.filter(
-    (item) =>
-      item.kind === "decision" &&
-      item.status === "accepted" &&
-      recent.some((m) => m.id === item.sourceMessageId),
-  );
-  const eligible = recent.some((m) => m.author.threadId);
+  const updated = last > (snapshot.messages.at(-1)?.seq ?? 0);
+  const sections = updated
+    ? undefined
+    : resolveSections(snapshot.briefing, recent, snapshot.messages.at(-1)?.seq ?? 0);
+  const eligible = snapshot.briefingHasCommits || recent.some((m) => m.author.threadId);
+  if (updated)
+    return (
+      <InlineButton disabled={phase === "writing"} onClick={refresh}>
+        <T>New messages · Refresh</T>
+      </InlineButton>
+    );
+  if (!eligible && !sections && snapshot.briefingSupported)
+    return (
+      <p>
+        <T>No new results in this window.</T>
+      </p>
+    );
+  if (phase === "writing")
+    return (
+      <p role="status">
+        <T>Writing recap…</T>
+      </p>
+    );
+  if (!sections)
+    return (
+      <div className="space-y-3">
+        {(!snapshot.briefingSupported || phase === "failed") && (
+          <p role="status">
+            <T>A reliable chapter isn’t available for this group.</T>
+          </p>
+        )}
+        {snapshot.briefingSupported && (
+          <InlineButton onClick={() => void generate(snapshot)}>
+            <T>Generate recap · uses model credits</T>
+          </InlineButton>
+        )}
+      </div>
+    );
   return (
-    <div className="space-y-5">
-      {updated && (
-        <InlineButton disabled={phase === "writing"} onClick={refresh}>
-          <T>New messages · Refresh</T>
-        </InlineButton>
-      )}
-      {older && (
-        <p className="text-base text-foreground/80">
-          <T>Earlier unread message</T>
-        </p>
-      )}
-      {!posts.length && (
-        <p className="text-base text-foreground/80">
-          <T>No new discussion in this window.</T>
-        </p>
-      )}
-      {decisions?.map((item) => (
-        <p key={item.id} className="wrap-anywhere">
-          <strong className="text-success-foreground">
-            <T>Decision</T>
-          </strong>
-          {": "}
-          {item.title}
-        </p>
-      ))}
-      {sections ? (
-        <motion.div
-          initial={reduced ? false : { opacity: 0, y: 5 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={spring.slow}
-          className="space-y-6"
-        >
-          {sections.map(({ text, sources, images }, i) => (
-            <Paragraph key={text} host={host} images={images}>
-              <Sources
-                host={host}
-                posts={sources}
-                paragraph={{ text, number: i + 1 }}
-                label={
-                  gt`Sources (${{ count: sources.length }})` +
-                  " · " +
-                  [
-                    ...new Set(sources.map((m) => (m.author.threadId ? m.author.title : gt`You`))),
-                  ].join(", ")
-                }
-              />
-            </Paragraph>
-          ))}
-        </motion.div>
-      ) : (
-        lead && (
-          <Paragraph host={host} images={visual ? [visual] : []}>
-            {!lead.imageOnly && (
-              <div dir="auto" className="wrap-anywhere">
-                <strong>{lead.author.threadId ? lead.author.title : gt`You`}</strong>
-                <ChatMarkdown
-                  text={lead.text}
-                  cwd={undefined}
-                  environmentId={host}
-                  parseRawHtml={false}
-                  className="text-lg leading-relaxed @2xl:text-xl"
-                />
-              </div>
-            )}
-          </Paragraph>
-        )
-      )}
-      {!updated && eligible && automatic && !sections && !snapshot.briefingSupported && (
-        <p className="text-base text-foreground/80">
-          <T>Generation unavailable for this group. Showing original messages.</T>
-        </p>
-      )}
-      {phase === "failed" && !updated && (
-        <p role="status" className="text-sm">
-          <T>Couldn’t generate a sourced recap. Showing original messages.</T>
-        </p>
-      )}
-      {phase === "writing" && (
-        <p role="status" className="text-sm">
-          <T>Writing recap…</T>
-        </p>
-      )}
-      {!updated && !sections && eligible && snapshot.briefingSupported && phase !== "writing" && (
-        <InlineButton onClick={() => void generate(snapshot)}>
-          <T>Generate recap · uses model credits</T>
-        </InlineButton>
-      )}
-      {!sections && posts.length > 0 && (
-        <div>
-          <Sources
-            host={host}
-            posts={posts}
-            label={gt`Read recent messages (${{ count: posts.length }})`}
-          />
-        </div>
-      )}
+    <motion.div
+      initial={reduced ? false : { opacity: 0, y: 5 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={spring.slow}
+      className="space-y-6"
+    >
+      <Chapter host={host} sections={sections} />
       {(snapshot.briefingPartial ||
         (snapshot.more && (snapshot.messages[0]?.at ?? 0) >= since)) && (
         <p className="text-base text-foreground/80">
           <T>This recap covers only part of the period. Open the group for earlier messages.</T>
         </p>
       )}
+    </motion.div>
+  );
+}
+
+function Chapter({
+  host,
+  sections,
+}: {
+  host: EnvironmentId;
+  sections: NonNullable<ReturnType<typeof resolveSections>>;
+}) {
+  const gt = useGT();
+  return (
+    <div className="min-w-0 space-y-6 @4xl:columns-2 @4xl:gap-14 @4xl:[column-rule:1px_solid_var(--border)] @6xl:gap-20">
+      {sections.map((part) => (
+        <div key={part.text} className="space-y-6">
+          <Sources
+            host={host}
+            posts={part.sources}
+            paragraph={part}
+            label={gt`Sources (${{ count: part.sources.length + (part.commits?.length ?? 0) }})`}
+          />
+          {part.diagram && (
+            <div className="break-inside-avoid">
+              <Diagram diagram={part.diagram} />
+            </div>
+          )}
+          {part.image && (
+            <div className="break-inside-avoid">
+              <ReportFigure host={host} message={part.image} />
+            </div>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

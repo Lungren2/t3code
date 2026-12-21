@@ -1563,12 +1563,15 @@ describe("v2 run and attempt history", () => {
     const rows = (
       timelineEntries: ReadonlyArray<TimelineEntry>,
       toolCallVisibility: "hideSuccessful" | "hideAll" | "zen",
-      latestRun?: typeof ended | typeof running,
+      latestRun?:
+        | typeof ended
+        | typeof running
+        | (Omit<typeof ended, "status"> & { status: "interrupted" }),
     ) =>
       deriveMessagesTimelineRows({
         timelineEntries,
         expandedRunIds: new Set([runId]),
-        isWorking: latestRun !== undefined,
+        isWorking: latestRun?.status === "running",
         ...(latestRun ? { latestRun } : {}),
         turnDiffSummaries: [],
         supportsConversationRollback: false,
@@ -1605,6 +1608,22 @@ describe("v2 run and attempt history", () => {
     ]);
     expect(liveAnswerPreview([user, step, passed])).toBe("step");
     expect(rows(turn, "zen", ended)).toEqual(["user", "final"]);
+    const approval: TimelineEntry = {
+      kind: "work",
+      id: "approval",
+      createdAt: at(8),
+      entry: {
+        id: "approval",
+        createdAt: at(8),
+        runId,
+        label: "File change approval",
+        tone: "tool",
+        itemType: "approval_request",
+      },
+    };
+    expect(rows([user, step, approval], "zen", { ...ended, status: "interrupted" })).toEqual([
+      "user",
+    ]);
     const followUp = message("follow-up", "user", 30);
     expect(rows([...turn, followUp], "zen", ended)).toEqual([
       "user",
@@ -1964,11 +1983,12 @@ describe("v2 run and attempt history", () => {
 
     it.each([
       ["final_answer", 11, true],
+      ["partial_answer", 4, true],
       ["commentary", 4, false],
       [undefined, 4, true],
       [undefined, 11, false],
     ] as const)(
-      "retains phase %s ending at %s only when it is a final reply: %s",
+      "retains delivered replies across steering (phase %s ending at %s): %s",
       (phase, completedSecond, retained) => {
         for (const runStatus of ["running", "completed"] as const) {
           for (const visibility of ["showAll", "zen"] as const) {

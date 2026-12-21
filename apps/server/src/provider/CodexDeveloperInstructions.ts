@@ -61,6 +61,11 @@ export function buildCodexAdditionalContext(
       kind: "application",
       value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
     },
+    t3_code_collaboration: {
+      kind: "application",
+      value:
+        "In direct conversation, check the original ask and latest steer at each meaningful milestone. Routine narration stays in Activity. While direction can still change, use `send_to_user` to show a concrete result or surprising tradeoff and your recommendation. Prefer a real image or clip, or `html_preview` then `html_render` for an illustrative diagram or mock. Label simulations. Ask via a question tool when their answer matters. Keep working where safe. Skip repeats, status-only messages and check-ins on simple turns.",
+    },
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
   };
 }

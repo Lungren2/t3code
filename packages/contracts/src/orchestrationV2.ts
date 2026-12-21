@@ -4442,6 +4442,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
   groupChat: "orchestration.groupChat",
+  explainTurn: "orchestration.explainTurn",
   subscribeGroupChat: "orchestration.subscribeGroupChat",
   stopWorkflow: "orchestration.stopWorkflow",
   forceStopThread: "orchestration.forceStopThread",
@@ -5253,7 +5254,44 @@ export class OrchestrationV2SearchThreadError extends Schema.TaggedError<Orchest
   }
 }
 
+const turnExampleNumber = Schema.Int.check(
+  Schema.isBetween({ minimum: -1000000, maximum: 1000000 }),
+);
+const turnExampleText = TrimmedNonEmptyString.check(Schema.isMaxLength(90));
+export const TurnExample = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("clamp"),
+    min: turnExampleNumber,
+    max: turnExampleNumber,
+    input: turnExampleNumber,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("cases"),
+    pairs: Schema.Array(Schema.Struct({ input: turnExampleText, output: turnExampleText })).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(4),
+    ),
+  }),
+]);
+export type TurnExample = typeof TurnExample.Type;
+
+export const TurnAccount = Schema.Struct({
+  story: TrimmedNonEmptyString.check(Schema.isMaxLength(1400)),
+  example: Schema.optional(TurnExample),
+  change: Schema.optional(
+    Schema.Struct({
+      before: TrimmedNonEmptyString.check(Schema.isMaxLength(110)),
+      after: TrimmedNonEmptyString.check(Schema.isMaxLength(110)),
+    }),
+  ),
+});
+export type TurnAccount = typeof TurnAccount.Type;
+export class ExplainTurnError extends Schema.TaggedError<ExplainTurnError>()("ExplainTurnError", {
+  message: Schema.String,
+}) {}
+
 export const OrchestrationV2RpcSchemas = {
+  explainTurn: { input: Schema.Struct({ threadId: ThreadId, runId: RunId }), output: TurnAccount },
   searchThread: {
     input: OrchestrationV2SearchThreadInput,
     output: OrchestrationV2SearchThreadResult,

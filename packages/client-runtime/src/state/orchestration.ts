@@ -200,6 +200,10 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),
+    explainTurn: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:explain-turn",
+      tag: ORCHESTRATION_V2_WS_METHODS.explainTurn,
+    }),
     groupChat: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:orchestration:group-chat",
       tag: ORCHESTRATION_V2_WS_METHODS.groupChat,

@@ -9,6 +9,7 @@ import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as SecretResolver from "../secrets/SecretResolver.ts";
 import * as SourceControlBuiltInDrivers from "../sourceControl/builtInDrivers.ts";
@@ -1209,6 +1210,123 @@ const layerSharedApplicationDataPlaneTest = Layer.mergeAll(
   Layer.provide(ServerSettings.layerTest()),
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provide(layerPlatformTest),
+);
+
+const poolProviders = [modelSelection.instanceId, alternateInstanceId].map((instanceId, index) => ({
+  instanceId,
+  driver,
+  installed: true,
+  enabled: true,
+  version: null,
+  status: "ready" as const,
+  auth: { status: "authenticated" as const },
+  checkedAt: "2026-12-03T12:00:00.000Z",
+  models: [
+    { slug: modelSelection.model, name: modelSelection.model, isCustom: false, capabilities: null },
+  ],
+  slashCommands: [],
+  skills: [],
+  usageLimits: {
+    checkedAt: "2026-12-03T12:00:00.000Z",
+    windows: [
+      {
+        id: "primary",
+        label: "Weekly",
+        kind: "weekly" as const,
+        usedPercent: index === 0 ? 100 : 20,
+      },
+    ],
+  },
+}));
+
+it.layer(layerTest.pipe(Layer.provide(ProviderRegistryMock.layer(poolProviders))))(
+  "Codex account routing",
+  (it) => {
+    it.effect("requires project consent before dispatch can change accounts", () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const projectId = ProjectId.make("auto-project");
+        yield* settings.updateSettings({
+          projectSettingsOverrides: {
+            [projectId]: { codexAutoAccounts: [modelSelection.instanceId, alternateInstanceId] },
+          },
+        });
+        for (const id of [projectId, ProjectId.make("pinned-project")]) {
+          const threadId = ThreadId.make("pool-" + id);
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make(threadId + ":create"),
+            threadId,
+            projectId: id,
+            title: threadId,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: process.cwd(),
+          });
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make(threadId + ":send"),
+            threadId,
+            messageId: MessageId.make(threadId + ":message"),
+            text: "Start work.",
+            attachments: [],
+            modelSelection,
+            dispatchMode: { type: "start_immediately" },
+          });
+          const projection = yield* orchestrator.getThreadProjection(threadId);
+          const expected = id === projectId ? alternateInstanceId : modelSelection.instanceId;
+          assert.strictEqual(projection.runs[0]?.providerInstanceId, expected);
+          assert.strictEqual(projection.thread.modelSelection.instanceId, expected);
+          if (id === projectId) continue;
+          const first = projection.runs[0]!;
+          const now = yield* DateTime.now;
+          const sink = yield* EventSink.EventSinkV2;
+          yield* sink.write({
+            commandId: CommandId.make("pool:first-completed"),
+            events: [
+              {
+                id: EventId.make("pool:first-completed"),
+                type: "run.updated",
+                threadId,
+                runId: first.id,
+                occurredAt: now,
+                payload: { ...first, status: "completed", startedAt: now, completedAt: now },
+              },
+            ],
+          });
+          yield* settings.updateSettings({
+            projectSettingsOverrides: {
+              [id]: { codexAutoAccounts: [modelSelection.instanceId, alternateInstanceId] },
+            },
+          });
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("pool:follow-up"),
+            threadId,
+            messageId: MessageId.make("pool:follow-up-message"),
+            text: "Continue in this thread.",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+          });
+          const continued = yield* orchestrator.getThreadProjection(threadId);
+          assert.deepEqual(
+            continued.runs.map((run) => run.providerInstanceId),
+            [modelSelection.instanceId, alternateInstanceId],
+          );
+          assert.strictEqual(continued.thread.modelSelection.model, modelSelection.model);
+        }
+      }),
+    );
+  },
 );
 
 it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {

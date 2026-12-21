@@ -1264,6 +1264,41 @@ describe("HTML renders in the timeline", () => {
     ]);
   });
 
+  it("keeps deliberate checkpoints and visuals, not narration, during work and after the answer", () => {
+    const answer = (id: string, second: number) => ({
+      ...base(id, second),
+      type: "assistant_message" as const,
+      messageId: MessageId.make(id),
+      text: id,
+      streaming: false,
+    });
+    const items: OrchestrationV2TurnItem[] = [
+      { ...answer("example", 1), phase: "partial_answer" },
+      renderCall("completed", { structuredContent: { htmlRender }, content: [] }),
+      { ...answer("check-in", 3), delivery: "async" },
+      { ...answer("narration", 4), phase: "commentary" },
+      command("tests", 5),
+    ];
+    const conversation = (working: boolean) =>
+      deriveMessagesTimelineRows({
+        timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
+          visibleTurnItems: items.map(visible),
+          optimisticMessages: [],
+        }),
+        runningRunId: working ? runId : null,
+        isWorking: working,
+        toolCallVisibility: "zen",
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+      }).flatMap((row) =>
+        row.kind === "message" ? [row.message.text] : row.kind === "html-render" ? [row.kind] : [],
+      );
+    const shared = ["example", "html-render", "check-in"];
+    expect(conversation(true)).toEqual(shared);
+    items.push({ ...answer("result", 6), phase: "final_answer" });
+    expect(conversation(false)).toEqual([...shared, "result"]);
+  });
+
   it("shows a sent message in place through the turn fold, and only once sent", () => {
     const sentMessage = "Draft reply:\n\n> Thanks, Thursday works.";
     const send = (

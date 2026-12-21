@@ -47,6 +47,7 @@ import {
   authScopeResponse,
   AuthAccessStreamError,
   type AuthAccessStreamEvent,
+  AuthOrchestrationReadScope,
   AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthProvidersManageScope,
@@ -155,6 +156,7 @@ import * as CheckpointDiffQuery from "./checkpointing/CheckpointDiffQuery.ts";
 import * as CheckpointStore from "./checkpointing/CheckpointStore.ts";
 import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.ts";
 import { makeGroupBriefing, type GroupBriefingReader } from "./orchestration-v2/GroupBriefing.ts";
+import { makeTurnWriter, type TurnWriter } from "./orchestration-v2/TurnWriter.ts";
 import { groupChat, groupChatHeads } from "./orchestration-v2/GroupChat.ts";
 import { GroupChatError } from "@t3tools/contracts";
 import * as ServerConfig from "./config.ts";
@@ -3323,6 +3325,7 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
 
 const layerWsRpc = (
   briefing: GroupBriefingReader,
+  explainTurn: TurnWriter,
   currentSession: EnvironmentAuth.AuthenticatedSession,
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
@@ -3481,6 +3484,12 @@ const layerWsRpc = (
                 tasks: result.tasks.map(({ webhook: _webhook, ...task }) => task),
               };
         const projectCommands = projectCommandsForScopes(currentSession.scopes);
+        const chapterContext = {
+          projects: projectService,
+          git: yield* GitVcsDriver.GitVcsDriver,
+          providers: providerInstances,
+          canRead: currentSession.scopes.includes(AuthOrchestrationReadScope),
+        };
         const authorizeEffect = <A, E, R>(
           requiredScope: AuthEnvironmentScope,
           effect: Effect.Effect<A, E, R>,
@@ -3619,6 +3628,8 @@ const layerWsRpc = (
         });
 
         const handlers = RemainingWsRpcGroup.of({
+          [ORCHESTRATION_V2_WS_METHODS.explainTurn]: (input) =>
+            explainTurn(threadManagement, input),
           [ORCHESTRATION_V2_WS_METHODS.groupChat]: (input) =>
             serverSettings.getSettings.pipe(
               Effect.mapError(
@@ -3627,7 +3638,9 @@ const layerWsRpc = (
               ),
               Effect.flatMap((settings) =>
                 settings.threadGroupsEnabled
-                  ? groupChat(sql, threadManagement, input, undefined, briefing)
+                  ? groupChat(sql, threadManagement, input, undefined, (room, ids, page, action) =>
+                      briefing(room, ids, page, action, chapterContext),
+                    )
                   : Effect.fail(
                       new GroupChatError({ message: "Enable Thread groups in Settings → Labs." }),
                     ),
@@ -5172,6 +5185,7 @@ export const layer = Layer.unwrap(
     const threadHandoff = yield* ThreadHandoff.ThreadHandoff;
     const sql = yield* SqlClient.SqlClient;
     const briefing = yield* makeGroupBriefing;
+    const explainTurn = yield* makeTurnWriter;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
         Effect.provide(
@@ -5181,6 +5195,7 @@ export const layer = Layer.unwrap(
               Effect.map(serverBrowser.profileReporter, (reportProfiles) =>
                 layerWsRpc(
                   briefing,
+                  explainTurn,
                   connection.session,
                   connection.clientAnalyticsProps,
                   serverBrowser,
@@ -5192,6 +5207,7 @@ export const layer = Layer.unwrap(
             ).pipe(
               // Handler-context reporters see only request defects, not server-wide defects.
               Layer.provide(DefectReporter.layer),
+              Layer.provide(GitVcsDriver.layer),
               Layer.provide(AcpRegistrySessions.layer),
               Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
               // Installs outlive the connection that started them and lock across clients.

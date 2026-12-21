@@ -10,7 +10,13 @@ import {
   type UsageProviderKind,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
-import { CircleAlertIcon, ChevronDownIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  ChevronDownIcon,
+  ExternalLinkIcon,
+  InfoIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
@@ -32,6 +38,7 @@ import {
 } from "@t3tools/shared/usageMerge";
 
 import { cn } from "../../lib/utils";
+import { readLocalApi } from "../../localApi";
 import {
   handleHighlightedPinKeyDown,
   isPinnedSectionBoundary,
@@ -117,6 +124,9 @@ import {
   saveUsagePagePreferences,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
+
+const SLOPALYTICS_NAME = "Slopalytics";
+const SLOPALYTICS_URL = "https://slopalytics.com/";
 
 function isUsageMetric(value: string | null | undefined): value is UsageMetric {
   return METRIC_OPTIONS.some((option) => option.value === value);
@@ -208,8 +218,11 @@ export function UsagePage() {
       preferences.windowDays === 1 ? "hour" : "day",
     ),
   }));
-  const metric = preferences.metric;
+  // Opening Usage again should not contact a third party until the user chooses its tab.
+  const [showingSlopalytics, setShowingSlopalytics] = useState(false);
+  const metric = showingSlopalytics ? "slopalytics" : preferences.metric;
   const showingLimits = metric === "limits";
+  const showingHistory = metric === "cost" || metric === "tokens";
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
@@ -270,7 +283,13 @@ export function UsagePage() {
       window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
     });
   };
-  const selectMetric = (nextMetric: UsageMetric) => {
+  const selectMetric = (nextMetric: string | null | undefined) => {
+    if (nextMetric === "slopalytics") {
+      setShowingSlopalytics(true);
+      return;
+    }
+    if (!isUsageMetric(nextMetric)) return;
+    setShowingSlopalytics(false);
     if (nextMetric === "limits") setLimitsNow(Date.now());
     updatePreferences({ metric: nextMetric });
   };
@@ -321,7 +340,7 @@ export function UsagePage() {
     event.preventDefault();
     event.stopPropagation();
     if (metricOption) selectMetric(metricOption.value);
-    if (periodOption && !showingLimits) selectWindow(periodOption.days);
+    if (periodOption && showingHistory) selectWindow(periodOption.days);
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window capture keydown listener for usage metric, period, and close shortcuts
@@ -394,7 +413,36 @@ export function UsagePage() {
       ? gt`${{ start: formatDateTimeShort(shownWindow.sinceTime, shownWindow.timeZone, hour12, locale) }} to ${{ end: formatDateTimeShort(shownWindow.untilTime, shownWindow.timeZone, hour12, locale) }}`
       : gt`${{ start: formatDayShort(shownWindow.sinceDay, locale) }} to ${{ end: formatDayShort(shownWindow.untilDay, locale) }}`;
   const windowOptionLabel = WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label;
-  const metricOptionLabel = METRIC_OPTIONS.find((option) => option.value === metric)?.label;
+  const tabs = [
+    ...METRIC_OPTIONS.map((option) => ({
+      value: option.value,
+      label: m(option.label),
+      title: shortcutTitle(option),
+    })),
+    { value: "slopalytics", label: SLOPALYTICS_NAME, title: SLOPALYTICS_URL },
+  ];
+  const tabAction = showingSlopalytics ? (
+    <Button
+      onClick={() => void readLocalApi()?.shell.openExternal(SLOPALYTICS_URL)}
+      aria-label={gt`Open in browser`}
+      title={gt`Open in browser`}
+      size="icon-sm"
+      variant="ghost"
+    >
+      <ExternalLinkIcon />
+    </Button>
+  ) : (
+    <Button
+      onClick={refreshWindow}
+      aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
+      aria-busy={isRefreshing}
+      disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
+      size="icon-sm"
+      variant="ghost"
+    >
+      <RefreshIcon size="sm" refreshing={isRefreshing} />
+    </Button>
+  );
   const topbarContent = (
     <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2 @4xl/usage-header:flex">
       <WorkspaceBreadcrumb ariaLabel={gt`Usage breadcrumb`} className="min-w-0">
@@ -403,38 +451,40 @@ export function UsagePage() {
             <T>Usage</T>
           </h1>
         </WorkspaceBreadcrumbItem>
-        <WorkspaceBreadcrumbSeparator />
-        <WorkspaceBreadcrumbItem className="min-w-10 shrink">
-          <UsageEnvironmentFilter
-            environments={environments}
-            selectedEnvironments={selectedEnvironments}
-            selectedEnvironmentIds={selectedEnvironmentIds}
-            onSelectionChange={setSelectedEnvironmentIds}
-            showUsageStatus={!showingLimits}
-            refreshing={refreshingUsage}
-            isPartial={isPartial}
-            duplicateSources={merged.duplicateSources}
-            contractMismatches={merged.contractMismatches}
-            onOpenModelPrices={() => setPriceDialog({})}
-          />
-        </WorkspaceBreadcrumbItem>
-        <WorkspaceBreadcrumbSeparator />
-        <WorkspaceBreadcrumbItem current className="min-w-10">
-          <UsageProviderFilter
-            hiddenProviders={hiddenProviders}
-            onChange={(next) => updatePreferences({ hiddenProviders: next })}
-          />
-        </WorkspaceBreadcrumbItem>
+        {!showingSlopalytics && (
+          <>
+            <WorkspaceBreadcrumbSeparator />
+            <WorkspaceBreadcrumbItem className="min-w-10 shrink">
+              <UsageEnvironmentFilter
+                environments={environments}
+                selectedEnvironments={selectedEnvironments}
+                selectedEnvironmentIds={selectedEnvironmentIds}
+                onSelectionChange={setSelectedEnvironmentIds}
+                showUsageStatus={!showingLimits}
+                refreshing={refreshingUsage}
+                isPartial={isPartial}
+                duplicateSources={merged.duplicateSources}
+                contractMismatches={merged.contractMismatches}
+                onOpenModelPrices={() => setPriceDialog({})}
+              />
+            </WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumbSeparator />
+            <WorkspaceBreadcrumbItem current className="min-w-10">
+              <UsageProviderFilter
+                hiddenProviders={hiddenProviders}
+                onChange={(next) => updatePreferences({ hiddenProviders: next })}
+              />
+            </WorkspaceBreadcrumbItem>
+          </>
+        )}
       </WorkspaceBreadcrumb>
-      {!showingLimits ? (
+      {showingHistory ? (
         <span className="hidden min-w-0 truncate text-xs text-muted-foreground @7xl/usage-header:block">
           {windowLabel}
         </span>
       ) : null}
       <div className="ms-auto hidden shrink-0 items-center justify-end gap-2 @4xl/usage-header:flex">
-        {/* Limits are always current, so they have no period. The period sits before the metric
-            tabs so dropping it never moves them. */}
-        {showingLimits ? null : (
+        {showingHistory && (
           <ToggleGroup
             aria-label={gt`Usage period`}
             variant="segmented"
@@ -455,30 +505,18 @@ export function UsagePage() {
           aria-label={gt`Usage metric`}
           variant="segmented"
           value={[metric]}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (isUsageMetric(value)) selectMetric(value);
-          }}
+          onValueChange={(next) => selectMetric(next[0])}
         >
-          {METRIC_OPTIONS.map((option) => (
-            <Toggle key={option.value} value={option.value} title={shortcutTitle(option)}>
-              {m(option.label)}
+          {tabs.map((option) => (
+            <Toggle key={option.value} value={option.value} title={option.title}>
+              {option.label}
             </Toggle>
           ))}
         </ToggleGroup>
-        <Button
-          onClick={refreshWindow}
-          aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
-          aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <RefreshIcon size="sm" refreshing={isRefreshing} />
-        </Button>
+        {tabAction}
       </div>
       <div className="ms-auto flex shrink-0 items-center justify-end gap-1 @4xl/usage-header:hidden">
-        {showingLimits ? null : (
+        {showingHistory && (
           <Select value={String(windowDays)} onValueChange={(value) => selectWindow(Number(value))}>
             <SelectTrigger
               aria-label={gt`Usage period`}
@@ -501,38 +539,24 @@ export function UsagePage() {
             </SelectPopup>
           </Select>
         )}
-        <Select
-          value={metric}
-          onValueChange={(value) => {
-            if (isUsageMetric(value)) selectMetric(value);
-          }}
-        >
+        <Select value={metric} onValueChange={selectMetric}>
           <SelectTrigger
             aria-label={gt`Usage metric`}
             size="compact"
             variant="ghost"
             className="w-auto min-w-0"
           >
-            <SelectValue>{metricOptionLabel && m(metricOptionLabel)}</SelectValue>
+            <SelectValue>{tabs.find((tab) => tab.value === metric)?.label}</SelectValue>
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
-            {METRIC_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value} title={shortcutTitle(option)}>
-                {m(option.label)}
+            {tabs.map((option) => (
+              <SelectItem key={option.value} value={option.value} title={option.title}>
+                {option.label}
               </SelectItem>
             ))}
           </SelectPopup>
         </Select>
-        <Button
-          onClick={refreshWindow}
-          aria-label={showingLimits ? gt`Refresh limits` : gt`Refresh usage`}
-          aria-busy={isRefreshing}
-          disabled={isRefreshing || (!showingLimits && !canReadDiagnostics)}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <RefreshIcon size="sm" refreshing={isRefreshing} />
-        </Button>
+        {tabAction}
       </div>
     </div>
   );
@@ -545,58 +569,68 @@ export function UsagePage() {
           <AppRouteModalClose />
         </header>
 
-        <ScrollArea className="min-h-0 flex-1" observeContent>
-          <WorkspacePageContainer width="wide">
-            {accessPrompts.length > 0 ? (
-              <UsageAccessQuestion prompts={accessPrompts} />
-            ) : selectedEnvironments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {environments.length === 0
-                  ? showingLimits
-                    ? gt`Connect an environment to see limits.`
-                    : gt`Connect an environment to see usage.`
-                  : showingLimits
-                    ? gt`Select an environment to see limits.`
-                    : gt`Select an environment to see usage.`}
-              </p>
-            ) : showingLimits ? (
-              <UsageLimitsSection
-                selectedEnvironmentIds={selectedEnvironmentIds}
-                hiddenProviders={hiddenProviders}
-                now={limitsNow}
-              />
-            ) : shown === null ? (
-              <UsageSkeleton />
-            ) : !canReadDiagnostics ? (
-              <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
-                {selectedEnvironments.map((environment) => (
-                  <p key={environment.environmentId}>
-                    {selectedEnvironments.length > 1
-                      ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
-                      : environment.error}
-                  </p>
-                ))}
-              </div>
-            ) : (
-              <UsageOverview
-                merged={merged}
-                shownWindow={shownWindow}
-                hour12={hour12}
-                days={days}
-                hours={hours}
-                showingKept={showingKept}
-                metric={metric === "tokens" ? "tokens" : "cost"}
-                selectedEnvironments={selectedEnvironments}
-                hiddenProviders={hiddenProviders}
-                refreshingUsage={refreshingUsage}
-                showChatGptSharing={showChatGptSharing}
-                onSelectModel={selectUsageModel}
-              />
-            )}
-          </WorkspacePageContainer>
-        </ScrollArea>
+        {showingSlopalytics ? (
+          <iframe
+            title={SLOPALYTICS_NAME}
+            src={SLOPALYTICS_URL}
+            referrerPolicy="no-referrer"
+            sandbox="allow-scripts"
+            className="min-h-0 w-full flex-1 border-0"
+          />
+        ) : (
+          <ScrollArea className="min-h-0 flex-1" observeContent>
+            <WorkspacePageContainer width="wide">
+              {accessPrompts.length > 0 ? (
+                <UsageAccessQuestion prompts={accessPrompts} />
+              ) : selectedEnvironments.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {environments.length === 0
+                    ? showingLimits
+                      ? gt`Connect an environment to see limits.`
+                      : gt`Connect an environment to see usage.`
+                    : showingLimits
+                      ? gt`Select an environment to see limits.`
+                      : gt`Select an environment to see usage.`}
+                </p>
+              ) : showingLimits ? (
+                <UsageLimitsSection
+                  selectedEnvironmentIds={selectedEnvironmentIds}
+                  hiddenProviders={hiddenProviders}
+                  now={limitsNow}
+                />
+              ) : shown === null ? (
+                <UsageSkeleton />
+              ) : !canReadDiagnostics ? (
+                <div className="space-y-2 py-12 text-center text-sm text-muted-foreground">
+                  {selectedEnvironments.map((environment) => (
+                    <p key={environment.environmentId}>
+                      {selectedEnvironments.length > 1
+                        ? gt`${{ environment: environment.label }}: ${{ error: environment.error }}`
+                        : environment.error}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <UsageOverview
+                  merged={merged}
+                  shownWindow={shownWindow}
+                  hour12={hour12}
+                  days={days}
+                  hours={hours}
+                  showingKept={showingKept}
+                  metric={metric === "tokens" ? "tokens" : "cost"}
+                  selectedEnvironments={selectedEnvironments}
+                  hiddenProviders={hiddenProviders}
+                  refreshingUsage={refreshingUsage}
+                  showChatGptSharing={showChatGptSharing}
+                  onSelectModel={selectUsageModel}
+                />
+              )}
+            </WorkspacePageContainer>
+          </ScrollArea>
+        )}
       </div>
-      {showingLimits ? null : (
+      {showingHistory && (
         <UsageModelDialogHost
           models={merged.models}
           environments={shown?.environments ?? selectedEnvironments}

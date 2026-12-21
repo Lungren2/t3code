@@ -1,16 +1,22 @@
 # Activity log
 
-The activity log shows what an agent is doing during a turn—shell commands, file edits, searches, and tool calls—as expandable summaries in the conversation.
+On web and desktop, ordinary threads keep your messages, the agent's answers, and requests that need your attention in the conversation. Open **Thread details → Activity** to inspect work and progress notes. Use the arrows to revisit another loaded turn.
+
+You can see an example or a question before the agent finishes. Reply while it works to steer the next step. Updates sent directly to you stay in the conversation, even when you change direction. Routine progress stays in Activity.
+
+For a finished turn, **Explain turn** asks the project's configured text generation model for a short account of what happened and why. It can include a before-and-after diagram when the record supports one. This is a separate model request and may use credits. Opening Activity alone does not generate an explanation.
+
+When an explanation includes a **Worked example**, use the arrows to compare cases or drag the slider to explore a numeric limit. These illustrations run locally, without additional model calls. They don't execute your project's code or replace tests.
 
 ## Inspect tool calls
 
-- Expand a summary group on web and desktop to inspect commands, tool inputs, status, and exit codes.
+- Expand an entry in **Activity** to inspect commands, tool inputs, status, and exit codes.
 - Expand an individual tool call to view its output. Running commands stream live, showing the most recent output for long logs.
 - Select **Open diff** on a file change to review the edit.
 
 ## Hide tool calls
 
-Configure **Settings → Chat → Tool calls in chat** (web and desktop) or **Settings → Appearance → Tool calls in chat** (mobile) to reduce noise in the conversation. This setting applies per device or browser.
+On mobile, configure **Settings → Appearance → Tool calls in chat** to reduce noise in the conversation. On web and desktop, **Settings → Chat → Tool calls in chat** still applies to transcript views and search, not to the ordinary thread timeline.
 
 | Mode                   | Behavior                                                                                                                                                  |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |

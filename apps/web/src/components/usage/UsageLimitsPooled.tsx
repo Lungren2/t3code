@@ -34,6 +34,7 @@ import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
+import { CodexAccountPool } from "./CodexAccountPool";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
@@ -424,6 +425,31 @@ function SegmentTriggers({
     .filter(Boolean)
     .join(", ");
   const showRefillHatch = remaining < 100 && Boolean(reset) && refillPercent > 0;
+  if (account.driver === "codex") {
+    return (
+      <PopoverTrigger
+        handle={popover}
+        payload={payload}
+        openOnHover
+        render={
+          <button
+            ref={segmentRef}
+            type="button"
+            aria-label={segmentLabel}
+            style={{ gridColumn: index, gridRow: 1 }}
+            className="relative flex h-6 min-w-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+        }
+      >
+        <span aria-hidden className="w-full overflow-hidden rounded-full bg-foreground/10">
+          <span
+            className="block h-1.5 rounded-full bg-info transition-opacity spring-fast hover:opacity-80"
+            style={{ width: displayed + "%" }}
+          />
+        </span>
+      </PopoverTrigger>
+    );
+  }
   const hatchWidth = Math.min(100 - remaining, refillPercent);
   // A bare 45° gradient repeats every 5√2px, so some stripes rasterize thinner; a whole-pixel tile doesn't.
   const hatchPattern = {
@@ -764,8 +790,10 @@ function PoolSection({
   pool,
   now,
   links,
+  accountOrder,
 }: {
   readonly pool: LimitPool;
+  readonly accountOrder: ReadonlyMap<string, number>;
   readonly now: number;
   readonly links: readonly ExternalUsageLink[];
 }) {
@@ -773,6 +801,16 @@ function PoolSection({
   const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
   const windows = displayLimitWindows(pool);
   const m = useMessages();
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const gt = useGT();
+  const headline =
+    windows.find((w) => w.kind === "weekly") ??
+    windows.find((w) => w.kind === "monthly") ??
+    windows[0];
+  const ordered =
+    pool.driver === "codex" && headline
+      ? [headline, ...windows.filter((w) => w !== headline)]
+      : windows;
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center gap-1">
@@ -789,8 +827,57 @@ function PoolSection({
         {links.map((link) => (
           <ExternalUsageInfo key={`${link.driver}:${link.url}`} link={link} />
         ))}
+        {pool.driver === "codex" && (
+          <span className="ms-auto text-sm text-muted-foreground">{gt`${plural({ count: pool.accounts.length }, { one: part`${{ count: pool.accounts.length }} account`, other: part`${{ count: pool.accounts.length }} accounts` })}`}</span>
+        )}
       </div>
-      {windows.map((window) => {
+      {ordered.map((window) => {
+        if (pool.driver === "codex") {
+          const total = window.members.length * 100;
+          const remaining = window.members.reduce(
+            (sum, entry) => sum + remainingPercent(entry.window),
+            0,
+          );
+          const amount = showUsed ? total - remaining : remaining;
+          const outOf = showUsed ? gt`of ${{ total }}% used` : gt`of ${{ total }}% left`;
+          if (window !== headline) {
+            return (
+              <div
+                key={window.id}
+                className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground"
+              >
+                <span>{window.label}</span>
+                <span className="tabular-nums">
+                  <span className="font-medium text-foreground">{amount}%</span> {outOf}
+                </span>
+              </div>
+            );
+          }
+          return (
+            <div key={window.id} className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-2 text-sm text-muted-foreground tabular-nums">
+                <span className="text-info-foreground">
+                  <span className="text-4xl font-medium tracking-tight">{amount}</span>
+                  <span className="text-lg">%</span>
+                </span>
+                {outOf}
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">{window.label}</p>
+              <PoolBar
+                pool={{
+                  ...window,
+                  columns: window.members.toSorted(
+                    (a, b) =>
+                      (accountOrder.get(a.account.key) ?? 0) -
+                      (accountOrder.get(b.account.key) ?? 0),
+                  ),
+                }}
+                color={color}
+                now={now}
+              />
+            </div>
+          );
+        }
         const details =
           pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
         return (
@@ -820,7 +907,9 @@ export function UsageLimitsPooled({
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const accounts = collectLimitAccounts(presentations);
+  const pools = collectLimitPools(accounts, now);
+  const accountOrder = new Map(accounts.map((account, index) => [account.key, index]));
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
@@ -843,10 +932,26 @@ export function UsageLimitsPooled({
             <PoolSection
               pool={pool}
               now={now}
+              accountOrder={accountOrder}
               links={externalLinks.filter((link) => link.driver === pool.driver)}
             />
           </Fragment>
         ))}
+        {Array.from(presentations, ([environmentId, presentation]) => {
+          const config = presentation.serverConfig;
+          if (!config || !config.providers.some((p) => p.driver === "codex" && p.enabled))
+            return null;
+          return (
+            <CodexAccountPool
+              key={environmentId}
+              environmentId={environmentId}
+              label={presentations.size > 1 ? presentation.entry.target.label : null}
+              providers={config.providers}
+              sources={config.usageLimitSources ?? []}
+              now={now}
+            />
+          );
+        })}
       </SegmentPopoverContext>
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
         {({ payload }) =>

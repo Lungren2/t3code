@@ -5,14 +5,13 @@ import type {
 } from "@t3tools/client-runtime/state/models";
 import { T, useGT } from "gt-react";
 import { BriefingPreferences, useBriefingPreferences } from "./BriefingPreferences";
-import { SlidersHorizontalIcon, PlusIcon } from "lucide-react";
+import { SlidersHorizontalIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { spring } from "../../lib/springs";
 
 import { useState } from "react";
 import { isElectron } from "../../env";
-import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { useNowMinute } from "../../hooks/useNowMinute";
+
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { useUiStateStore } from "../../uiStateStore";
 import { useServerConfigs } from "../../state/entities";
@@ -39,7 +38,7 @@ function Section({
   if (!rows.length) return null;
   return (
     <section className="min-w-0">
-      <h2 className="mb-4 text-xl font-semibold tracking-tight @2xl:text-2xl">{title}</h2>
+      <h2 className="mb-3 text-xl font-semibold tracking-tight @2xl:text-2xl">{title}</h2>
       <div className="space-y-4">
         {(all ? rows : rows.slice(0, limit)).map((row) => (
           <StoryLink
@@ -63,19 +62,15 @@ function Section({
 export function Briefing({
   threads,
   projects,
-  startProject,
 }: {
   threads: readonly EnvironmentThreadShell[];
   projects: readonly EnvironmentProject[];
-  startProject: EnvironmentProject;
 }) {
   const gt = useGT();
-  const open = useNewThreadHandler();
   const hosts = useServerConfigs();
   const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
   const since = useReturnTime();
-  const minute = useNowMinute();
-  const now = new Date(minute + ":00.000Z");
+  const [now] = useState(() => new Date());
   // Never carry instructions or opt-in across a different set of hosts.
   const scope = JSON.stringify([...hosts.keys()].sort());
   const [settings, save] = useBriefingPreferences(scope);
@@ -89,7 +84,7 @@ export function Briefing({
     yesterday,
     since: settings.includeYesterday ? Math.min(yesterday, cutoff) : cutoff,
     preferences: settings.instructions,
-    automatic: settings.automatic,
+    automatic: settings.generateOnOpen,
   };
   const reduced = useReducedMotion();
   const labels = new Map(
@@ -101,7 +96,6 @@ export function Briefing({
     ]),
   );
   const visible = threads.filter((t) => labels.has(projectKey(t)));
-  const target = startProject;
   const { attention, finished, running, resume } = briefing(
     visible,
     visits,
@@ -109,26 +103,23 @@ export function Briefing({
     now.toISOString(),
   );
   const recaps = useGroupRecaps(visible, [...attention, ...finished, ...running], options.since);
-  const grouped = new Set(recaps.flatMap((r) => r.rows.map((row) => row.thread)));
-  const rest = (rows: Story[]) => rows.filter((r) => !grouped.has(r.thread));
+
   const shown = new Set(
     [...attention, ...finished, ...running].map((row) => threadKey(row.thread)),
   );
-  const earlier = resume.filter((row) => !shown.has(threadKey(row.thread)));
-  const hour = now.getHours();
-  const morning = hour < 12;
-  const night = hour >= 18;
-
-  const [error, setError] = useState(false);
+  const covered = new Set(
+    recaps.flatMap((group) => group.rows.map((story) => threadKey(story.thread))),
+  );
+  const earlier = resume.filter((row) => !shown.has(threadKey(row.thread))).slice(0, 1);
   return (
     <SidebarInset
       {...workspaceAreaProps("home", 1, gt`Briefing`)}
       className="h-dvh min-h-0 overflow-hidden"
     >
       <WorkspacePageHeader data-chat-header electron={isElectron}>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">
+        <h1 className="min-w-0 flex-1 truncate text-sm font-medium">
           <T>Briefing</T>
-        </span>
+        </h1>
         <Button
           variant="ghost"
           size="sm"
@@ -143,74 +134,59 @@ export function Briefing({
             <T>Customize briefing</T>
           </span>
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="[-webkit-app-region:no-drag]"
-          onClick={() => {
-            setError(false);
-            void open(scopeProjectRef(target.environmentId, target.id)).catch(() => setError(true));
-          }}
-        >
-          <PlusIcon />
-          <T>New thread</T>
-        </Button>
       </WorkspacePageHeader>
       <div
         data-workspace-area="conversation"
-        className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-gutter-both"
+        className="@container relative mx-1 min-h-0 flex-1 overflow-hidden rounded-t-3xl"
       >
-        <motion.article
-          initial={reduced ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={spring.slow}
-          className="min-h-full bg-linear-to-b from-background/45 via-background/25 to-transparent px-5 py-8 @2xl:px-10 @2xl:py-12"
-        >
-          <div className="mx-auto max-w-3xl text-lg leading-relaxed @2xl:text-xl @2xl:leading-relaxed">
-            <h1 className="mb-9 text-3xl font-semibold tracking-tight @2xl:text-4xl">
-              {morning ? gt`Good morning` : night ? gt`Good evening` : gt`Good afternoon`}
-            </h1>
-            {editing && (
-              <BriefingPreferences
-                key={scope}
-                initial={settings}
-                onSave={save}
-                onClose={() => setEditing(false)}
-                hosts={[...hosts.values()].map((host) => host.environment.label).join(", ")}
-              />
-            )}
-            {error && (
-              <p role="alert">
-                <T>Couldn’t start a new thread</T>
-              </p>
-            )}
-            <div className="space-y-10">
-              <Section title={gt`Needs your attention`} rows={attention} labels={labels} />
-              {recaps.map((recap, index) => (
-                <GroupCatchUp
-                  key={recap.key}
-                  recap={recap}
-                  labels={labels}
-                  options={options}
-                  index={index}
+        <div className="absolute inset-0 overflow-y-auto overscroll-contain scrollbar-gutter-both bg-linear-to-b from-background/50 to-background/65 backdrop-blur-xs">
+          <motion.article
+            initial={reduced ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={spring.slow}
+            className="min-h-full px-5 py-8 @2xl:px-9 @4xl:py-10 @6xl:px-12 @7xl:px-14"
+          >
+            <div className="mx-auto max-w-3xl text-lg leading-relaxed @2xl:text-xl @2xl:leading-relaxed @4xl:max-w-screen-2xl @4xl:text-lg @4xl:leading-relaxed @5xl:text-xl @5xl:leading-relaxed @min-[96rem]:text-2xl @min-[96rem]:leading-relaxed">
+              {editing && (
+                <BriefingPreferences
+                  key={scope}
+                  initial={settings}
+                  onSave={save}
+                  onClose={() => setEditing(false)}
+                  hosts={[...hosts.values()].map((host) => host.environment.label).join(", ")}
                 />
-              ))}
-              <Section title={gt`Recent results`} rows={rest(finished)} labels={labels} />
-              <Section title={gt`In progress`} rows={rest(running)} labels={labels} limit={3} />
-              {!recaps.length && !finished.length && !running.length && !attention.length && (
-                <p>
-                  <T>No new results in this window.</T>
-                </p>
               )}
-              <Section
-                title={gt`Pick up where you left off`}
-                rows={earlier}
-                labels={labels}
-                limit={3}
-              />
+              <div className="space-y-12">
+                <Section title={gt`Needs your attention`} rows={attention} labels={labels} />
+                {recaps.map((recap, index) => (
+                  <GroupCatchUp key={recap.key} recap={recap} options={options} index={index} />
+                ))}
+                <Section
+                  title={gt`Recent results`}
+                  rows={finished.filter((r) => !covered.has(threadKey(r.thread)))}
+                  labels={labels}
+                />
+                <Section
+                  title={gt`In progress`}
+                  rows={running.filter((r) => !covered.has(threadKey(r.thread)))}
+                  labels={labels}
+                  limit={3}
+                />
+                {!recaps.length && !finished.length && !running.length && !attention.length && (
+                  <p>
+                    <T>No new results in this window.</T>
+                  </p>
+                )}
+                <Section
+                  title={gt`Pick up where you left off`}
+                  rows={earlier}
+                  labels={labels}
+                  limit={3}
+                />
+              </div>
             </div>
-          </div>
-        </motion.article>
+          </motion.article>
+        </div>
       </div>
     </SidebarInset>
   );

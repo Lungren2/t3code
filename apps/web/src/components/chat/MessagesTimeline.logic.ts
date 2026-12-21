@@ -288,7 +288,7 @@ export function liveWorkEntryLabel(
   if (description) return description;
   const command = entry.command?.trim();
   if (command) {
-    const program = commandProgramName(command, windowsHost);
+    const program = liveCommandTask(command) ?? commandProgramName(command, windowsHost);
     if (program == null) {
       return genericCommandStatusLabel(status, resolve);
     }
@@ -308,6 +308,21 @@ export function liveWorkEntryLabel(
     commandlessCommandLabel(entry, status, resolve) ??
     workEntryDisplayLabel(entry, workspaceRoot, resolve)
   );
+}
+
+// Keep the operation ("git diff", not just "git") without promoting arbitrary
+// arguments, paths, or shell pipelines into the collapsed timeline.
+export function liveCommandTask(command: string) {
+  if (command.length > 2048) return undefined;
+  const text = commandDisplayText(command).trim();
+  if (/[\n\r;&|`<>]/u.test(text)) return undefined;
+  const inspect = text.match(
+    /^(?:rg|grep|git grep|Select-String|cat|Get-Content|head|tail)(?=\s)/u,
+  )?.[0];
+  if (inspect && !/\s(?:--help|--version|-V)(?:\s|$)/u.test(text)) return inspect;
+  return text.match(
+    /^(?:(?:vp|npm|pnpm|yarn|bun|cargo|go) (?:run )?(?:test(?: run)?|check|build|lint|typecheck|fmt)|git (?:status|diff|log|show|fetch)|python -m pytest)(?=\s|$)/u,
+  )?.[0];
 }
 
 export function workEntryIsVisibleInGroup(
@@ -871,11 +886,25 @@ export function resolveAssistantMessageCopyState({
   };
 }
 
-function deriveTerminalAssistantMessageIds(timelineEntries: ReadonlyArray<TimelineEntry>) {
+function deriveTerminalAssistantMessageIds(
+  timelineEntries: ReadonlyArray<TimelineEntry>,
+  latestRun?: TimelineLatestRun | null,
+) {
   const lastAssistantMessageIdByResponseKey = new Map<string, string>();
   let nullTurnResponseIndex = 0;
 
   for (const timelineEntry of timelineEntries) {
+    // A disconnect at approval can leave an unphased preamble as the last message.
+    // Don't promote it to an answer. Explicitly delivered replies are retained separately.
+    if (timelineEntry.kind === "work" && timelineEntry.entry.itemType === "approval_request") {
+      const runId = timelineEntry.entry.runId;
+      const status =
+        timelineEntry.attempt?.status ??
+        (latestRun && latestRun.runId === runId ? latestRun.status : null);
+      if (runId && (status === "interrupted" || status === "failed" || status === "cancelled")) {
+        lastAssistantMessageIdByResponseKey.delete(`turn:${runId}`);
+      }
+    }
     if (timelineEntry.kind !== "message") {
       continue;
     }
@@ -920,7 +949,7 @@ interface SupersededAttemptFold {
   readonly hiddenEntryIds: ReadonlySet<string>;
 }
 
-// Only an explicit final phase proves a reply cut short by steering was an answer.
+// A steer or later answer must not bury a checkpoint the user could already act on.
 function retainedAssistantReplyEntryIds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
 ): ReadonlySet<string> {
@@ -930,7 +959,10 @@ function retainedAssistantReplyEntryIds(
     if (
       entry.kind === "message" &&
       entry.projectedItem?.item.type === "assistant_message" &&
-      entry.projectedItem.item.phase === "final_answer"
+      (entry.projectedItem.item.phase === "final_answer" ||
+        entry.projectedItem.item.delivery === "async" ||
+        (entry.projectedItem.item.phase === "partial_answer" &&
+          entry.projectedItem.item.status === "completed"))
     )
       replyEntryIds.add(entry.id);
 
@@ -1923,7 +1955,7 @@ function timelineRowEntries(
       ? deriveUnsettledRunId(input.latestRun ?? null, input.runningRunId ?? null)
       : null;
     const answeringFrom = answering ? lastResponseBoundaryIndex(entries) + 1 : entries.length;
-    const terminalIds = deriveTerminalAssistantMessageIds(entries);
+    const terminalIds = deriveTerminalAssistantMessageIds(entries, input.latestRun);
     const steerAnswerIds = deriveInFlightSteerAnswerIds(entries);
     const retainedReplyIds = retainedAssistantReplyEntryIds(entries);
     const foldRetainedIds = deriveFoldRetainedAssistantEntryIds(entries);

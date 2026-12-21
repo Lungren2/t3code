@@ -280,6 +280,44 @@ it("prevents sending a caption without its pending screenshot until the image is
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "post", text: "Check this" }));
 });
 
+it("waits for group reasoning before posting and counts mention offsets without the command", async () => {
+  const group = { id: "review", name: "Review" };
+  const reviewer = { ...makeThreadFixture({ title: "Finn" }), group };
+  const ready = Promise.withResolvers<void>();
+  const apply = vi.fn((level: string) =>
+    level === "persistent" ? ready.promise : Promise.resolve(),
+  );
+  const send = vi.fn(async () => {});
+  await using screen = await render(
+    <GroupComposer
+      room={{ groupId: group.id }}
+      environmentId={reviewer.environmentId}
+      names={new Map([[reviewer.id, reviewer.title]])}
+      members={[reviewer]}
+      editorRef={createRef<ComposerPromptEditorHandle>()}
+      applyReasoning={apply}
+      send={send}
+    />,
+  );
+  const editor = screen.getByRole("textbox", { name: "Message" });
+  await userEvent.type(editor, "/set-reasoning:med");
+  await userEvent.keyboard("{Enter}");
+  expect(apply).toHaveBeenCalledWith("medium");
+  expect(send).not.toHaveBeenCalled();
+  await userEvent.type(editor, "/set-reasoning:prst Ask @fin");
+  await userEvent.keyboard("{Enter}now{Enter}");
+  expect(apply).toHaveBeenLastCalledWith("persistent");
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => ready.resolve());
+  expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({
+      text: "Ask @Finn now",
+      mentions: [reviewer.id],
+      inlineMentions: [{ start: 4, end: 9, threadId: reviewer.id }],
+    }),
+  );
+});
+
 it("sends only the inline mentions still in the editor after editing mid-sentence", async () => {
   const group = { id: "demo", name: "Demo" };
   const reviewer = { ...makeThreadFixture({ title: "Review Team" }), group };

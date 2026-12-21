@@ -6,6 +6,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { showingBriefing } from "../lib/startupLanding";
 import { isElectron } from "../env";
 import { NoProjectsHero } from "../components/NoProjectsHero";
 import { sortScopedProjectsForSidebar } from "../components/Sidebar.logic";
@@ -85,9 +86,10 @@ function IndexDraftLanding() {
   const mostRecentProject =
     waitingForPrimary && !timedOut ? null : (availableProject ?? recentProjects[0] ?? null);
   const attempt = startState.retryRequest;
-  const hasHistory = threads.some(
-    (t) => !t.archivedAt && !t.deletedAt && (t.latestRun || t.group || t.itemCount),
-  );
+  const { workspace } = Route.useSearch();
+  const hasHistory =
+    showingBriefing(router, "/", workspace) &&
+    threads.some((t) => !t.archivedAt && !t.deletedAt && (t.latestRun || t.group || t.itemCount));
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
   useEffect(() => {
@@ -117,10 +119,7 @@ function IndexDraftLanding() {
   }, [attempt, handleNewThread, mostRecentProject, hasHistory]);
 
   if (mostRecentProject !== null) {
-    if (hasHistory)
-      return (
-        <Briefing threads={threads} projects={recentProjects} startProject={mostRecentProject} />
-      );
+    if (hasHistory) return <Briefing threads={threads} projects={recentProjects} />;
     return startState.failed ? (
       <DraftStartError
         onRetry={() => {
@@ -167,5 +166,9 @@ function DraftStartError({ onRetry }: { readonly onRetry: () => void }) {
 }
 
 export const Route = createFileRoute("/_chat/")({
+  validateSearch: (search: Record<string, unknown>): { workspace?: "chat" | "briefing" } =>
+    search.workspace === "briefing" || search.workspace === "chat"
+      ? { workspace: search.workspace }
+      : {},
   component: ChatIndexRouteView,
 });

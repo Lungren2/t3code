@@ -392,7 +392,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
     <div
       ref={appShellCommandsRef}
       className={cn(
-        "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center",
+        "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center gap-0.5",
+        "motion-safe:transition-transform motion-safe:spring-moderate [[data-sidebar-drag-state]_&]:transition-none!",
+        isSidebarVisible && "md:translate-x-1.5",
         mobileSidebarSheetMounted && "hidden",
       )}
       data-sidebar-control=""
@@ -401,12 +403,8 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
         <SharedTooltipTrigger
           render={
             <SidebarTrigger
-              variant={isSidebarVisible && stageBackdropVariant ? "media-navigation" : "ghost"}
-              className={cn(
-                "pointer-events-auto",
-                isSidebarVisible && "md:translate-x-1.5 md:translate-y-[2px]",
-                isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
-              )}
+              variant={isSidebarVisible && stageBackdropVariant ? "media-action" : "ghost"}
+              className="pointer-events-auto"
               aria-label={gt`Toggle main sidebar`}
             />
           }
@@ -419,12 +417,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
         />
       ) : null}
       {showSidebar && isElectron && (
-        <div
-          className={cn(
-            "pointer-events-auto hidden items-center md:flex [-webkit-app-region:no-drag]",
-            isSidebarVisible && "translate-x-1.5 translate-y-[2px]",
-          )}
-        >
+        <div className="pointer-events-auto hidden items-center gap-0.5 sm:flex [-webkit-app-region:no-drag]">
           <HistoryNavigationButton
             direction="back"
             onBackdrop={isSidebarVisible && !!stageBackdropVariant}

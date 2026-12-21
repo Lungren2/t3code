@@ -579,6 +579,23 @@ export function awaitAttachmentUploads(imageIds: ReadonlyArray<string>): Promise
   );
 }
 
+/** Hand off a one-shot file to the caller without keeping a composer draft or deleting its pending upload. */
+export async function uploadStandaloneFile(
+  environmentId: EnvironmentId,
+  image: ComposerFileAttachment,
+) {
+  startAttachmentUpload({ environmentId, image });
+  await awaitAttachmentUploads([image.id]);
+  const upload = readAttachmentUpload(image.id);
+  if (upload?.status === "ready" && upload.environmentId === environmentId) {
+    clearUploadState(image.id);
+    return upload.attachmentId;
+  }
+  releaseAttachmentUpload(image.id);
+  if (upload?.status === "failed") throw translatableError(upload.reasonMessage ?? upload.reason);
+  throw translatableError(msg("This connection cannot upload attachments."));
+}
+
 /** Revalidate ready uploads at send time; a long-lived draft can outlive server cleanup. */
 export async function refreshExpiredAttachmentUploads(input: {
   readonly environmentId: EnvironmentId;

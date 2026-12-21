@@ -308,6 +308,7 @@ import {
 import {
   ORCHESTRATION_V2_WS_METHODS,
   OrchestrationGetWorkflowScriptError,
+  ExplainTurnError,
   OrchestrationV2GetNativeChildWorkError,
   OrchestrationV2StopWorkflowError,
   OrchestrationV2ForceStopThreadError,
@@ -2460,6 +2461,11 @@ const WsOrchestrationV2GetWorkflowScriptRpc = Rpc.make(
   },
 );
 
+const WsExplainTurnRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.explainTurn, {
+  payload: OrchestrationV2RpcSchemas.explainTurn.input,
+  success: OrchestrationV2RpcSchemas.explainTurn.output,
+  error: Schema.Union([ExplainTurnError, EnvironmentAuthorizationError]),
+});
 const WsGroupChatRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.groupChat, {
   payload: OrchestrationV2RpcSchemas.groupChat.input,
   success: OrchestrationV2RpcSchemas.groupChat.output,
@@ -3020,6 +3026,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,
   WsGroupChatRpc,
+  WsExplainTurnRpc,
   WsGroupChatStreamRpc,
   WsOrchestrationV2StopWorkflowRpc,
   WsOrchestrationV2ForceStopThreadRpc,

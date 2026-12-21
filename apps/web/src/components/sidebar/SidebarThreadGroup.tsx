@@ -417,8 +417,8 @@ export function SidebarThreadGroup(props: {
           }
         }}
         onClick={(event) => {
-          props.onToggle(event.shiftKey);
-          if (!chat.enabled) return;
+          if (collapsed || selected || !chat.enabled) props.onToggle(event.shiftKey);
+          if (!chat.enabled || selected) return;
           if (isMobile) setOpenMobile(false);
           openChat(environmentId, { groupId: group.id });
         }}
@@ -433,6 +433,23 @@ export function SidebarThreadGroup(props: {
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
         )}
       >
+        <span className="relative flex h-full w-8 shrink-0 items-center justify-center">
+          {group.icon ? (
+            <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" />
+          ) : (
+            <GroupPicture id={group.id} name={group.name} />
+          )}
+          {!collapsed && (
+            <span
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute start-1/2 bottom-0 w-px bg-sidebar-foreground",
+                group.icon ? "top-[calc(50%+--spacing(2))]" : "top-[calc(50%+--spacing(4))]",
+                active ? "opacity-40" : "opacity-20",
+              )}
+            />
+          )}
+        </span>
         {!chat.enabled && (
           <ChevronDownIcon
             className={cn(
@@ -440,11 +457,6 @@ export function SidebarThreadGroup(props: {
               collapsed && "-rotate-90",
             )}
           />
-        )}
-        {group.icon ? (
-          <ThreadGroupIcon icon={group.icon} className="size-4 shrink-0" />
-        ) : (
-          <GroupPicture id={group.id} name={group.name} />
         )}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-start">
           <SharedTooltipTrigger

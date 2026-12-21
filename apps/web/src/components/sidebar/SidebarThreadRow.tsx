@@ -879,26 +879,26 @@ function ThreadProfile({
   const Icon = state === "idle" ? null : TOP_STATUS_ICONS[state];
   return (
     <span
-      className="relative inline-flex size-5 shrink-0"
+      className="relative inline-flex size-8 shrink-0"
       role={label ? "img" : undefined}
       aria-label={label}
     >
-      <SidebarSwap value={state} icon className="size-5">
+      <SidebarSwap value={state} icon className="size-8">
         <span
           className={cn(
-            "relative grid size-5 place-items-center rounded-full",
+            "relative grid size-8 place-items-center rounded-full",
             tone,
             state !== "idle" && "bg-group-label shadow-md shadow-current/35 ring-1 ring-current/60",
           )}
         >
           {state === "working" || state === "idle" ? (
-            <GroupAvatar id={thread.id} badge />
+            <GroupAvatar id={thread.id} compact />
           ) : state === "input" || state === "failed" ? (
-            <span className="text-sm font-bold leading-none">{state === "input" ? "?" : "!"}</span>
+            <span className="text-lg font-bold leading-none">{state === "input" ? "?" : "!"}</span>
           ) : state === "done" ? (
-            <CheckIcon className="size-3.5" />
+            <CheckIcon className="size-5" />
           ) : (
-            Icon && <Icon className="size-3.5" />
+            Icon && <Icon className="size-5" />
           )}
           {state === "working" && (
             <span
@@ -909,7 +909,7 @@ function ThreadProfile({
         </span>
       </SidebarSwap>
       {state === "idle" && status?.icon === "done" && (
-        <span className="absolute end-0 bottom-0 size-1.5 rounded-full bg-success-foreground ring-1 ring-sidebar" />
+        <span className="absolute end-0 bottom-0 size-2 rounded-full bg-success-foreground ring-1 ring-sidebar" />
       )}
     </span>
   );
@@ -1775,7 +1775,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const profileBadge = statusOnProfile ? (
     <ThreadProfile thread={thread} status={topStatus} />
   ) : thread.group ? (
-    <GroupAvatar id={thread.id} badge />
+    <GroupAvatar id={thread.id} compact={variant === "outline"} badge={variant !== "outline"} />
   ) : props.project ? (
     <ProjectFavicon
       project={props.project}
@@ -2054,12 +2054,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
 
   if (variant !== "card") {
     const outline = variant === "outline";
+    const memberProfile = outline && thread.group && shows("projectIcon");
     const multiline = variant === "folder-multiline" || outline;
     const stacked = multiline || activityLine !== null;
     const inFolder = variant === "folder" || multiline;
 
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
-    // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
+    // the gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
     const skipOffscreenClassName = cn(
       "[content-visibility:auto]",
@@ -2093,7 +2094,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
           // A dragged row sits at the depth the drop gives it.
-          (props.dragInGroup ?? outline) && "ps-5",
+          (props.dragInGroup ?? outline) && "ps-8",
           outline && "relative",
           // A thread dragged on its own can land in another group, so it drops its tint.
           outline &&
@@ -2107,22 +2108,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         )}
       >
         {outline && props.dragInGroup !== false ? (
-          // One opacity group: the rail and the branch share pixels where they meet, and two
-          // translucent lines add up there. It ends at the row surface.
           <span
             aria-hidden
             className={cn(
-              "pointer-events-none absolute start-3 -top-px bottom-0 w-2",
-              "text-sidebar-foreground",
+              "pointer-events-none absolute start-5.5 -top-0.5 bottom-0 w-px bg-sidebar-foreground",
               props.activeGroup ? "opacity-40" : "opacity-20",
             )}
-          >
-            {props.lastInGroup ? null : (
-              <span className="absolute inset-y-0 start-0 w-px bg-current" />
-            )}
-            {/* Meets the middle of the title line at any interface font size. */}
-            <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
-          </span>
+          />
         ) : null}
         <ThreadHoverCardTrigger
           card={detailsTooltip}
@@ -2158,7 +2150,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
-                outline ? "ps-3" : inFolder && "ps-9",
+                outline ? "ps-2" : inFolder && "ps-9",
+                memberProfile && "min-h-11 ps-12",
               )}
               onClick={handleClick}
               onPointerEnter={intentPrefetch.onPointerEnter}
@@ -2170,10 +2163,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             />
           }
         >
+          {memberProfile && (
+            <span className="absolute start-2 top-1/2 flex -translate-y-1/2">{profileBadge}</span>
+          )}
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={stacked ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
             {thread.group ? (
-              shows("projectIcon") ? (
+              !outline && shows("projectIcon") ? (
                 profileBadge
               ) : null
             ) : inFolder ? null : (
@@ -2368,7 +2364,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "list-none [content-visibility:auto] motion-reduce:transition-none!",
         sortable?.isDragging && "relative z-20",
-        props.dragInGroup && "ps-5",
+        props.dragInGroup && "ps-8",
       )}
       style={{ ...sortableRootProps.style, containIntrinsicSize: `auto ${cardHeight}` }}
     >

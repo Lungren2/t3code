@@ -766,7 +766,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     ),
   );
 
-  it.effect("Codex Dev OTA budgets only the exact pair of packaged runtimes", () =>
+  it.effect("Codex Dev OTA budgets only the single pinned runtime and helpers", () =>
     Effect.scoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -786,19 +786,17 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         });
         assert.isTrue(yield* Effect.isFailure(validate));
         const root = path.join(fixture.packagedAppDir, "resources", "codex");
-        for (const channel of ["latest", "baseline"]) {
-          const dir = path.join(root, channel);
-          yield* fs.makeDirectory(dir, { recursive: true });
-          for (const file of [
-            "codex.exe",
-            "codex-code-mode-host.exe",
-            "codex-command-runner.exe",
-            "codex-windows-sandbox-setup.exe",
-            "revision.txt",
-          ])
-            yield* fs.writeFileString(path.join(dir, file), "fixture");
-        }
-        assert.equal((yield* validate).fileCount, base.fileCount + 10);
+        const dir = path.join(root, "latest");
+        yield* fs.makeDirectory(dir, { recursive: true });
+        for (const file of [
+          "codex.exe",
+          "codex-code-mode-host.exe",
+          "codex-command-runner.exe",
+          "codex-windows-sandbox-setup.exe",
+          "revision.txt",
+        ])
+          yield* fs.writeFileString(path.join(dir, file), "fixture");
+        assert.equal((yield* validate).fileCount, base.fileCount + 5);
         yield* fs.writeFileString(path.join(root, "unexpected.exe"), "fixture");
         assert.equal((yield* Effect.flip(validate))._tag, "WindowsPackagedPayloadValidationError");
         yield* fs.remove(path.join(root, "unexpected.exe"));

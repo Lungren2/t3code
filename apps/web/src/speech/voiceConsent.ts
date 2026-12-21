@@ -60,6 +60,11 @@ function activeChoice(choice: AudioChoice, marker: string | null | undefined) {
   return marker === "true" ? choice.pending : ("off" as const);
 }
 
+export function readAudioChoice() {
+  const choice = readChoice();
+  return activeChoice(choice, readSaveMarker(pendingGrant(choice)?.id));
+}
+
 export function useAudioChoice() {
   const [choice] = useLocalStorage(AUDIO_KEY, null, AudioChoice);
   const id = pendingGrant(choice)?.id;

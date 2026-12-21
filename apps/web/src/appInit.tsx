@@ -1,3 +1,4 @@
+import { trackStartupLanding } from "./lib/startupLanding";
 import {
   scopedThreadKey,
   scopeProjectRef,
@@ -268,7 +269,7 @@ export function startAppServices(): AppRouter {
 
   // Electron loads the app from a file-backed shell, so hash history avoids path resolution issues.
   const router = getRouter(isElectron ? createHashHistory() : createBrowserHistory());
-
+  trackStartupLanding(router);
   if (isElectron) {
     syncDocumentElectronPlatformClasses(navigator.platform);
     syncDocumentWindowControlsOverlayClass();

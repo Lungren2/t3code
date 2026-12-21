@@ -98,6 +98,15 @@ describe("turnFoldReplies", () => {
       expect(findTerminalTurnFoldAssistantIndex(onlyAsync)).toBe(-1);
       expect([...selectRetainedTurnFoldAssistantIds(onlyAsync)]).toEqual(["async-note"]);
 
+      // Loading old turns defers the intervening work, not an example the user saw.
+      expect([
+        ...selectRetainedTurnFoldAssistantIds([
+          { kind: "assistant", id: "example", phase: "partial_answer", text: "12 becomes 10." },
+          { kind: "work" },
+          { kind: "assistant", id: "final", text: "Done." },
+        ]),
+      ]).toEqual(["example"]);
+
       // Async notifications between steer and steer replies do not break steer-answer detection.
       const steeredWithAsync: TurnFoldReplyEntry[] = [
         { kind: "steer" },

@@ -146,6 +146,7 @@ export const listFavorites = Effect.fn("ChatFavorites.list")(function* (
       messageId: row.message_id,
       author: message?.author ?? { threadId: inbox, title: row.title },
       text: message?.imageOnly ? "" : (message?.text ?? row.reply ?? ""),
+      ...(message?.voice && { voice: message.voice }),
       ...(message?.attachments?.length ? { attachments: message.attachments } : {}),
       userSaved: !!row.user_saved,
       agentSaved: !!row.agent_saved,

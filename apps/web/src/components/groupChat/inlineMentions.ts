@@ -1,5 +1,6 @@
 import type { GroupChatInlineMention, GroupChatMessage, ThreadId } from "@t3tools/contracts";
 import { randomUUID } from "../../lib/utils";
+import { groupMessageCaption } from "./groupMessageCaption";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import {
   formatInlineContextReference,
@@ -62,13 +63,14 @@ export function editableGroupMessage(
   names: ReadonlyMap<ThreadId, string>,
 ) {
   const targets = new Map<string, ThreadId | null>();
+  const caption = groupMessageCaption(message);
   const register = (threadId: ThreadId | null) => {
     const id = randomUUID();
     targets.set(id, threadId);
     return id;
   };
   if (message.inlineMentions?.length) {
-    return { text: groupMentionMarkdown(message.text, message.inlineMentions, register), targets };
+    return { text: groupMentionMarkdown(caption, message.inlineMentions, register), targets };
   }
   // Older posts kept recipients separate and generated fallback text for bare pings and images.
   const mentions = message.mentionAll ? [null] : message.mentions;
@@ -79,7 +81,7 @@ export function editableGroupMessage(
       label: id === null ? "@all" : `@${names.get(id) ?? id}`,
     }),
   );
-  if (!message.mentionOnly && !message.imageOnly) tokens.push(message.text);
+  if (caption && !message.mentionOnly && !message.imageOnly) tokens.push(caption);
   return { text: tokens.join(" "), targets };
 }
 

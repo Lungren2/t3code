@@ -174,8 +174,8 @@ export function MemberModel({
   const settings = useEnvironmentSettings(environmentId);
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  const instances = providerInstanceEntriesFor(providers, settings, projectId);
   const { instanceId, model, options } = draft.modelSelection;
+  const instances = providerInstanceEntriesFor(providers, settings, projectId, instanceId);
   const entry = instances.find((e) => e.instanceId === instanceId);
   const cwd =
     useProjects().find((p) => p.environmentId === environmentId && p.id === projectId)

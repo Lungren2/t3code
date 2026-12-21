@@ -5,6 +5,7 @@ import {
   deriveProviderInstanceEntries,
   getDefaultProviderInstanceModel,
   isProviderInstancePickerReady,
+  providerInstanceEntriesFor,
   resolveDefaultProviderModelSelection,
   resolveProviderInstanceInitials,
   resolveSelectableProviderInstance,
@@ -41,6 +42,29 @@ function provider(input: {
     skills: [],
   };
 }
+
+it("keeps the selected legacy Codex account usable without duplicating it or hiding Enterprise", () => {
+  const instances = ["codex", "codex-astra-minimal", "codex-enterprise"].map((instanceId) =>
+    provider({ provider: ProviderDriverKind.make("codex"), instanceId }),
+  );
+  const ids = (selected?: string) =>
+    providerInstanceEntriesFor(
+      instances,
+      {
+        providerInstances: Object.fromEntries(
+          instances.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
+        ),
+        projectSettingsOverrides: {},
+      },
+      null,
+      selected ? ProviderInstanceId.make(selected) : undefined,
+    )
+      .map((entry) => entry.instanceId)
+      .sort();
+  expect(ids()).toEqual(["codex", "codex-enterprise"]);
+  expect(ids("codex-astra-minimal")).toEqual(["codex-astra-minimal", "codex-enterprise"]);
+  expect(ids("codex-enterprise")).toEqual(["codex", "codex-enterprise"]);
+});
 
 const model = (slug: string, isCustom = false, isDefault = false) => ({
   slug,

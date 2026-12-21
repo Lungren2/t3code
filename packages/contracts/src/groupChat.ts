@@ -6,13 +6,31 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ChatImageAttachment, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "./chatAttachment.ts";
+import {
+  ChatFileAttachment,
+  ChatImageAttachment,
+  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
+} from "./chatAttachment.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import { RuntimeMode } from "./providerPolicy.ts";
 
 const Id = TrimmedNonEmptyString.check(Schema.isMaxLength(160));
 export const GROUP_CHAT_MESSAGE_MAX_CHARS = 8000;
 const Text = TrimmedNonEmptyString.check(Schema.isMaxLength(GROUP_CHAT_MESSAGE_MAX_CHARS));
+export const GroupVoiceNote = Schema.Struct({
+  attachment: ChatFileAttachment.check(
+    Schema.makeFilter(
+      (file) => file.mimeType === "audio/wav" && file.sizeBytes > 44 && file.sizeBytes <= 9_600_044,
+    ),
+  ),
+  durationMs: PositiveInt.check(Schema.isLessThanOrEqualTo(300_000)),
+  peaks: Schema.Array(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }))).check(
+    Schema.isMinLength(36),
+    Schema.isMaxLength(36),
+  ),
+  transcript: Text,
+});
+export type GroupVoiceNote = typeof GroupVoiceNote.Type;
 const Images = Schema.Array(ChatImageAttachment).check(
   Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_ATTACHMENTS),
 );
@@ -25,7 +43,12 @@ export function groupChatKey(room: GroupChatRoom) {
   return "groupId" in room ? "group:" + room.groupId : "thread:" + room.threadId;
 }
 const Author = Schema.Struct({ threadId: Schema.NullOr(ThreadId), title: Schema.String });
-const Excerpt = Schema.Struct({ id: Id, author: Author, text: Schema.String });
+const Excerpt = Schema.Struct({
+  id: Id,
+  author: Author,
+  text: Schema.String,
+  voiceDurationMs: Schema.optional(PositiveInt),
+});
 export const GroupChatReaction = Schema.Struct({ author: Author, emoji: Schema.String });
 const Reference = Schema.Struct({ room: GroupChatRoom, id: Id });
 export const GroupChatMentions = Schema.Array(ThreadId).check(Schema.isMaxLength(8));
@@ -76,6 +99,7 @@ export function groupPinStatus(target: {
 }
 
 export const GroupChatMessage = Schema.Struct({
+  voice: Schema.optional(GroupVoiceNote),
   id: Id,
   seq: Schema.Number,
   author: Author,
@@ -227,6 +251,7 @@ export const GroupWorkChange = Schema.Union([
 ]);
 export type GroupWorkChange = typeof GroupWorkChange.Type;
 export const ChatFavorite = Schema.Struct({
+  voice: Schema.optional(GroupVoiceNote),
   seq: PositiveInt,
   source: GroupChatRoom,
   messageId: TrimmedNonEmptyString,
@@ -239,12 +264,26 @@ export const ChatFavorite = Schema.Struct({
 });
 export type ChatFavorite = typeof ChatFavorite.Type;
 const BriefingPreferences = Schema.optional(Schema.String.check(Schema.isMaxLength(600)));
+export const ChapterDiagram = Schema.Struct({
+  caption: TrimmedNonEmptyString.check(Schema.isMaxLength(160)),
+  steps: Schema.Array(TrimmedNonEmptyString.check(Schema.isMaxLength(72))).check(
+    Schema.isMinLength(2),
+    Schema.isMaxLength(4),
+  ),
+});
 export const GroupBriefing = Schema.Struct({
-  throughSeq: PositiveInt,
+  throughSeq: NonNegativeInt,
   sections: Schema.Array(
     Schema.Struct({
-      text: TrimmedNonEmptyString.check(Schema.isMaxLength(480)),
-      sourceIds: Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+      text: TrimmedNonEmptyString.check(Schema.isMaxLength(960)),
+      sourceIds: Schema.Array(Id).check(Schema.isMaxLength(6)),
+      commits: Schema.optional(
+        Schema.Array(
+          Schema.Struct({ project: Schema.String, hash: Schema.String, subject: Schema.String }),
+        ).check(Schema.isMaxLength(6)),
+      ),
+      diagram: Schema.optional(ChapterDiagram),
+      figureId: Schema.optional(Id),
     }),
   ).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
 });
@@ -306,6 +345,7 @@ export const GroupChatInput = Schema.Struct({
     }),
     Schema.Struct({
       type: Schema.Literal("post"),
+      voice: Schema.optional(GroupVoiceNote),
       exampleIds: Schema.optional(GroupIntroductionExamples),
       handoffScope: Schema.optional(Id),
       edit: Schema.optional(Schema.Struct({ id: Id, token: Id })),
@@ -322,6 +362,7 @@ export const GroupChatInput = Schema.Struct({
       source: Reference,
       // Older clients explicitly promise a text-only forward.
       includeImages: Schema.optional(Schema.Literal(true)),
+      includeVoice: Schema.optional(Schema.Literal(true)),
     }),
     Schema.Struct({
       type: Schema.Literal("share"),
@@ -340,6 +381,8 @@ export const GroupChatInput = Schema.Struct({
 });
 export type GroupChatInput = typeof GroupChatInput.Type;
 export const GroupChatResult = Schema.Struct({
+  voiceNotes: Schema.optional(Schema.Literal(true)),
+  briefingHasCommits: Schema.optional(Schema.Boolean),
   briefingPartial: Schema.optional(Schema.Boolean),
   briefingSupported: Schema.optional(Schema.Boolean),
   briefing: Schema.optional(GroupBriefing),

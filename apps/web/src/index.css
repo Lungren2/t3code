@@ -156,7 +156,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --glass-opacity: 80%;
   --glass-saturation: 1.14;
   --desktop-window-right-resize-inset: 0px;
-  --workspace-topbar-height: 52px;
+  --workspace-topbar-height: 56px;
   --workspace-controls-top: 0px;
   --workspace-titlebar-control-size: 2rem;
   --workspace-titlebar-control-gap: 0.75rem;
@@ -196,7 +196,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 .wco {
   --native-titlebar-height: env(titlebar-area-height, 0px);
-  --workspace-topbar-height: max(40px, env(titlebar-area-height, 52px));
+  --workspace-topbar-height: max(56px, env(titlebar-area-height, 0px));
   --workspace-controls-top: env(titlebar-area-y, 0px);
   --workspace-controls-left: calc(env(titlebar-area-x, 0px) + var(--workspace-controls-left-inset));
   --workspace-controls-right: calc(
@@ -229,13 +229,15 @@ html[data-theme-wallpaper]
   background-repeat: no-repeat;
 }
 
+@media (width >= 40rem) {
+  [data-sidebar-history] {
+    --workspace-history-width: calc(2 * (var(--workspace-titlebar-control-size) + 0.125rem));
+  }
+}
+
 /* Keep the shell's native title bar hit area and the resize rail intact. Only the
    painted surfaces move inwards. The mobile sidebar is already a sheet. */
 @media (width >= 48rem) {
-  [data-sidebar-history] {
-    --workspace-history-width: calc(2 * var(--workspace-titlebar-control-size));
-  }
-
   [data-slot="sidebar-container"][data-app-sidebar] {
     padding: 6px 0 6px 6px;
   }
@@ -263,10 +265,36 @@ html[data-theme-wallpaper]
   }
 
   [data-app-sidebar] [data-sidebar-brand-bar] {
-    height: calc(var(--workspace-topbar-height) - 12px);
-    margin-bottom: 6px;
+    height: calc(var(--workspace-topbar-height) - 16px);
+    margin-bottom: 10px;
     border-radius: 16px 16px 0 0;
     overflow: clip;
+  }
+
+  /* The sidebar gap moves even when right-panel animations are disabled. Its
+     inset must travel on the same curve, or the title jumps away then back. */
+  @media (prefers-reduced-motion: no-preference) {
+    [data-slot="sidebar-wrapper"]:not(:where([data-sidebar-drag-state]))
+      :is([data-workspace-header], [data-chat-header]) {
+      transition-property: padding-left, padding-right;
+      transition-duration: var(--spring-slow);
+      transition-timing-function: var(--spring-slow-curve);
+    }
+
+    [data-slot="sidebar-wrapper"][data-sidebar-state="collapsed"]
+      :is([data-workspace-header], [data-chat-header]) {
+      transition-duration: var(--spring-slow-exit);
+      transition-timing-function: ease-out;
+    }
+
+    [data-app-sidebar] [data-sidebar-brand-bar] > [data-workspace-switch] {
+      transition: opacity var(--spring-fast) var(--spring-fast-curve) var(--spring-fast);
+    }
+
+    [data-app-sidebar][data-ending-style] [data-sidebar-brand-bar] > [data-workspace-switch] {
+      opacity: 0;
+      transition: opacity var(--spring-fast-exit) ease-out;
+    }
   }
 }
 

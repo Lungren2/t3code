@@ -389,6 +389,7 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+import { ThreadActivity } from "./chat/ThreadActivity";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -1693,6 +1694,10 @@ export default function ChatView(props: ChatViewProps) {
     providerStatuses,
     settings,
     activeProject?.id ?? null,
+    activeRuntime?.providerInstanceId ??
+      selectedProviderByThreadId ??
+      activeThread?.modelSelection.instanceId ??
+      activeProjectDefaultModelSelection?.instanceId,
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
@@ -4703,6 +4708,22 @@ export default function ChatView(props: ChatViewProps) {
                 />
 
                 <ThreadDetailsPanel
+                  activity={
+                    isServerThread &&
+                    routeThreadDetailRef &&
+                    activeThreadKey &&
+                    serverVisibleTurnItems.length > 0 ? (
+                      <ThreadActivity
+                        key={activeThreadKey}
+                        thread={routeThreadDetailRef}
+                        current={activeActivityRun?.runId ?? null}
+                        working={isWorking}
+                        root={activeWorkspaceRoot}
+                        onOpenToolDiff={onOpenToolDiffStable}
+                        onImageExpand={onExpandTimelineImageStable}
+                      />
+                    ) : null
+                  }
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
                   forceNewWorktree={multipleModelSelections !== null}

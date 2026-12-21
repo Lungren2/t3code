@@ -15,6 +15,8 @@ import { buildExpandedImagePreview, type ExpandedImagePreview } from "../chat/Ex
 import { useGroupName } from "./GroupProfile";
 import { GroupSender } from "./GroupSender";
 import { ReplyPreview } from "./ReplyPreview";
+import { groupMessageCaption } from "./groupMessageCaption";
+import { VoiceNote, VoiceNoteLabel } from "./VoiceNote";
 import { useChatCommand } from "./useGroupChat";
 import { GROUP_MENTION_KIND, groupMentionMarkdown } from "./inlineMentions";
 import ChatMarkdown from "../ChatMarkdown";
@@ -66,10 +68,14 @@ function ReaderList({ readers, names }: ReceiptProps) {
   );
 }
 
-function ReadReceipt({ readers, names }: ReceiptProps) {
+function ReadReceipt({ readers, names, voice }: ReceiptProps & { voice: boolean }) {
   const gt = useGT();
   const count = readers.length;
-  const label = count ? gt`Seen by ${{ count }}` : gt`Sent`;
+  const label = !count
+    ? gt`Sent`
+    : voice
+      ? gt`Transcript seen by ${{ count }}`
+      : gt`Seen by ${{ count }}`;
   return (
     <Popover>
       <PopoverTrigger
@@ -237,7 +243,13 @@ function OriginalMessage({
                 {latest.author.threadId ? latest.author.title : name}
               </bdi>
               {": "}
-              {latest.imageOnly ? gt`Attached images` : latest.text}
+              {latest.voice ? (
+                <VoiceNoteLabel durationMs={latest.voice.durationMs} />
+              ) : latest.imageOnly ? (
+                gt`Attached images`
+              ) : (
+                latest.text
+              )}
             </span>
           </CollapsibleTrigger>
           <CollapsiblePanel animate={false}>
@@ -267,6 +279,7 @@ function ExamplePost({
   const gt = useGT();
   const name = useGroupName();
   const timestampFormat = useClientSettings((s) => s.timestampFormat);
+  const caption = groupMessageCaption(message);
   return (
     <>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2 text-xs">
@@ -292,9 +305,10 @@ function ExamplePost({
       {message.attachments?.length ? (
         <GroupImages environmentId={environmentId} attachments={message.attachments} />
       ) : null}
-      {!message.imageOnly && (
+      {message.voice && <VoiceNote voice={message.voice} />}
+      {!message.imageOnly && caption && (
         <p className="text-sm whitespace-pre-wrap wrap-anywhere" dir="auto">
-          {message.text}
+          {caption}
         </p>
       )}
     </>
@@ -477,6 +491,7 @@ export function ConversationMessage({
   };
   const emojis = [...new Set(message.reactions.map((r) => r.emoji))];
   const spans = message.inlineMentions;
+  const caption = groupMessageCaption(message);
   const inline = spans && spans.length > 0;
   const introduction = message.introduction;
   const guide = message.routedToPin && names.get(message.routedToPin);
@@ -567,6 +582,7 @@ export function ConversationMessage({
           {message.attachments && message.attachments.length > 0 && (
             <GroupImages environmentId={environmentId} attachments={message.attachments} />
           )}
+          {message.voice && <VoiceNote voice={message.voice} messageId={message.id} />}
           <div className="flex min-w-0 flex-wrap items-end gap-x-2">
             <div className="min-w-0 max-w-full">
               {!inline && message.mentionAll && (
@@ -586,16 +602,16 @@ export function ConversationMessage({
                     @{names.get(t) ?? t}
                   </button>
                 ))}
-              {!message.imageOnly && (inline || !message.mentionOnly) && (
+              {caption && !message.imageOnly && (inline || !message.mentionOnly) && (
                 <ChatMarkdown
-                  text={inline ? groupMentionMarkdown(message.text, spans) : message.text}
+                  text={inline ? groupMentionMarkdown(caption, spans) : caption}
                   renderContextReference={
                     inline
                       ? ({ kind, contextId, label }) => {
                           const tag =
                             kind === GROUP_MENTION_KIND ? spans[Number(contextId)] : undefined;
                           if (!tag) return <span>{label}</span>;
-                          const text = message.text.slice(tag.start, tag.end);
+                          const text = caption.slice(tag.start, tag.end);
                           const target = tag.threadId;
                           if (target === null)
                             return (
@@ -661,7 +677,9 @@ export function ConversationMessage({
                 alwaysVisible
                 timeOnly
               />
-              {mine && message.seenBy && <ReadReceipt readers={message.seenBy} names={names} />}
+              {mine && message.seenBy && (
+                <ReadReceipt readers={message.seenBy} names={names} voice={!!message.voice} />
+              )}
             </div>
           </div>
           <div

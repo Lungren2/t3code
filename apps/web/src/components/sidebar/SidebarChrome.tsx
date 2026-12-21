@@ -1,15 +1,13 @@
-import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ChartNoAxesColumnIcon,
-  SettingsIcon,
-  NewspaperIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
+import { MessagesSquareIcon, BookOpenIcon } from "lucide-react";
+import { ToggleGroup, Toggle } from "../ui/toggle-group";
+import { openBriefing, previousChat, showingBriefing } from "../../lib/startupLanding";
+import { useVisibleThreadShells } from "../../state/entities";
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
@@ -50,15 +48,64 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
+function WorkspaceToggle() {
+  const gt = useGT();
+  const router = useRouter();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const briefing = useLocation({
+    select: (location) => showingBriefing(router, location.pathname, location.search.workspace),
+  });
+  const threads = useVisibleThreadShells(briefing && !previousChat(router));
+  const switchView = (next: string | undefined) => {
+    if (!next || next === (briefing ? "briefing" : "chat")) return;
+    if (isMobile) setOpenMobile(false);
+    if (next === "briefing") {
+      void openBriefing(router);
+      return;
+    }
+    const href = previousChat(router);
+    if (href) {
+      void router.navigate({ href });
+      return;
+    }
+    const last = threads
+      .filter((t) => !t.archivedAt && !t.deletedAt && t.lastVisitedAt)
+      .sort((a, b) => Date.parse(b.lastVisitedAt ?? "") - Date.parse(a.lastVisitedAt ?? ""))[0];
+    if (last) {
+      void router.navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId: last.environmentId, threadId: last.id },
+      });
+    } else {
+      void router.navigate({ to: "/", search: { workspace: "chat" } });
+    }
+  };
+  return (
+    <div className="@container min-w-0 flex-1 [-webkit-app-region:no-drag]">
+      <ToggleGroup
+        value={[briefing ? "briefing" : "chat"]}
+        onValueChange={(values) => switchView(values[0])}
+        aria-label={gt`Workspace`}
+      >
+        <Toggle value="chat" aria-label={gt`Chat`}>
+          <MessagesSquareIcon aria-hidden />
+          <span className="hidden @min-[12rem]:inline">{gt`Chat`}</span>
+        </Toggle>
+        <Toggle value="briefing" aria-label={gt`Briefing`}>
+          <BookOpenIcon aria-hidden />
+          <span className="hidden @min-[12rem]:inline">{gt`Briefing`}</span>
+        </Toggle>
+      </ToggleGroup>
+    </div>
+  );
+}
+
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
 }: {
   isElectron: boolean;
 }) {
   const stageLabel = useEnvironmentStageLabel();
-  const navigate = useNavigate();
-  const { isMobile, setOpenMobile } = useSidebarMobile();
-  const onBriefing = useLocation({ select: (location) => location.pathname === "/" });
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
   const backdropVariant = resolveSidebarStageBackdropVariant(
@@ -81,25 +128,15 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       {backdropVariant ? <SidebarStageBackdrop variant={backdropVariant} /> : null}
       <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
         <SidebarTrigger
-          variant={backdropVariant ? "media-navigation" : "ghost"}
-          className="relative top-auto translate-y-0"
+          variant={backdropVariant ? "media-action" : "ghost"}
           aria-label={gt`Toggle main sidebar`}
         />
       </div>
-      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5 md:ml-[var(--workspace-titlebar-content-left)]">
-        <Button
-          variant={backdropVariant ? "media-navigation" : "ghost"}
-          size="sm"
-          aria-current={onBriefing ? "page" : undefined}
-          className="[-webkit-app-region:no-drag]"
-          onClick={() => {
-            if (isMobile) setOpenMobile(false);
-            void navigate({ to: "/" });
-          }}
-        >
-          <NewspaperIcon />
-          <T>Briefing</T>
-        </Button>
+      <div
+        data-workspace-switch=""
+        className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5 md:ml-[var(--workspace-titlebar-content-left)]"
+      >
+        <WorkspaceToggle />
         {pillLabel ? (
           <div className="ml-1 flex h-7 items-center">
             <Badge data-environment-identification="pill" size="sm" variant="secondary">
@@ -133,14 +170,11 @@ export function HistoryNavigationButton({
       render={
         <Button
           aria-label={label}
-          className={cn(
-            "[-webkit-app-region:no-drag]",
-            onBackdrop && "relative top-auto translate-y-0",
-          )}
+          className="[-webkit-app-region:no-drag]"
           disabled={!enabled}
           onClick={() => navigateHistory(direction)}
           size="icon-sm"
-          variant={onBackdrop ? "media-navigation" : "ghost"}
+          variant={onBackdrop ? "media-action" : "ghost"}
         />
       }
       label={
@@ -151,7 +185,7 @@ export function HistoryNavigationButton({
       }
       side="bottom"
     >
-      <Icon className="size-3.5" />
+      <Icon className="size-4" />
     </SharedTooltipTrigger>
   );
 }

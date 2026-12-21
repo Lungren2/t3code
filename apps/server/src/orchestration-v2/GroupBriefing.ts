@@ -1,4 +1,6 @@
 import {
+  DEFAULT_TEXT_GENERATION_MODEL,
+  PREFERRED_DEFAULT_CODEX_MODELS,
   type GroupChatInput,
   type GroupChatMessage,
   ModelSelection,
@@ -15,7 +17,10 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { TextGeneration } from "../textGeneration/TextGeneration.ts";
-import { briefingPrompt, parseBriefing } from "./BriefingWriter.ts";
+import type { ProjectService } from "../project/ProjectService.ts";
+import type { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
+import type { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
+import { type ChapterCommit, briefingPrompt, parseBriefing } from "./BriefingWriter.ts";
 
 type Request = Extract<GroupChatInput["action"], { type: "read" | "briefing" }>;
 const key = Schema.fromJsonString(
@@ -59,6 +64,82 @@ function sourcePosts(page: readonly GroupChatMessage[], since: number) {
   return { posts: posts.reverse(), briefingPartial: remaining < 0 };
 }
 
+type ChapterContext = {
+  projects: ProjectService["Service"];
+  git: GitVcsDriver["Service"];
+  providers: ProviderInstanceRegistry["Service"];
+  canRead: boolean;
+};
+
+const checkoutHistory = Effect.fn("Briefing.checkoutHistory")(
+  function* (context: ChapterContext, id: ProjectId, since: number) {
+    const project = yield* context.projects.getById(id);
+    if (Option.isNone(project)) return [];
+    const cwd = project.value.workspaceRoot;
+    const run = (args: string[]) =>
+      context.git.execute({
+        operation: "briefing.history",
+        cwd,
+        args,
+        timeoutMs: 2500,
+        maxOutputBytes: 32000,
+      });
+    // Never walk up from an unrelated project folder into a parent repository.
+    const prefix = yield* run(["rev-parse", "--show-prefix"]);
+    if (prefix.stdout.trim()) return [];
+    const log = yield* run([
+      "log",
+      "--no-show-signature",
+      "--max-count=13",
+      "--since=@" + Math.floor(since / 1000),
+      "--abbrev=10",
+      "--format=%h%x1f%ct%x1f%s",
+      "HEAD",
+      "--",
+    ]);
+    const result: ChapterCommit[] = [];
+    for (const line of log.stdout.split(/\r?\n/u)) {
+      const [hash, stamp, subject] = line.split("\x1f");
+      const at = Number(stamp) * 1000;
+      if (
+        !hash ||
+        !/^[0-9a-f]{7,40}$/u.test(hash) ||
+        !subject ||
+        !Number.isFinite(at) ||
+        at < since
+      )
+        continue;
+      result.push({
+        hash,
+        at,
+        project: project.value.title.slice(0, 100),
+        subject: subject.slice(0, 240),
+      });
+    }
+    return result;
+  },
+  Effect.orElseSucceed(() => []),
+);
+
+// Keep an explicitly chosen writer. Upgrade only the default Codex utility
+// selection, within the same account and its advertised text-capable models.
+const chapterModel = Effect.fn("Briefing.chapterModel")(function* (
+  selection: ModelSelection,
+  context?: ChapterContext,
+) {
+  if (!context || selection.model !== DEFAULT_TEXT_GENERATION_MODEL) return selection;
+  const instance = yield* context.providers.getInstance(selection.instanceId);
+  if (!instance) return selection;
+  const snapshot = yield* instance.snapshot.getSnapshot;
+  if (snapshot.driver !== "codex") return selection;
+  const model = PREFERRED_DEFAULT_CODEX_MODELS.find(
+    (slug) =>
+      slug.includes("astra") &&
+      snapshot.models.some((m) => m.slug === slug && m.supportsTextGeneration !== false),
+  );
+  return model ? { ...selection, model } : selection;
+});
+
 // One bounded cache per server, shared across reconnects. A normal read can only
 // peek at a finished result; it never waits for generation or starts a paid call.
 export const makeGroupBriefing = Effect.gen(function* () {
@@ -90,6 +171,7 @@ export const makeGroupBriefing = Effect.gen(function* () {
       projects: readonly ProjectId[],
       page: readonly GroupChatMessage[],
       action: Request,
+      context?: ChapterContext,
     ) {
       const config = yield* settings.getSettings;
       const ids = [...new Set(projects)].sort();
@@ -97,21 +179,32 @@ export const makeGroupBriefing = Effect.gen(function* () {
       if (!config.threadGroupsEnabled || !projectId) return { briefingSupported: false };
       const selection = (id: ProjectId) =>
         resolveProjectSettings(config, id).settings.textGenerationModelSelection;
-      const modelSelection = selection(projectId);
+      const configured = selection(projectId);
       if (
         !ids.every(
           (id) =>
-            resolveTextGenerationSelectionEnabled(config, id, modelSelection.instanceId) &&
-            Equal.equals(selection(id), modelSelection),
+            resolveTextGenerationSelectionEnabled(config, id, configured.instanceId) &&
+            Equal.equals(selection(id), configured),
         )
       )
         return { briefingSupported: false };
       const supported = { briefingSupported: true };
       const since = action.type === "read" ? action.briefingSince : action.since;
-      const throughSeq = page.at(-1)?.seq;
-      if (since === undefined || !throughSeq) return supported;
-      const { posts, briefingPartial } = sourcePosts(page, since);
-      if (!posts.length) return supported;
+      const throughSeq = page.at(-1)?.seq ?? 0;
+      if (since === undefined) return supported;
+      const { posts, briefingPartial: truncated } = sourcePosts(page, since);
+      const history = context?.canRead
+        ? (yield* Effect.forEach(ids, (id) => checkoutHistory(context, id, since), {
+            concurrency: 2,
+          }))
+            .flat()
+            .sort((a, b) => b.at - a.at)
+        : [];
+      const commits = history.slice(0, 12);
+      if (!posts.length && !commits.length) return supported;
+      const briefingPartial = truncated || history.length > commits.length;
+      const modelSelection = yield* chapterModel(configured, context);
+      const available = { ...supported, briefingPartial, briefingHasCommits: commits.length > 0 };
       const preferences = action.type === "read" ? action.briefingPreferences : action.preferences;
       const today = action.type === "read" ? action.briefingToday : action.today;
       const yesterday = action.type === "read" ? action.briefingYesterday : action.yesterday;
@@ -124,26 +217,24 @@ export const makeGroupBriefing = Effect.gen(function* () {
         preferences,
         today,
         yesterday,
-        prompt: briefingPrompt(posts, preferences, today, yesterday),
+        prompt: briefingPrompt(posts, preferences, today, yesterday, commits),
       });
       const result =
         action.type === "read"
           ? Option.getOrUndefined(yield* Cache.getSuccess(cache, encoded))
           : yield* Cache.get(cache, encoded).pipe(Effect.orElseSucceed(() => undefined));
-      const sections = result && parseBriefing(result.summary, posts);
+      const sections = result && parseBriefing(result.summary, posts, commits);
       if (!sections) {
         if (action.type === "briefing") yield* Cache.invalidate(cache, encoded);
-        return { ...supported, briefingPartial };
+        return available;
       }
       // Edits replace a suffix with a new sequence. A report overtaken by an edit
       // or a later correction must not appear as the current state of the room.
       const [current] =
-        yield* sql`SELECT 1 FROM group_chat_heads WHERE room=${room} AND last=${throughSeq}
+        yield* sql`SELECT 1 WHERE COALESCE((SELECT last FROM group_chat_heads WHERE room=${room}),0)=${throughSeq}
       AND EXISTS (SELECT 1 FROM orchestration_v2_projection_threads WHERE archived_at IS NULL
         AND deleted_at IS NULL AND json_extract(payload_json,'$.group.id')=${room.slice(6)})`;
-      return current
-        ? { ...supported, briefingPartial, briefing: { throughSeq, sections } }
-        : supported;
+      return current ? { ...available, briefing: { throughSeq, sections } } : supported;
     },
     Effect.orElseSucceed(() => ({ briefingSupported: false })),
   );

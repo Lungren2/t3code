@@ -1,3 +1,4 @@
+import { encodeSpeechWav } from "@t3tools/shared/speech";
 import { dmNameFor } from "./DmIdentity.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -92,7 +93,15 @@ it.effect("generates a sourced briefing only on request, without reads or wakes"
     const generator = fromRunner("fixture", (request) => {
       prompts.push(request.prompt);
       const summary = JSON.stringify([
-        { text: "Ready for review", sources: [prompts.length === 1 ? 99 : 0] },
+        {
+          text: "Ready for review",
+          sources: [prompts.length === 1 ? 99 : 0],
+          diagram: {
+            caption: "Approval flow",
+            steps: ["Request", "Activity", "Approval", "Answer", "Review"],
+          },
+          figure: 0,
+        },
       ]);
       return decodeJsonReply(request, "fixture", JSON.stringify({ summary }));
     });
@@ -1081,6 +1090,103 @@ it.effect(
       expect(notices.at(-1)).not.toContain("Private context");
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.group') WHERE thread_id=${a}`;
       expect(yield* introductionContext(sql, "group:room", a)).toBeUndefined();
+    }).pipe(Effect.provide(groupLayer)),
+);
+
+it.effect(
+  "claims a real voice note once, keeps its caption editable and only forwards audio explicitly",
+  () =>
+    Effect.gen(function* () {
+      const sql = yield* groupTables;
+      const room = { groupId: "studio" };
+      const a = ThreadId.make("a");
+      const shell = {
+        id: a,
+        title: "A",
+        group: { id: "studio", name: "Studio" },
+        archivedAt: null,
+        deletedAt: null,
+      };
+      yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) VALUES(${a},${JSON.stringify(shell)})`;
+      const threads = { getThreadShell: () => Effect.succeed(shell) } as unknown as Parameters<
+        typeof groupChat
+      >[1];
+      const act = (action: GroupChatInput["action"], actor?: ThreadId) =>
+        groupChat(sql, threads, { room, action }, actor);
+      const fs = yield* FileSystem.FileSystem;
+      const { attachmentsDir } = yield* ServerConfig.ServerConfig;
+      yield* fs.makeDirectory(attachmentsDir, { recursive: true });
+      const bytes = encodeSpeechWav(new Float32Array(16000));
+      const attachment = {
+        type: "file",
+        id: ChatAttachmentId.make(createPendingAttachmentId(".wav")),
+        mimeType: "audio/wav",
+        name: "Voice.wav",
+        sizeBytes: bytes.length,
+      } as const;
+      const pending = resolveAttachmentPath({ attachmentsDir, attachment })!;
+      const voice = {
+        attachment,
+        transcript: "Ship on Monday.",
+        durationMs: 1000,
+        peaks: Array.from({ length: 36 }, () => 0),
+      };
+      const post = { type: "post", id: "note", text: "", mentions: [], voice } as const;
+      yield* fs.writeFile(pending, bytes);
+      expect(yield* Effect.isFailure(act(post, a))).toBe(true);
+      expect(yield* Effect.isFailure(act({ ...post, voice: { ...voice, durationMs: 1 } }))).toBe(
+        true,
+      );
+      expect(yield* Effect.isFailure(act({ ...post, voice: { ...voice, peaks: [1] } }))).toBe(true);
+      const stereo = bytes.slice();
+      stereo[22] = 2;
+      yield* fs.writeFile(pending, stereo);
+      expect(yield* Effect.isFailure(act(post))).toBe(true);
+      yield* fs.writeFile(pending, bytes);
+      expect(yield* Effect.isFailure(act({ ...post, text: "x".repeat(8000) }))).toBe(true);
+      const sent = (yield* act(post)).messages[0]!;
+      expect(sent.text).toBe(voice.transcript);
+      expect(sent.voice!.attachment.id).not.toBe(attachment.id);
+      expect((yield* act(post)).messages).toEqual([sent]);
+      expect(
+        (yield* fs.readDirectory(attachmentsDir)).filter((f) => f.endsWith(".wav")),
+      ).toHaveLength(2);
+      expect(yield* Effect.isFailure(act({ ...post, id: "reuse", voice: sent.voice! }))).toBe(true);
+      const preview = (yield* act({ type: "previewEdit", id: post.id })).editPreview!;
+      const edit = { id: post.id, token: preview.token };
+      const edited = (yield* act({ type: "post", id: "edited", text: "Plan", mentions: [], edit }))
+        .messages[0]!;
+      expect(edited.text).toBe("Plan\nShip on Monday.");
+      expect(edited.voice).toEqual(sent.voice);
+      const source = { room, id: edited.id };
+      const reply = (yield* act({
+        type: "post",
+        id: "reply",
+        text: "Okay",
+        mentions: [],
+        reply: source,
+      })).messages[0]!;
+      expect(reply.reply).toEqual({
+        id: edited.id,
+        author: edited.author,
+        text: "Plan",
+        voiceDurationMs: 1000,
+      });
+      yield* act({ type: "favorite", id: edited.id, saved: true }, a);
+      const favorites = yield* groupChat(sql, threads, {
+        room: { threadId: a },
+        action: { type: "favorites" },
+      });
+      expect(favorites.favorites?.[0]).toMatchObject({ text: edited.text, voice: edited.voice });
+      const forward = { type: "forward", id: "copy", source } as const;
+      expect((yield* act(forward)).messages[0]?.voice).toBeUndefined();
+      const copy = (yield* groupChat(sql, threads, {
+        room: { threadId: a },
+        action: { ...forward, id: "sent", includeVoice: true },
+      })).messages[0]!;
+      expect(copy.voice).toEqual(edited.voice);
+      expect(copy.text).toBe(edited.text);
+      expect(yield* Effect.isFailure(act({ type: "previewEdit", id: edited.id }))).toBe(true);
     }).pipe(Effect.provide(groupLayer)),
 );
 

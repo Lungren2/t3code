@@ -7,6 +7,8 @@ import {
   GroupChatError,
   GroupChatMessage,
   ChatImageAttachment,
+  GROUP_CHAT_MESSAGE_MAX_CHARS,
+  type GroupVoiceNote,
   type GroupChatInlineMention,
   type GroupChatInput,
   type GroupChatRoom,
@@ -27,6 +29,7 @@ import type * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import type { ServerSettingsService } from "../serverSettings.ts";
 import { changeFavorite, listFavorites } from "./ChatFavorites.ts";
+import { claimedRecording, validRecording } from "./GroupVoice.ts";
 import * as AttachmentClaims from "./AttachmentClaims.ts";
 import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimit.ts";
 import { ordinaryChatWrite, exclusiveChatEdit, planEdit, removeSuffix } from "./GroupChatEdit.ts";
@@ -568,6 +571,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
         ? { work: yield* readGroupWork(sql, room.groupId) }
         : {}),
       ...report,
+      ...(!actor && { voiceNotes: true as const }),
       messages,
       more: rows.length > limit,
       members: members.map(({ id, title }) => ({
@@ -594,7 +598,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
   if (edit && action.type === "post" && action.reply)
     return yield* error("An edit cannot change its reply target.");
   const save = Effect.fn("GroupChat.save")(
-    function* (images: readonly ChatImageAttachment[]) {
+    function* (images: readonly ChatImageAttachment[], recording?: GroupVoiceNote) {
       if (action.type === "react") {
         const message = yield* findMessage(sql, room, action.id);
         const prior = message.reactions.find((r) => r.author.threadId === author.threadId);
@@ -633,7 +637,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
       if (kind === "invalid")
         return yield* error("Mention no longer matches the message or the group. Select it again.");
       const bare = action.type === "post" && !action.text.trim();
-      const mentionOnly = !images.length && (bare || kind === "ping");
+      const mentionOnly = !recording && !images.length && (bare || kind === "ping");
       if (mentionOnly && !targets.length)
         return yield* error("Write a message or mention a thread.");
       const labels: string[] = all ? ["@all"] : [];
@@ -716,7 +720,28 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           targets = [pin.id];
         }
       }
+      const voice =
+        action.type === "forward" && action.includeVoice && !actor ? source?.voice : recording;
+      let text = bare
+        ? labels.join(" ") || "📷"
+        : action.type === "forward"
+          ? (source?.text ?? "")
+          : action.text;
+      if (recording && action.type === "post") {
+        const transcript = recording.transcript;
+        const caption = action.text.trim();
+        text = !caption
+          ? transcript
+          : original?.voice && (caption === transcript || caption.endsWith("\n" + transcript))
+            ? caption
+            : caption + "\n" + transcript;
+        if (text.length > GROUP_CHAT_MESSAGE_MAX_CHARS)
+          return yield* error(
+            "The caption and voice transcript together exceed the message limit.",
+          );
+      }
       const payload: GroupChatMessage = {
+        ...(voice && { voice }),
         ...(joining
           ? {
               introduction: {
@@ -742,18 +767,30 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
         ...(inline?.length ? { inlineMentions: inline } : {}),
         ...(all ? { mentionAll: true as const } : {}),
         // Older desktops require nonempty text. Quotes and sidebar previews use it too.
-        text: bare
-          ? labels.join(" ") || "📷"
-          : action.type === "forward"
-            ? (source?.text ?? "")
-            : action.text,
-        ...(attachments?.length && (bare || (action.type === "forward" && source?.imageOnly))
+        text,
+        ...(attachments?.length &&
+        !voice &&
+        (bare || (action.type === "forward" && source?.imageOnly))
           ? { imageOnly: true as const }
           : {}),
         ...(mentionOnly ? { mentionOnly: true as const } : {}),
         ...(original?.reply ? { reply: original.reply } : {}),
         ...(source && action.type === "post"
-          ? { reply: { id: source.id, author: source.author, text: source.text.slice(0, 512) } }
+          ? {
+              reply: {
+                id: source.id,
+                author: source.author,
+                ...(source.voice
+                  ? {
+                      voiceDurationMs: source.voice.durationMs,
+                      text: source.text
+                        .slice(0, -source.voice.transcript.length)
+                        .trimEnd()
+                        .slice(0, 512),
+                    }
+                  : { text: source.text.slice(0, 512) }),
+              },
+            }
           : {}),
         ...(source && action.type === "forward"
           ? { forwarded: source.forwarded ?? { id: source.id, author: source.author } }
@@ -786,6 +823,8 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           if (
             prior.author.threadId !== author.threadId ||
             prior.text !== payload.text ||
+            prior.voice?.transcript !== payload.voice?.transcript ||
+            prior.voice?.attachment.sizeBytes !== payload.voice?.attachment.sizeBytes ||
             prior.attachments?.length !== payload.attachments?.length
           )
             return yield* error("Message id already in use.");
@@ -856,7 +895,20 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
     },
     (operation) => (edit ? operation : sql.withTransaction(operation)),
   );
-  // Claim once for the conversation, not once per recipient. Persist only durable image
+  // Only a pending upload can introduce audio. An edit may keep its own recording,
+  // but the stored metadata and transcript win over anything the client echoes.
+  const note = action.type === "post" ? action.voice : undefined;
+  if (
+    note &&
+    (actor ||
+      !validRecording(note) ||
+      (original?.voice
+        ? original.voice.attachment.id !== note.attachment.id
+        : !AttachmentClaims.attachmentIsPendingUpload(note.attachment)))
+  )
+    return yield* error("Use a new voice recording or keep this message's original.");
+  const pendingVoice = !original?.voice ? note : undefined;
+  // Claim once for the conversation, not once per recipient. Persist only durable
   // references; a duplicate send or failed transaction must not leave a second copy.
   const supplied = action.type === "post" ? action.attachments : undefined;
   const uploads: ChatImageAttachment[] = [];
@@ -873,22 +925,27 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
     (actor || uploads.some((image) => !isProviderSendTurnSupportedImageMimeType(image.mimeType)))
   )
     return yield* error("Attach a new image from the composer.");
-  const result = yield* uploads?.length
+  const result = yield* uploads.length || pendingVoice
     ? Effect.acquireUseRelease(
         AttachmentClaims.claimPendingAttachments({
           threadId: "group-chat",
-          attachments: uploads,
+          attachments: pendingVoice ? [...uploads, pendingVoice.attachment] : uploads,
         }).pipe(Effect.mapError((cause) => error(cause.message))),
         ({ attachments }) =>
-          areImages(attachments)
-            ? save(attachments)
-            : Effect.fail(error("Only images can be attached to a group message.")),
+          Effect.gen(function* () {
+            const voice = pendingVoice
+              ? yield* claimedRecording(pendingVoice, attachments.at(-1))
+              : original?.voice;
+            const images = pendingVoice ? attachments.slice(0, -1) : attachments;
+            if (!areImages(images)) return yield* error("Attach images or a voice recording.");
+            return yield* save(images, voice);
+          }),
         (claimed, exit) =>
           Exit.isFailure(exit) || "duplicate" in exit.value
             ? AttachmentClaims.releaseClaimedAttachments(claimed.claimedPaths)
             : Effect.void,
       )
-    : save([]);
+    : save([], original?.voice);
   let message = result.message;
   if (actorId && !("duplicate" in result) && responses.get(sql)?.get(actorId)?.room === key)
     responses.get(sql)?.delete(actorId);
@@ -918,7 +975,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
   ) {
     yield* startIntroducedMember(sql, threads, message.seq);
     message = yield* findMessage(sql, room, message.id);
-  } else if ("ready" in result && result.ready) {
+  } else if ("ready" in result && typeof result.ready === "number") {
     yield* startIntroducedMember(sql, threads, result.ready);
   }
   yield* notifyHeads();

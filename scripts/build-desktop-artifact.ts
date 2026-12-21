@@ -800,7 +800,7 @@ export class WindowsPackagedPayloadValidationError extends Schema.TaggedError<Wi
       return `Windows server sidecar is missing ${String(this.missingFiles?.length ?? 0)} unpacked native files.`;
     }
     if (this.reason === "codex-runtime-invalid") {
-      return "Windows package must contain exactly the two pinned Codex runtimes, helpers and revisions.";
+      return "Windows package must contain exactly the pinned Codex runtime, helpers and revision.";
     }
     if (this.reason === "resource-monitor-missing") {
       return "Windows packaged payload is missing the resource monitor executable.";
@@ -3769,15 +3769,13 @@ export const validateWindowsPackagedPayload = Effect.fn(
   // Keep the original desktop budget. Only the exact signed bundle gets an allowance.
   if (input.expectCodexRuntime) {
     const root = path.join(resourcesDir, "codex");
-    const expected = ["latest", "baseline"].flatMap((channel) =>
-      [
-        "codex.exe",
-        "codex-code-mode-host.exe",
-        "codex-command-runner.exe",
-        "codex-windows-sandbox-setup.exe",
-        "revision.txt",
-      ].map((file) => path.join(root, channel, file)),
-    );
+    const expected = [
+      "codex.exe",
+      "codex-code-mode-host.exe",
+      "codex-command-runner.exe",
+      "codex-windows-sandbox-setup.exe",
+      "revision.txt",
+    ].map((file) => path.join(root, "latest", file));
     const missing = yield* Effect.filter(expected, (file) =>
       isFile(file).pipe(Effect.map((found) => !found)),
     );

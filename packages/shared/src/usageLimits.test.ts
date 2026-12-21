@@ -12,6 +12,8 @@ import * as DateTime from "effect/DateTime";
 import {
   type LimitAccount,
   collectProviderUsageLimits,
+  chooseCodexAccount,
+  codexPoolAccounts,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
   collectHttpQuotaSources,
@@ -54,6 +56,60 @@ function provider(overrides: Partial<ServerProvider>): ServerProvider {
     ...overrides,
   };
 }
+
+describe("Codex subscription pool", () => {
+  const personal = ProviderInstanceId.make("codex");
+  const enterprise = ProviderInstanceId.make("codex-enterprise");
+  const limits = (usedPercent: number) => ({
+    checkedAt: "2026-09-03T12:00:00.000Z",
+    windows: [{ ...window, usedPercent }],
+  });
+  const pool = (first: number, second: number) =>
+    codexPoolAccounts({
+      now,
+      providers: [
+        provider({ usageLimits: limits(first) }),
+        provider({
+          instanceId: ProviderInstanceId.make("codex-astra-minimal"),
+          usageLimits: limits(first),
+        }),
+        provider({
+          instanceId: enterprise,
+          auth: { status: "authenticated", endpoint: "http://localhost:8318" },
+        }),
+      ],
+      sources: [
+        {
+          id: UsageLimitSourceId.make("proxy"),
+          kind: "cliproxy",
+          label: "Enterprise",
+          origin: "http://localhost:8318",
+          checkedAt: "2026-09-03T12:00:00.000Z",
+          accounts: [
+            {
+              id: "enterprise",
+              driver: ProviderDriverKind.make("codex"),
+              usageLimits: limits(second),
+            },
+          ],
+        },
+      ],
+    });
+  it.each([
+    [59, 10, personal],
+    [60, 59, enterprise],
+    [64, 62, enterprise],
+    [75, 84, personal],
+    [70, 70, personal],
+    [100, 95, enterprise],
+    [95, 100, personal],
+    [100, 100, undefined],
+  ])("at 60%% elapsed with %i%% and %i%% used", (a, b, result) => {
+    const accounts = pool(a, b);
+    expect(accounts).toHaveLength(2);
+    expect(chooseCodexAccount(accounts, personal)?.provider.instanceId).toBe(result);
+  });
+});
 
 describe("new thread model fallback", () => {
   const selection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6.1-sol" };

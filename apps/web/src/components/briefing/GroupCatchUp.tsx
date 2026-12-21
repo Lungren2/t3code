@@ -2,24 +2,19 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { groupChatKey } from "@t3tools/contracts";
-import { Link } from "@tanstack/react-router";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
-import { useGT } from "gt-react";
-import { useState, useRef } from "react";
-import { motion, useInView, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { spring } from "../../lib/springs";
 import { readLocalStorageValue, subscribeLocalStorageKey } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { environmentPresentations } from "../../state/presentation";
 
-import { InlineButton } from "../ui/button";
-import { ArrowUpRightIcon } from "lucide-react";
 import type { Story } from "./briefingModel";
 import type { ReportOptions } from "./BriefingPreferences";
+import { GroupPicture } from "../groupChat/GroupPicture";
 import { GroupStory } from "./GroupStory";
-import { StoryLink, projectKey } from "./StoryLink";
 
 // Read the same per-room cursor as useChatHead without marking a conversation seen.
 const seenAtom = Atom.family((key: string) =>
@@ -32,6 +27,7 @@ const seenAtom = Atom.family((key: string) =>
 
 const roomsAtom = Atom.make((get) => {
   const roomsByHost = [];
+  const allowed = new Set<string>();
   for (const [host, config] of get(environmentPresentations.serverConfigsAtom)) {
     if (
       !config.settings.threadGroupsEnabled ||
@@ -39,6 +35,7 @@ const roomsAtom = Atom.make((get) => {
       !get(orchestrationEnvironment.groupChat.permissionAtom(host))
     )
       continue;
+    allowed.add(host);
     const heads = get(orchestrationEnvironment.groupChatHeads({ environmentId: host, input: {} }));
     const rooms = AsyncResult.getOrElse(heads, () => [])
       .filter((head) => head.room.startsWith("group:") && head.last > 0)
@@ -57,7 +54,7 @@ const roomsAtom = Atom.make((get) => {
       });
     }
   }
-  return roomsByHost;
+  return { roomsByHost, allowed };
 });
 
 export function useGroupRecaps(
@@ -65,7 +62,8 @@ export function useGroupRecaps(
   stories: Story[],
   since: number,
 ) {
-  const rooms = useAtomValue(roomsAtom);
+  const { roomsByHost, allowed } = useAtomValue(roomsAtom);
+  const rooms = new Map(roomsByHost.map((head) => [head.key, head]));
   const now = `${useNowMinute()}:00Z`;
   const visible = new Map<string, { id: string; name: string }>();
   for (const thread of threads) {
@@ -82,7 +80,22 @@ export function useGroupRecaps(
     rows.push(story);
     byRoom.set(key, rows);
   }
-  const groups = rooms
+  // A group can work in its threads without ever posting to the room.
+  for (const [key, rows] of byRoom) {
+    const thread = rows[0]?.thread;
+    if (!thread?.group || rooms.has(key) || !allowed.has(thread.environmentId)) continue;
+    rooms.set(key, {
+      key,
+      host: thread.environmentId,
+      room: groupChatKey({ groupId: thread.group.id }),
+      last: 0,
+      unread: false,
+      preview: undefined,
+      rewindSeq: undefined,
+      label: "",
+    });
+  }
+  const groups = Array.from(rooms.values())
     .flatMap((head) => {
       const group = visible.get(head.key);
       const rows = byRoom.get(head.key) ?? [];
@@ -107,68 +120,39 @@ export function useGroupRecaps(
 export function GroupCatchUp({
   index,
   recap,
-  labels,
   options,
 }: {
   index: number;
   options: ReportOptions;
   recap: ReturnType<typeof useGroupRecaps>[number];
-  labels: Map<string, string>;
 }) {
-  const { group, host, room, unread } = recap;
-  const rows = recap.rows.filter(
-    (r) => r.kind === "completed" || r.kind === "working" || r.kind === "waiting",
-  );
-  const [expanded, setExpanded] = useState(false);
-  const gt = useGT();
-  const ref = useRef<HTMLElement>(null);
-  const inView = useInView(ref, { once: true, margin: "180px" });
   const reduced = useReducedMotion();
   return (
     <motion.section
-      ref={ref}
-      initial={reduced ? false : { opacity: 0, y: 10 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
+      initial={reduced ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ ...spring.slow, delay: Math.min(index, 3) * 0.045 }}
-      className="min-w-0 space-y-4"
+      className="min-w-0 space-y-5"
     >
-      <Link
-        to="/group-chat"
-        search={{ host, room }}
-        className="group inline-flex max-w-full items-center gap-2 text-xl @2xl:text-2xl font-semibold tracking-tight hover:underline underline-offset-4"
-      >
-        <h2 className="wrap-anywhere">{group.name}</h2>
-        <ArrowUpRightIcon className="size-4 shrink-0 transition-transform spring-moderate motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" />
-      </Link>
-      {index === 0 || inView ? (
-        <GroupStory
-          key={JSON.stringify([recap.rewindSeq, options])}
-          host={host}
-          groupId={group.id}
-          options={options}
-          last={recap.last}
-          unread={unread}
-        />
-      ) : (
-        <p className="line-clamp-2">{recap.preview?.text}</p>
-      )}
-      {rows.length > 0 && (
-        <div className="space-y-3">
-          <InlineButton aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? gt`Show less` : gt`Related threads`}
-          </InlineButton>
-          {expanded &&
-            rows.map((story) => (
-              <StoryLink
-                key={story.thread.id}
-                story={story}
-                project={labels.get(projectKey(story.thread)) ?? recap.label}
-                inGroup
-              />
-            ))}
-        </div>
-      )}
+      <h2 className="flex items-center gap-4 border-b border-foreground/20 pb-5 font-serif text-3xl leading-tight tracking-tight wrap-anywhere @2xl:text-4xl @4xl:text-5xl">
+        <span className="flex size-10 shrink-0 font-sans @2xl:size-12">
+          <GroupPicture id={recap.group.id} name={recap.group.name} fill />
+        </span>
+        <bdi className="min-w-0">{recap.group.name}</bdi>
+        <span
+          aria-hidden
+          className="ms-auto shrink-0 font-sans text-base font-medium tracking-widest text-foreground/60 tabular-nums"
+        >
+          {String(index + 1).padStart(2, "0")}
+        </span>
+      </h2>
+      <GroupStory
+        key={JSON.stringify([recap.rewindSeq, options])}
+        host={recap.host}
+        groupId={recap.group.id}
+        options={options}
+        last={recap.last}
+      />
     </motion.section>
   );
 }

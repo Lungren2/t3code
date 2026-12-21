@@ -2,16 +2,21 @@ import type { GroupChatMessage, ThreadId } from "@t3tools/contracts";
 import { cn } from "../../lib/utils";
 import { useGroupName } from "./GroupProfile";
 import { senderTone } from "./GroupAvatar";
+import { groupMessageCaption } from "./groupMessageCaption";
+import { VoiceNoteLabel } from "./VoiceNote";
 
 export function ReplyPreview({
   message,
   names,
 }: {
-  message: Pick<GroupChatMessage, "author" | "text">;
+  message: Pick<GroupChatMessage, "author" | "text" | "voice"> &
+    Pick<NonNullable<GroupChatMessage["reply"]>, "voiceDurationMs">;
   names: ReadonlyMap<ThreadId, string>;
 }) {
   const name = useGroupName();
   const { threadId, title } = message.author;
+  const duration = message.voice?.durationMs ?? message.voiceDurationMs;
+  const caption = groupMessageCaption(message);
   return (
     <span
       className={cn(
@@ -23,7 +28,9 @@ export function ReplyPreview({
         {threadId ? (names.get(threadId) ?? title) : name}
       </strong>
       <span dir="auto" className="mt-0.5 line-clamp-2 wrap-anywhere">
-        {message.text}
+        {duration && <VoiceNoteLabel durationMs={duration} />}
+        {duration && caption ? " · " : null}
+        {caption}
       </span>
     </span>
   );

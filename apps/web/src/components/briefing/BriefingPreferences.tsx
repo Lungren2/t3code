@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
@@ -8,11 +9,12 @@ import { Textarea } from "../ui/textarea";
 
 const preferencesSchema = Schema.Struct({
   instructions: Schema.String.check(Schema.isMaxLength(600)),
-  automatic: Schema.Boolean,
+  // The old automatic flag defaulted to true for startup, not for user-initiated visits.
+  generateOnOpen: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   includeYesterday: Schema.Boolean,
 });
 type Preferences = typeof preferencesSchema.Type;
-const defaults: Preferences = { instructions: "", automatic: false, includeYesterday: true };
+const defaults: Preferences = { instructions: "", generateOnOpen: false, includeYesterday: true };
 
 export function useBriefingPreferences(scope: string) {
   return useLocalStorage("briefing:preferences:" + scope, defaults, preferencesSchema);
@@ -69,15 +71,15 @@ export function BriefingPreferences({
       </label>
       <label className="flex items-center gap-2">
         <Checkbox
-          checked={draft.automatic}
-          onCheckedChange={(automatic) => setDraft({ ...draft, automatic })}
+          checked={draft.generateOnOpen}
+          onCheckedChange={(generateOnOpen) => setDraft({ ...draft, generateOnOpen })}
         />
         <T>Generate recaps when I open this report</T>
       </label>
       <p className="text-xs leading-relaxed text-foreground/80">
         <T>
-          Generation uses model credits. Each group’s configured model receives your instructions
-          and recent group messages, not private chats.
+          Writing uses model credits. Each group’s model receives your instructions, group messages,
+          and recent commit subjects and short hashes. Private chats and file contents are excluded.
         </T>{" "}
         <bdi>{hosts}</bdi>
       </p>

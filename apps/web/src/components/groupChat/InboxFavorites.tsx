@@ -5,6 +5,8 @@ import { useGT } from "gt-react";
 import { Button } from "../ui/button";
 import ChatMarkdown from "../ChatMarkdown";
 import { GroupImages } from "./ConversationMessage";
+import { groupMessageCaption } from "./groupMessageCaption";
+import { VoiceNote } from "./VoiceNote";
 import { useSupportsFavorites } from "./FavoriteStar";
 import type { useChatCommand } from "./useGroupChat";
 
@@ -102,6 +104,7 @@ export function InboxFavorite({
   remove: (seq: number) => Promise<void>;
 }) {
   const gt = useGT();
+  const caption = groupMessageCaption(row);
   return (
     <article className="w-full max-w-2xl min-w-0 space-y-2 self-center rounded-xl border bg-card p-3 text-sm text-card-foreground">
       <div className="flex items-center gap-2 text-xs">
@@ -127,7 +130,8 @@ export function InboxFavorite({
       {row.attachments?.length ? (
         <GroupImages environmentId={environmentId} attachments={row.attachments} />
       ) : null}
-      {row.text && <ChatMarkdown text={row.text} cwd={undefined} lineBreaks parseRawHtml={false} />}
+      {row.voice && <VoiceNote voice={row.voice} />}
+      {caption && <ChatMarkdown text={caption} cwd={undefined} lineBreaks parseRawHtml={false} />}
     </article>
   );
 }

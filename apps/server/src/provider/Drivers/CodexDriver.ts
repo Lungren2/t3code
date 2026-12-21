@@ -27,7 +27,8 @@ import * as ServerConfig from "../../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { makeLazyProviderAdapter } from "@t3tools/provider-core/server/lazyAdapter";
-import { desktopCodex, runtimeControl, runtimeTransition } from "../DesktopCodex.ts";
+import { desktopCodex } from "../DesktopCodex.ts";
+import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import {
   codexViewedIdlePolicy,
@@ -246,11 +247,10 @@ export const CodexDriver: ProviderDriver<
             yield* HostProcess.ExecutablePath,
             config.binaryPath,
             homeConfig.homePath,
-            instanceId,
           )
         : undefined;
     const runtime =
-      bundle && (yield* fileSystem.exists(bundle.latest).pipe(Effect.orElseSucceed(() => false)))
+      bundle && (yield* fileSystem.exists(bundle).pipe(Effect.orElseSucceed(() => false)))
         ? bundle
         : undefined;
     const homeLayout = yield* resolveCodexHomeLayout(homeConfig);
@@ -265,18 +265,6 @@ export const CodexDriver: ProviderDriver<
     });
     const stampIdentity: typeof stampInstance = (draft) => ({
       ...stampInstance(draft),
-      ...(runtime && {
-        models: draft.models.map((model) => ({
-          ...model,
-          capabilities: {
-            ...model.capabilities,
-            optionDescriptors: [
-              ...(model.capabilities?.optionDescriptors ?? []),
-              runtimeControl(runtime),
-            ],
-          },
-        })),
-      }),
       // The vendor installer puts `codex` on PATH, so it cannot fill a custom binary path.
       setup: {
         canAuthenticate: true,
@@ -297,9 +285,7 @@ export const CodexDriver: ProviderDriver<
     const effectiveConfig = {
       ...config,
       enabled,
-      binaryPath: runtime
-        ? runtime[runtime.preferred]
-        : expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
+      binaryPath: runtime ?? expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
       homePath: homeLayout.effectiveHomePath ?? "",
       launchArgs: codexHomeLaunchArgs(pathService, homeLayout, config.launchArgs),
     } satisfies CodexSettings;
@@ -329,8 +315,7 @@ export const CodexDriver: ProviderDriver<
       requiresInstallationWhileRunning: true,
       viewedIdlePolicy: () => codexViewedIdlePolicy(Deferred.await(login.changed)),
       getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
-      planSelectionTransition: (transition) =>
-        Effect.succeed(runtimeTransition(runtime, transition)),
+      planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
       loadModule: () => import("../../orchestration-v2/Adapters/CodexAdapter.ts"),
       create: ({ createCodexAdapter }) =>
         createCodexAdapter(
@@ -338,14 +323,19 @@ export const CodexDriver: ProviderDriver<
             instanceId,
             displayName,
             accentColor,
-            environment,
+            // Keep bundled accounts on the same managed prompt even with a legacy environment.
+            environment: runtime
+              ? [
+                  ...environment.filter((entry) => entry.name !== "CODEX_ASTRA_MINIMAL"),
+                  { name: "CODEX_ASTRA_MINIMAL", value: "1", sensitive: false },
+                ]
+              : environment,
             enabled,
             config: runtime
               ? { ...homeConfig, binaryPath: effectiveConfig.binaryPath }
               : homeConfig,
           },
           {
-            ...(runtime && { desktopRuntime: runtime }),
             onUsageLimits: (update) => snapshot.applyUsageLimits(update),
             usageLogin: () => login,
             models: Effect.suspend(() => snapshot.getSnapshot).pipe(

@@ -178,8 +178,8 @@ function replyBefore(
 }
 
 /**
- * Replies a collapsed turn keeps visible besides its last one: mid-turn async
- * notifications, the reply before an answered question, the reply a steer
+ * Replies a collapsed turn keeps visible besides its last one: explicit checkpoints,
+ * async notifications, the reply before an answered question, the reply a steer
  * responded to, and the answer a short sign-off followed.
  */
 export function selectRetainedTurnFoldAssistantIds(
@@ -188,7 +188,10 @@ export function selectRetainedTurnFoldAssistantIds(
 ): ReadonlySet<string> {
   const retained = new Set<string>();
   for (const [index, entry] of entries.entries()) {
-    if (isAsyncAssistantReply(entry)) {
+    if (
+      isAsyncAssistantReply(entry) ||
+      (entry.kind === "assistant" && entry.phase === "partial_answer")
+    ) {
       retained.add(entry.id);
       continue;
     }

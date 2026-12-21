@@ -140,6 +140,88 @@ export function exhaustedUsageWindow(
   }
 }
 
+// Older Desktop profiles registered the minimal harness against the same personal sign-in.
+// Keep that instance addressable for historical threads, never count it as another subscription.
+export function codexAccountId(id: ProviderInstanceId): string {
+  return id === "codex-astra-minimal" ? "codex" : id;
+}
+
+export function codexPoolAccounts(input: {
+  providers: readonly ServerProvider[];
+  sources: UsageLimitSourceSnapshots;
+  now: number;
+  schedule?: UsageWorkSchedule | undefined;
+  model?: string | undefined;
+}) {
+  const { providers, sources, now, schedule, model } = input;
+  const hasPersonal = providers.some(
+    (p) => p.driver === "codex" && p.instanceId === "codex" && p.enabled,
+  );
+  return providers
+    .filter(
+      (p) =>
+        p.driver === "codex" &&
+        p.enabled &&
+        !(hasPersonal && p.instanceId === "codex-astra-minimal"),
+    )
+    .map((provider) => {
+      const hubs = instanceHubs(provider, sources);
+      const matches = hubs
+        .flatMap((h) => h.accounts)
+        .filter(hubRoutes(hubs, provider.driver, model ?? null));
+      // A multi-login proxy owns its own routing. Don't attribute one arbitrary login to it.
+      const account = matches.length === 1 ? matches[0] : undefined;
+      const limits = account?.usageLimits ?? provider.usageLimits;
+      const windows = (limits?.windows ?? []).filter(
+        (w) =>
+          (!w.resetsAt || Date.parse(w.resetsAt) > now) &&
+          (!model || !w.modelIds || w.modelIds.includes(model)),
+      );
+      const plan = planUsageWindows("codex", windows);
+      const exhausted = plan.some((w) => w.usedPercent >= 100);
+      const long = plan.filter((w) => w.kind === "weekly" || w.kind === "monthly");
+      const gaps = (long.length ? long : plan).flatMap((w) => {
+        const elapsed = elapsedShare(w, now, schedule);
+        return elapsed === null ? [] : [w.usedPercent - elapsed * 100];
+      });
+      const aheadBy = gaps.length ? Math.max(...gaps) : null;
+      const available =
+        provider.installed &&
+        isProviderAvailable(provider) &&
+        provider.auth.status !== "unauthenticated" &&
+        provider.status !== "error" &&
+        (!model || provider.models.some((m) => m.slug === model || m.aliases?.includes(model)));
+      const known =
+        plan.length > 0 &&
+        !limits?.unavailable &&
+        !limits?.needsUsageAccess &&
+        !hubs.some((h) => h.error) &&
+        matches.length <= 1;
+      return { provider, account, limits, windows, exhausted, aheadBy, available, known };
+    });
+}
+
+export type CodexPoolAccount = ReturnType<typeof codexPoolAccounts>[number];
+
+export function chooseCodexAccount(
+  accounts: readonly CodexPoolAccount[],
+  currentId?: ProviderInstanceId,
+) {
+  const current = accounts.find((a) => a.provider.instanceId === currentId);
+  const usable = accounts.filter((a) => a.available && !a.exhausted && a.known);
+  // Stay on the current subscription until the exact pace boundary, not the icon's 5% tolerance.
+  if (
+    current?.available &&
+    !current.exhausted &&
+    (!current.known || current.aheadBy === null || current.aheadBy < 0)
+  )
+    return current;
+  const ranked = usable.filter((a) => a.aheadBy !== null);
+  if (!ranked.length) return usable[0];
+  const best = ranked.reduce((a, b) => ((b.aheadBy ?? Infinity) < (a.aheadBy ?? Infinity) ? b : a));
+  return current && usable.includes(current) && current.aheadBy === best.aheadBy ? current : best;
+}
+
 export function resolveNewThreadModelSelection(input: {
   readonly defaultSelection: ModelSelection | null;
   readonly explicitSelection?: ModelSelection | null;
@@ -226,13 +308,16 @@ function cursorUsageWindowRank(id: string): number {
 export function providersWithLimits(
   providers: readonly ServerProvider[],
 ): readonly ServerProvider[] {
-  return providers.filter(
+  const reporting = providers.filter(
     (provider) =>
       provider.enabled &&
       provider.installed &&
       isProviderAvailable(provider) &&
       provider.usageLimits !== undefined,
   );
+  return reporting.some((p) => p.instanceId === "codex")
+    ? reporting.filter((p) => p.instanceId !== "codex-astra-minimal")
+    : reporting;
 }
 
 export type LimitPresentations = ReadonlyMap<

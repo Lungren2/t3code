@@ -41,6 +41,12 @@ import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
 import type { PreparingComposerImage } from "../chat/preparingComposerImages";
 import { composerImageAttachment, prepareComposerImage } from "../chat/useComposerAttachmentIntake";
 import { groupImagePaste } from "./groupImagePaste";
+import { GroupVoiceRecorder } from "./GroupVoiceRecorder";
+import { usePauseGroupVoice } from "./GroupVoicePlayer";
+import { readAudioChoice } from "../../speech/voiceConsent";
+import { useStableCallback } from "../../hooks/useStableCallback";
+import { prepareGroupVoice } from "./prepareGroupVoice";
+import { groupMessageCaption } from "./groupMessageCaption";
 import { cn, randomUUID } from "../../lib/utils";
 import { senderTone } from "./GroupAvatar";
 import {
@@ -83,6 +89,13 @@ import {
 } from "./NewGroupMember";
 import { ReplyPreview } from "./ReplyPreview";
 import { GroupEditConfirmation } from "./GroupEditConfirmation";
+import { toastManager } from "../ui/toast";
+import {
+  type GroupEffort,
+  parseGroupReasoning,
+  reasoningCommand,
+  reasoningLevels,
+} from "./groupReasoning";
 import {
   GROUP_MENTION_KIND,
   editableGroupMessage,
@@ -103,6 +116,7 @@ interface Draft {
   reply?: { room: GroupChatRoom; message: GroupChatMessage } | undefined;
 }
 const blank: Draft = { text: "", targets: new Map(), images: [], preparing: [] };
+const voicePostIds = new WeakMap<File, string>();
 const useGroupDrafts = create<Record<string, Draft | undefined>>(() => ({}));
 
 function releaseImage(image: ComposerImageAttachment) {
@@ -175,6 +189,8 @@ export function GroupComposer({
   room,
   names,
   send,
+  voiceNotes = false,
+  applyReasoning,
   previewEdit,
   members,
   pinned,
@@ -187,6 +203,8 @@ export function GroupComposer({
   pinned?: EnvironmentThreadShell | undefined;
   editorRef: RefObject<ComposerPromptEditorHandle | null>;
   send: (action: GroupChatInput["action"]) => Promise<void>;
+  voiceNotes?: boolean;
+  applyReasoning?: (level: GroupEffort) => Promise<void>;
   previewEdit?: (id: string) => Promise<GroupChatEditPreview>;
 }) {
   const gt = useGT(),
@@ -225,15 +243,27 @@ export function GroupComposer({
   useEffect(() => {
     for (const image of images) startAttachmentUpload({ environmentId, image });
   }, [environmentId, images]);
-  const post = resolveGroupMentions(text.trim(), targets, names);
+  const group = "groupId" in room ? members[0]?.group : null;
+  const canSetReasoning = !!group && !editing && !member && !!applyReasoning;
+  const reasoning = canSetReasoning ? parseGroupReasoning(text.trim()) : null;
+  // Mention spans are relative to the visible message, never the local command.
+  const post = resolveGroupMentions(reasoning?.text ?? text.trim(), targets, names);
   const hasMentions = post.inlineMentions.length > 0;
   const [busy, setBusy] = useState(false);
+  const [recordingChoice, setRecordingChoice] = useState<
+    ReturnType<typeof readAudioChoice> | undefined
+  >();
+  const recording = recordingChoice !== undefined;
+  const pausePlayback = usePauseGroupVoice();
+  const setRecording = useStableCallback((active: boolean) => {
+    if (active) pausePlayback();
+    setRecordingChoice(active ? readAudioChoice() : undefined);
+  });
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [cursor, setCursor] = useState<number | null>(null);
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
-  const group = "groupId" in room ? members[0]?.group : null;
   const broadcastCount = members.filter(
     (t) => !t.settledAt && t.settledOverride !== "settled",
   ).length;
@@ -249,16 +279,22 @@ export function GroupComposer({
       : member.existing && !availableMember(template)
         ? gt`${{ name: template.dmName ?? template.title }} is unavailable. Wait or choose someone else.`
         : null;
-  const canCreate = !!group && !editing && !member && !reply && !hasMentions && !hasImages;
+  const canCreate =
+    !!group && !editing && !member && !reply && !hasMentions && !hasImages && !recording;
   const listId = useId();
   const position = Math.min(cursor ?? text.length, text.length);
   const lengthWarning = getComposerLengthWarning(post.text.length, GROUP_CHAT_MESSAGE_MAX_CHARS, m);
   const canSend =
     !busy &&
+    !recording &&
     !lengthWarning &&
     preparing.length === 0 &&
     uploaded &&
-    (!!post.text || images.length > 0 || retained.length > 0) &&
+    (!!reasoning ||
+      !!post.text ||
+      !!editing?.message.voice ||
+      images.length > 0 ||
+      retained.length > 0) &&
     (!editing ||
       (!!previewEdit &&
         (text.trim() !== editing.initialText.trim() ||
@@ -266,6 +302,10 @@ export function GroupComposer({
           retained.length !== (editing.message.attachments?.length ?? 0)))) &&
     (!member || (!!group && !memberError));
   const prefix = text.slice(0, position);
+  const slash =
+    canSetReasoning && !dismissed && position === text.length && /^\/\S*$/u.test(text)
+      ? text.toLowerCase()
+      : null;
   const trigger =
     !dismissed && canCreate && text.startsWith("/") ? detectComposerTrigger(text, position) : null;
   const command =
@@ -312,6 +352,23 @@ export function GroupComposer({
       label: "/member",
       description: gt`Give someone a responsibility`,
     });
+  if (slash && !reasoning?.level) {
+    if (reasoningCommand.startsWith(slash)) {
+      items.push({
+        id: reasoningCommand,
+        type: "action",
+        label: reasoningCommand,
+        description: gt`Set reasoning for everyone`,
+      });
+    } else if (slash.startsWith(reasoningCommand + ":")) {
+      const search = slash.slice(reasoningCommand.length + 1);
+      for (const [alias, level] of reasoningLevels) {
+        if (!alias.startsWith(search) && !level.startsWith(search)) continue;
+        const id = reasoningCommand + ":" + alias;
+        items.push({ id, type: "action", label: id, description: alias === level ? "" : level });
+      }
+    }
+  }
   const active = items.find((item) => item.id === selected) ?? items[0];
 
   const edit = (change: Partial<Draft>) => {
@@ -322,7 +379,7 @@ export function GroupComposer({
   };
   const paste = (event: ClipboardEvent<HTMLElement>) => {
     const current = useGroupDrafts.getState()[key] ?? blank;
-    if (busy || current.member) return;
+    if (busy || recording || current.member) return;
     const result = groupImagePaste(
       event,
       current.images.length + current.preparing.length + (current.retained?.length ?? 0),
@@ -366,6 +423,13 @@ export function GroupComposer({
     editorRef.current?.focus();
   };
   const select = (item: ComposerCommandItem) => {
+    if (item.type === "action" && slash && item.id.startsWith(reasoningCommand)) {
+      const value = item.id + (item.id === reasoningCommand ? ":" : " ");
+      edit({ text: value });
+      setCursor(value.length);
+      editorRef.current?.focus();
+      return;
+    }
     if (item.type === "action" && item.id === "/member" && command) {
       beginMember(text.slice(command.rangeEnd).trimStart(), "");
       return;
@@ -411,6 +475,46 @@ export function GroupComposer({
       setConfirmation(null);
     }
   };
+  const sendVoice = async (file: File, durationMs: number, peaks: readonly number[]) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const current = readAudioChoice();
+      if (
+        recordingChoice !== current &&
+        (!recordingChoice ||
+          recordingChoice === "off" ||
+          !current ||
+          current === "off" ||
+          recordingChoice.id !== current.id)
+      ) {
+        throw new Error(gt`The voice destination changed. Record a new voice note.`);
+      }
+      const voice = await prepareGroupVoice(environmentId, file, durationMs, peaks);
+      if (
+        voice.transcript.length + (post.text ? post.text.length + 1 : 0) >
+        GROUP_CHAT_MESSAGE_MAX_CHARS
+      ) {
+        throw new Error(
+          gt`The voice note and caption are too long. Shorten the caption or record a shorter note.`,
+        );
+      }
+      const id = voicePostIds.get(file) ?? randomUUID();
+      voicePostIds.set(file, id);
+      await send({
+        type: "post",
+        id,
+        voice,
+        text: post.text,
+        mentions: post.all ? "all" : [...post.recipients],
+        ...(hasMentions ? { inlineMentions: post.inlineMentions } : {}),
+        ...(reply ? { reply: { id: reply.message.id, room: reply.room } } : {}),
+      });
+      clear(draft);
+    } finally {
+      setBusy(false);
+    }
+  };
   const submit = async () => {
     if (!canSend || confirmation) return;
     if (active) {
@@ -447,6 +551,25 @@ export function GroupComposer({
         const uploadedImages = getUploadedAttachments({ environmentId, images });
         if (!uploadedImages) return;
         const attachments = [...retained, ...uploadedImages.filter(isImageAttachment)];
+        if (reasoning && applyReasoning) {
+          if (!reasoning.level) {
+            setError(gt`Choose a reasoning level after /set-reasoning:`);
+            return;
+          }
+          if (!members.length || names.size !== members.length) {
+            setError(gt`The group changed. Try again.`);
+            return;
+          }
+          await applyReasoning(reasoning.level);
+          toastManager.add({
+            type: "success",
+            title: gt`Group reasoning: ${{ level: reasoning.level }}`,
+          });
+          if (!post.text && !attachments.length) {
+            clear(draft);
+            return;
+          }
+        }
         const action: Extract<GroupChatInput["action"], { type: "post" }> = {
           type: "post",
           id: randomUUID(),
@@ -545,7 +668,12 @@ export function GroupComposer({
     }
     return gt`Notify ${{ names: name }}`;
   };
-  const routing = !member && (hasMentions || (group && !command)) ? address() : null;
+  const routing =
+    reasoning?.level && !post.text && !hasImages
+      ? gt`Group reasoning: ${{ level: reasoning.level }}`
+      : !member && (hasMentions || (group && !command))
+        ? address()
+        : null;
   const memberSource =
     member && !member.existing ? (
       <MemberSource draft={member} busy={busy} members={members} change={changeMember} />
@@ -638,7 +766,9 @@ export function GroupComposer({
                               </strong>
                               <ComposerBanner.Separator />
                               <span className="truncate" dir="auto">
-                                {editing.message.text}
+                                {editing.message.voice
+                                  ? groupMessageCaption(editing.message) || gt`Voice note`
+                                  : editing.message.text}
                               </span>
                             </>
                           ) : member ? (
@@ -724,11 +854,13 @@ export function GroupComposer({
                   <DeferredComposerCommandMenuLayer open={items.length > 0} anchor={anchor}>
                     <ComposerCommandMenu
                       listId={listId}
-                      listLabel={command ? gt`Commands` : gt`Mention a thread to notify it now`}
+                      listLabel={
+                        command || slash ? gt`Commands` : gt`Mention a thread to notify it now`
+                      }
                       items={items}
                       resolvedTheme={resolvedTheme}
                       isLoading={false}
-                      triggerKind={command ? "slash-command" : null}
+                      triggerKind={command || slash ? "slash-command" : null}
                       activeItemId={active?.id ?? null}
                       onHighlightedItemChange={setSelected}
                       onSelect={select}
@@ -743,7 +875,7 @@ export function GroupComposer({
                       contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
                       skills={[]}
                       richTextEnabled={richText}
-                      disabled={busy}
+                      disabled={busy || recording}
                       ariaLabel={member ? gt`Responsibility` : gt`Message`}
                       placeholder={
                         member
@@ -789,20 +921,42 @@ export function GroupComposer({
                 <ComposerPromptLengthValidation
                   message={lengthWarning ?? error ?? memberError ?? draft.imageError ?? null}
                 />
-                <ComposerSurface.Footer leading={memberSource} controls={controls}>
-                  <ComposerSendButton
-                    label={
-                      editing
-                        ? gt`Edit from here`
-                        : member
-                          ? member.existing
-                            ? gt`Share responsibility change`
-                            : gt`Share and add member`
-                          : gt`Send message`
-                    }
-                    busy={busy}
-                    disabled={!canSend}
-                  />
+                <ComposerSurface.Footer
+                  leading={memberSource}
+                  controls={
+                    <>
+                      {controls}
+                      {recordingChoice &&
+                        recordingChoice !== "off" &&
+                        recordingChoice.destination.kind === "cloud" &&
+                        recordingChoice.destination.provider === "openai" && (
+                          <span className="shrink-0 text-xs text-muted-foreground">OpenAI</span>
+                        )}
+                      {voiceNotes && !editing && !member && !reasoning && !hasImages && (
+                        <GroupVoiceRecorder
+                          disabled={busy || !!lengthWarning}
+                          onActiveChange={setRecording}
+                          onSend={sendVoice}
+                        />
+                      )}
+                    </>
+                  }
+                >
+                  {!recording && (
+                    <ComposerSendButton
+                      label={
+                        editing
+                          ? gt`Edit from here`
+                          : member
+                            ? member.existing
+                              ? gt`Share responsibility change`
+                              : gt`Share and add member`
+                            : gt`Send message`
+                      }
+                      busy={busy}
+                      disabled={!canSend}
+                    />
+                  )}
                 </ComposerSurface.Footer>
               </ComposerSurface.Panel>
             </ComposerSurface.Frame>

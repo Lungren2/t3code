@@ -265,6 +265,9 @@ import { canShareGroup, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
+import { ProviderRegistry as AccountRegistry } from "../provider/ProviderRegistry.ts";
+import { UsageLimitSources as AccountLimitSources } from "../usage/UsageLimitSources.ts";
+import { chooseCodexAccount, codexAccountId, codexPoolAccounts } from "@t3tools/shared/usageLimits";
 import { limitRecoveryCommand } from "./usageLimitRecovery.ts";
 
 const isMessageQuestionAnswer = Schema.is(
@@ -1952,6 +1955,41 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const backgroundCompactions = yield* BackgroundCompactions;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
+  const accounts = Option.getOrUndefined(yield* Effect.serviceOption(AccountRegistry));
+  const sources = Option.getOrUndefined(yield* Effect.serviceOption(AccountLimitSources));
+  const routeAccount = Effect.fn("Orchestrator.routeAccount")(function* (
+    projection: OrchestrationV2ThreadProjection,
+    selection: ModelSelection,
+    settings: ServerSettingsValue,
+  ) {
+    const projectId = projection.thread.projectId;
+    const ids = settings.projectSettingsOverrides[projectId]?.codexAutoAccounts;
+    const current = codexAccountId(selection.instanceId);
+    if (!accounts || !ids || ids.length < 2 || !ids.some((id) => id === current)) return selection;
+    const now = yield* DateTime.now;
+    const pool = codexPoolAccounts({
+      providers: yield* accounts.getProviders,
+      sources: sources ? yield* sources.current : [],
+      model: selection.model,
+      now: DateTime.toEpochMillis(now),
+      schedule: settings.usageWorkSchedule,
+    }).filter(
+      ({ provider }) =>
+        ids.includes(provider.instanceId) &&
+        !instanceDisabledForProject(settings, projectId, provider.instanceId),
+    );
+    const selected = pool.find(({ provider }) => provider.instanceId === current);
+    if (!selected) return selection;
+    // A live 429 can arrive before a new quota snapshot. Never retry the failed turn here.
+    const candidates = pool.filter(
+      ({ provider }) => !usageLimitHoldsQueue(projection, provider.instanceId, now),
+    );
+    const next = chooseCodexAccount(candidates, selected.provider.instanceId);
+    if (!next) return selected.exhausted ? null : selection;
+    return next.provider.instanceId === current
+      ? selection
+      : { ...selection, instanceId: next.provider.instanceId };
+  });
   const runtimePolicy = yield* RuntimePolicyV2;
   // Dispatch records the checkpoint root. ProviderTurnStartService discovers the live folders after commit.
   const resolveCheckpointCwd = (thread: OrchestrationV2AppThread, modelSelection: ModelSelection) =>
@@ -2917,7 +2955,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const queuedMessage = projection.messages.find(
         (candidate) => candidate.id === storedQueuedRun.userMessageId,
       );
-      const modelSelection = queuedRunModelSelection(projection, storedQueuedRun);
+      const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
+      const queuedSelection = queuedRunModelSelection(projection, storedQueuedRun);
+      const modelSelection =
+        queuedMessage && !isBufferedProviderNotification(queuedMessage)
+          ? yield* routeAccount(projection, queuedSelection, settings)
+          : queuedSelection;
+      if (!modelSelection) return;
       const queuedRun = {
         ...storedQueuedRun,
         modelSelection,
@@ -2954,7 +2998,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         failedRun.startedAt === null &&
         failedRun.workspacePreparation?.type === "worktree" &&
         projection.thread.worktreePath === null;
-      const settings = yield* serverSettings.getSettings.pipe(Effect.orDie);
       const instanceDisabled = instanceDisabledForProject(
         settings,
         projection.thread.projectId,
@@ -9700,6 +9743,26 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         });
       }
       return;
+    }
+    // Only new starts can move. Steers have already returned, and queued turns choose on dequeue.
+    if (accounts && !command.idleCompaction && !isBufferedProviderNotification(incomingMessage)) {
+      const routed = yield* routeAccount(
+        projection,
+        modelSelection,
+        yield* serverSettings.getSettings.pipe(Effect.orDie),
+      );
+      if (!routed) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause:
+            "No approved Codex account has available quota for this model. Refresh usage limits or wait for reset.",
+        });
+      }
+      if (routed.instanceId !== modelSelection.instanceId) {
+        projection = yield* getProjectionWithPendingEvents(command.threadId, events);
+        modelSelection = routed;
+      }
     }
     // A scheduled fresh run is a side conversation, so it must not drop the fork's context.
     const supersedesForkTransfer = freshContext && command.scheduledTaskId === undefined;

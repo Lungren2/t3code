@@ -24,6 +24,8 @@ import {
 import { Input } from "../ui/input";
 import { toastManager } from "../ui/toast";
 import { useChatEnabled, useChatCommand, useOpenConversation, useChatHead } from "./useGroupChat";
+import { VoiceNoteLabel } from "./VoiceNote";
+import { groupMessageCaption } from "./groupMessageCaption";
 
 type ForwardSource =
   | { room: GroupChatRoom; message: GroupChatMessage }
@@ -119,7 +121,8 @@ export function ForwardDialog({
     })),
   ].filter((choice) => groupChatKey(choice.room) !== skip);
   const chosen = choices.find((c) => groupChatKey(c.room) === target);
-  const body = "room" in source ? source.message.text : source.text;
+  const body = "room" in source ? groupMessageCaption(source.message) : source.text;
+  const voice = "room" in source ? source.message.voice : undefined;
   const images = "room" in source ? source.message.attachments : undefined;
   const [excerpt, setExcerpt] = useState(body);
   const send = async () => {
@@ -135,6 +138,7 @@ export function ForwardDialog({
                 id: requestId,
                 source: { room: source.room, id: source.message.id },
                 ...(images?.length ? { includeImages: true as const } : {}),
+                ...(voice ? { includeVoice: true as const } : {}),
               }
             : {
                 type: "share",
@@ -165,7 +169,9 @@ export function ForwardDialog({
             <T>Forward message</T>
           </DialogTitle>
           <DialogDescription>
-            {images?.length ? (
+            {voice ? (
+              <T>This forwards the recording and its transcript.</T>
+            ) : images?.length ? (
               <>
                 {gt`Attached images`}: {images.length}
               </>
@@ -183,7 +189,17 @@ export function ForwardDialog({
               dir="auto"
               className="mb-3 max-h-36 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 text-sm wrap-anywhere"
             >
+              {voice && (
+                <div className="mb-1 font-medium">
+                  <VoiceNoteLabel durationMs={voice.durationMs} />
+                </div>
+              )}
               {!source.message.imageOnly && body}
+              {voice && (
+                <p dir="auto" className="mt-1 text-muted-foreground">
+                  {voice.transcript}
+                </p>
+              )}
               {images?.map((image) => (
                 <div key={image.id}>
                   📷 <bdi>{image.name}</bdi>
@@ -250,7 +266,10 @@ export function ForwardDialog({
           </Button>
           <Button
             disabled={
-              busy || !chosen || (!excerpt.trim() && !images?.length) || excerpt.length > 8000
+              busy ||
+              !chosen ||
+              (!excerpt.trim() && !images?.length && !voice) ||
+              excerpt.length > 8000
             }
             onClick={() => void send()}
           >

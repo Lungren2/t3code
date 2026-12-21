@@ -3,7 +3,16 @@
 Track token usage, cache hit rates, estimated API-equivalent costs, and pooled subscription quotas across all connected environments.
 
 - **Open Usage**: Click **Usage** in the sidebar, press `mod+u` (web/desktop outside terminals), or pick **Usage** on mobile.
+- **Compare models**: Select **Slopalytics** in Usage on web or desktop to open [slopalytics.com](https://slopalytics.com/) inside the tracker. It loads only when selected and doesn't receive your T3 usage data.
 - **Quick shortcuts** (web/desktop on Usage): `C` (Cost), `T` (Tokens), `L` (Limits), `mod+Shift+1/2/3/4` (24h / 7d / 30d / 90d), `Esc` (back).
+
+## Automatic Codex routing
+
+In **Usage → Limits**, choose a project under **Codex accounts** and turn on **Auto routing**. Only enable this for projects whose code and conversation history may be shared with every listed account. A newly added account is not included until you opt in again. Turning Auto off keeps each conversation on its current account.
+
+Auto checks the next turn, including a queued turn when it starts. It does not interrupt a running response, replay a failed request, change the model or spend a reset credit. It uses the weekly or monthly work-schedule pace (session pace if that is the only window), and treats exhausted plan windows as hard stops. If all available accounts are at or ahead of pace, the closest to pace wins. A proxy must identify a single matching account to be picked automatically.
+
+The pool totals add percentage points, not tokens: two accounts at 70% and 40% remaining show **110% of 200%** even if the plans have different capacities. Select a segment for details. **Compact** hides the reset and catch-up times without changing routing.
 
 ## Understand your usage
 

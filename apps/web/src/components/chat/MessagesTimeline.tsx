@@ -270,6 +270,7 @@ export interface MessagesTimelineHistoryControls {
 }
 
 interface MessagesTimelineProps {
+  activityInDetails?: boolean;
   pendingApprovals?: ReadonlyArray<PendingApproval>;
   heldApprovalRequestIds?: ReadonlySet<string> | undefined;
   respondingRequestIds?: TimelineRowSharedState["respondingRequestIds"];
@@ -420,6 +421,7 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
 
 const ConversationTimeline = memo(function ConversationTimeline({
   pendingApprovals = EMPTY_PENDING_APPROVALS,
+  activityInDetails = false,
   heldApprovalRequestIds,
   respondingRequestIds = EMPTY_RESPONDING_REQUEST_IDS,
   canOperateThread = false,
@@ -671,8 +673,12 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const screenReaderAnnouncements = useClientSettings(
     (settings) => settings.screenReaderAnnouncements,
   );
-  const toolCallVisibility =
-    findActive && preferredToolCallVisibility === "zen" ? "hideAll" : preferredToolCallVisibility;
+  const conversationOnly = activityInDetails && !findActive;
+  const toolCallVisibility = conversationOnly
+    ? "zen"
+    : findActive && preferredToolCallVisibility === "zen"
+      ? "hideAll"
+      : preferredToolCallVisibility;
   const revealedMessageId = citationRequest?.citation.messageId ?? null;
   // Imported turns and post-steer work fold under synthetic keys, not the entries' run ids.
   const findFoldRunIds = findActive
@@ -798,7 +804,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     revealedMessageId,
   });
-  const stableRows = useStableRows(rawRows, listIdentityKey);
+  const stableRows = useStableRows(
+    conversationOnly ? rawRows.filter((row) => conversationRow(row, revealedMessageId)) : rawRows,
+    listIdentityKey,
+  );
   const [openUpdates, setOpenUpdates] = useState<ReadonlySet<string>>(() => new Set());
   const folded =
     findActive || revealedMessageId || historyControls?.gaps?.length
@@ -1604,7 +1613,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
     providerStarting,
     latestRunId: latestRun?.runId ?? null,
     liveAnswerPreview:
-      isWorking && toolCallVisibility === "zen" ? liveAnswerPreview(timelineEntries) : null,
+      !conversationOnly && isWorking && toolCallVisibility === "zen"
+        ? liveAnswerPreview(timelineEntries)
+        : null,
   };
   // Mounted in both the empty and filled timeline so a thread's first turn
   // starts from a baseline instead of a fresh, silent region.
@@ -2129,6 +2140,44 @@ function TimelineHistoryDivider({
       <span aria-hidden="true" className={rule} />
     </button>
   );
+}
+
+function conversationRow(row: MessagesTimelineRow, revealedMessageId: string | null) {
+  switch (row.kind) {
+    case "work-live":
+    case "work-toggle":
+    case "working":
+    case "thinking":
+    case "turn-fold":
+    case "attempt-fold":
+    case "viewed-images":
+      return false;
+    case "context-compaction":
+      return row.failed;
+    case "work":
+      // Final-answer filtering has already retained only requests and exceptional notices.
+      return row.groupedEntries.some(
+        (entry) =>
+          entry.itemType === "approval_request" ||
+          entry.itemType === "user_input_request" ||
+          entry.itemType === "error" ||
+          entry.tone === "error" ||
+          entry.sourceActivityKind === "runtime.error" ||
+          !!entry.questionAnswer,
+      );
+    case "message":
+    case "assistant-meta": {
+      if (row.message.id === revealedMessageId) return true;
+      const item = row.projectedItem?.item;
+      return (
+        item?.type !== "assistant_message" ||
+        item.delivery === "async" ||
+        item.phase !== "commentary"
+      );
+    }
+    default:
+      return true;
+  }
 }
 
 function isMessageRow(row: MessagesTimelineRow) {

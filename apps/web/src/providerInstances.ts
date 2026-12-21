@@ -192,12 +192,20 @@ export function providerInstanceEntriesFor(
   providers: ReadonlyArray<ServerProvider>,
   settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides">,
   projectId: ProjectId | null,
+  selected?: ProviderInstanceId | null,
 ): ReadonlyArray<ProviderInstanceEntry> {
-  return pipe(
+  const entries = pipe(
     deriveProviderInstanceEntries(providers),
     (entries) => applyProviderInstanceSettings(entries, settings, projectId),
     sortProviderInstanceEntries,
   );
+  // A saved thread still addresses its original session by provider ID. Hide
+  // the other tab for this sign-in, never the ID the composer needs to resolve.
+  if (!entries.some((entry) => entry.enabled && entry.instanceId === "codex")) return entries;
+  const legacy = "codex-astra-minimal";
+  const keepLegacy =
+    selected === legacy && entries.some((entry) => entry.instanceId === legacy && entry.enabled);
+  return entries.filter((entry) => entry.instanceId !== (keepLegacy ? "codex" : legacy));
 }
 
 function sortProviderInstanceEntries(
