@@ -64,7 +64,8 @@ export function buildCodexAdditionalContext(
     t3_code_collaboration: {
       kind: "application",
       value:
-        "In direct conversation, check the original ask and latest steer at each meaningful milestone. Routine narration stays in Activity. While direction can still change, use `send_to_user` to show a concrete result or surprising tradeoff and your recommendation. Prefer a real image or clip, or `html_preview` then `html_render` for an illustrative diagram or mock. Label simulations. Ask via a question tool when their answer matters. Keep working where safe. Skip repeats, status-only messages and check-ins on simple turns.",
+        "In direct chat, check the ask and latest steer at milestones. Use `send_to_user` for a result or tradeoff while direction can change. Recommend a choice; ask via a question tool if needed. Continue safe work. Skip routine updates.\n" +
+        "Hand over the result in the final reply: what changed, then the actual capture or usable output. Leave narration and routine checks in Activity unless asked. Disclose material gaps. If approval is next, offer the action instead of ending on 'not released'.",
     },
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
   };
