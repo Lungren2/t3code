@@ -23993,56 +23993,6 @@
   "18a6ab58f9da1ff2": "Nota de voz",
   "4efc7c2df15d2082": "Transcripción",
   "5f0a36b3db7db055": "Archivos abiertos",
-  "44b35526644a4fe0": "Reemplazar",
-  "46e650a2022f560e": "Error en la búsqueda. Inténtalo de nuevo.",
-  "7866710445f3b821": "Los resultados han cambiado. Revisa las nuevas coincidencias antes de reemplazarlas.",
-  "ab7af4a2fb1ce6f2": [
-    "No se ha cambiado nada. Comprueba si hay cambios sin guardar, contenido incompleto o modificado o archivos de solo lectura: ",
-    ["path"]
-  ],
-  "1f5923c73d452b8f": [
-    "Se han reemplazado ",
-    ["total"],
-    " coincidencias en ",
-    ["written"],
-    " archivos."
-  ],
-  "03198366cefad470": [
-    "La operación se detuvo en ",
-    ["path"],
-    ". Escrituras confirmadas: ",
-    ["written"],
-    ". Repite la búsqueda antes de volver a intentarlo."
-  ],
-  "f2fa03ec37c1ffe6": [
-    "Operación interrumpida. Escrituras confirmadas: ",
-    ["written"],
-    ". Repite la búsqueda antes de volver a intentarlo."
-  ],
-  "23ce036a1b76bda9": "Buscar y reemplazar",
-  "5f8a3e7eb86b1879": "Cerrar búsqueda",
-  "19f66e6f6041a53c": "Buscar",
-  "07a7587d61f9fd9c": "Buscar (distinguir mayúsculas y minúsculas)",
-  "3553741d1e6ae8a1": "Reemplazar por",
-  "50206e0082a047a1": [
-    "¿Guardar ",
-    ["total"],
-    " reemplazos en ",
-    ["files"],
-    " archivos en disco? No se puede deshacer esta acción desde aquí."
-  ],
-  "41c823c3173190cf": [
-    "¿Eliminar ",
-    ["total"],
-    " coincidencias de ",
-    ["files"],
-    " archivos en disco? No se puede deshacer esta acción desde aquí."
-  ],
-  "0cee0cefb270b3f9": "Confirmar reemplazo",
-  "75114f871de24dd8": "Reemplazar todo",
-  "5c245e4779e0ee42": "No se puede reemplazar mientras haya una conversación activa en el proyecto.",
-  "c00892bffe8367f4": "Resultados parciales. Acota la búsqueda para reemplazar todo.",
-  "5fdaf3cf6b0ba68b": [["total"], " coincidencias en ", ["files"], " archivos"],
   "8207c44cfda50cfe": "Solo lectura mientras trabaja un agente",
   "190ad7be53f873fe": ["Cerrar ", ["path"]],
   "4b3fa3402e809fd0": "El código ha caducado o ya se ha usado. Pide uno nuevo.",
@@ -24098,5 +24048,8 @@
   "f7aa9b7556e26187": "No hay conversación para compartir en este hilo.",
   "b39f06daac4b7137": "Compartir mediante Cove",
   "bbd98d2df4dd2d49": "Borrador privado",
-  "b739546b4aa5dfed": "Esperando respuesta"
+  "b739546b4aa5dfed": "Esperando respuesta",
+  "8e999a3e77c6d9cc": "Nuevo archivo",
+  "b746ff89419e03ef": "Nueva carpeta",
+  "5c016467edca99c9": "No se pudo crear. Comprueba el nombre y si ya existe."
 }

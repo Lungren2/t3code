@@ -15,8 +15,40 @@ export const USER_MESSAGE_MARKDOWN: MarkdownExtensions = {
   userMessage: true,
   leadingWhitespace: true,
 };
-export const ASSISTANT_MESSAGE_CLASS = "relative min-w-0 px-1 py-0.5";
-export const MESSAGE_BUBBLE_CLASS = "relative min-w-0 max-w-[80%] rounded-2xl";
+export function MessageTail({ mine = false }: { mine?: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 14 16"
+      className={cn(
+        "pointer-events-none absolute top-0 h-4 w-3.5 rtl:-scale-x-100 forced-colors:hidden",
+        mine
+          ? "-end-3 -scale-x-100 fill-group-outgoing rtl:scale-x-100"
+          : "-start-3 fill-group-incoming",
+      )}
+    >
+      <path d="M14 0H4C1 0 .5 3 2.7 4.8C8 9 12 12 12 16H14Z" />
+    </svg>
+  );
+}
+const MESSAGE_BUBBLE_CLASS = "relative min-w-0 max-w-[80%] rounded-2xl";
+export const MESSAGE_ACTIONS_CLASS =
+  "flex items-center rounded-full bg-popover p-0.5 text-popover-foreground shadow-sm ring-1 ring-border";
+export const MESSAGE_TIME_CLASS = "me-0 text-2xs leading-4 text-group-ink/90 select-none";
+export const MESSAGE_BODY_CLASS =
+  "text-inherit [--info-foreground:currentColor] [&_a]:underline! [&_a]:underline-offset-2";
+
+export function conversationBubbleClass(mine: boolean) {
+  return cn(
+    MESSAGE_BUBBLE_CLASS,
+    "conversation-bubble w-fit px-3.5 pt-1.5 pb-2 text-sm text-group-ink shadow-sm",
+    mine ? "bg-group-outgoing" : "bg-group-incoming",
+  );
+}
+export const ASSISTANT_MESSAGE_CLASS = cn(
+  conversationBubbleClass(false),
+  "max-w-[94%] [overflow-wrap:anywhere]",
+);
 export function userMessageBubbleClass({ filled = true, padded = true } = {}) {
   return cn(
     MESSAGE_BUBBLE_CLASS,

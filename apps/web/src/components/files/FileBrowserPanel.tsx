@@ -13,7 +13,7 @@ import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import { T, useGT, useMessages } from "gt-react";
-import { ChevronsDownUpIcon, ChevronsUpDownIcon, ReplaceIcon, SearchIcon } from "lucide-react";
+import { ChevronsDownUpIcon, ChevronsUpDownIcon, SearchIcon } from "lucide-react";
 import { type Ref, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -47,6 +47,7 @@ import {
 } from "./fileTreeExpansion";
 import { buildFileTreePathUpdates, shouldRebuildFileTree } from "./fileTreePathReconciliation";
 import { loadFileAncestors } from "./loadFileAncestors";
+import { CodeCreateButtons, useCodeCreation } from "./CodeCreateEntry";
 import { useDirectoryEntries } from "./useDirectoryEntries";
 import { useFileDownload } from "./useFileDownload";
 import { useProjectPathSearch } from "~/state/queries";
@@ -68,7 +69,7 @@ interface FileBrowserPanelProps {
    * loaded folders. */
   hostFolder?: boolean;
   onRefreshSelectedFile?: () => void;
-  onSearchContents?: (query: string) => void;
+  codeSidebar?: boolean;
   sidebarActions?: React.ReactNode;
   workspaceMutationId: string | null;
   answersPanelFind?: boolean;
@@ -195,7 +196,7 @@ export default function FileBrowserPanel({
   onOpenFile,
   onOpenFilePreview,
   onRefreshSelectedFile,
-  onSearchContents,
+  codeSidebar = false,
   sidebarActions,
   workspaceMutationId,
   hostFolder = false,
@@ -237,6 +238,7 @@ export default function FileBrowserPanel({
   const handledRevealRef = useRef<{ path: string; revealId: number } | null>(null);
   // Tree path of the revealed row. Folders restored or loaded later insert rows above it, so each
   // path update scrolls to it again until the user takes over the scroll position.
+  const createdFolder = useRef<string | null>(null);
   const followedRevealRef = useRef<string | null>(null);
 
   // Shadow-DOM row rects are unreliable; capture the composed contextmenu event's viewport position.
@@ -285,7 +287,7 @@ export default function FileBrowserPanel({
               : []),
             { id: "copy-path", label: gt`Copy path` },
             { id: "copy-mention", label: gt`Copy mention` },
-            ...(!onSearchContents || composerRef?.current
+            ...(!codeSidebar || composerRef?.current
               ? [{ id: "add-to-chat", label: gt`Add to chat` }]
               : []),
           ],
@@ -355,7 +357,14 @@ export default function FileBrowserPanel({
   const dragMention = createFileTreeDragMentionController(
     hostFolder ? { mentionPath: (path: string) => joinHostPath(cwd, path) } : {},
   );
+  const creation = useCodeCreation(environmentId, cwd, (parent, path, kind) => {
+    setQuery("");
+    createdFolder.current = kind === "directory" ? path + "/" : null;
+    void load(parent, true);
+    if (kind === "file") onOpenFile(path, "kept");
+  });
   const { model } = useFileTree({
+    renaming: codeSidebar ? creation.renaming : false,
     composition: {
       contextMenu: {
         triggerMode: "right-click",
@@ -367,7 +376,7 @@ export default function FileBrowserPanel({
     dragAndDrop: { canDrop: () => false },
     density: "compact",
     fileTreeSearchMode: "hide-non-matches",
-    flattenEmptyDirectories: true,
+    flattenEmptyDirectories: !codeSidebar,
     initialExpansion: "closed",
     icons: T3_PIERRE_ICONS,
     onSelectionChange: (selectedPaths) => {
@@ -406,6 +415,17 @@ export default function FileBrowserPanel({
     loadingDirectoriesRef.current = loadingDirectories;
     model.setComposition(model.getComposition());
   }, [loadingDirectories, model]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- update the imperative tree sprite when directory listings change
+  useEffect(() => {
+    if (!codeSidebar) return;
+    let current = true;
+    void import("./materialIcons").then(({ codeTreeIcons }) => {
+      if (current) model.setIcons(codeTreeIcons(treePaths));
+    });
+    return () => {
+      current = false;
+    };
+  }, [codeSidebar, model, treePaths]);
   const search = useFileTreeSearch(model);
   // Pierre restores the unfiltered tree when a search has no matches.
   const hasNoSearchMatches = search.value.trim().length > 0 && search.matchingPaths.length === 0;
@@ -587,6 +607,13 @@ export default function FileBrowserPanel({
     } else {
       return;
     }
+    const folder = createdFolder.current;
+    if (folder && model.getItem(folder)) {
+      createdFolder.current = null;
+      for (const path of model.getSelectedPaths()) model.getItem(path)?.deselect();
+      model.getItem(folder)?.select();
+      followedRevealRef.current = folder;
+    }
     if (followedRevealRef.current !== null) {
       model.scrollToPath(followedRevealRef.current, { focus: false, offset: "center" });
     }
@@ -667,9 +694,7 @@ export default function FileBrowserPanel({
   return (
     <div
       className={
-        onSearchContents
-          ? "flex min-h-0 flex-1 flex-col"
-          : "flex min-h-0 flex-1 flex-col bg-background"
+        codeSidebar ? "flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1 flex-col bg-background"
       }
       data-file-browser-panel={`${environmentId}:${cwd}`}
       data-panel-find-responder={answersPanelFind ? "" : undefined}
@@ -699,17 +724,15 @@ export default function FileBrowserPanel({
     >
       <div
         className={
-          onSearchContents
+          codeSidebar
             ? "isolate flex h-10 shrink-0 items-center gap-1 px-2"
             : "flex h-10 min-h-10 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-2 in-data-[preview-panel-mode=inline]:mb-1 in-data-[preview-panel-mode=inline]:h-9 in-data-[preview-panel-mode=inline]:min-h-9 in-data-[preview-panel-mode=inline]:border-b-transparent"
         }
         data-surface-subheader
       >
-        {!onSearchContents && (
-          <RefreshFilesButton isPending={isPending} onRefresh={handleRefresh} />
-        )}
+        {!codeSidebar && <RefreshFilesButton isPending={isPending} onRefresh={handleRefresh} />}
         <FileSearchField
-          sidebar={!!onSearchContents}
+          sidebar={codeSidebar}
           ref={searchInputRef}
           name="project-files-search"
           ariaLabel={gt`Search ${{ projectName }} files`}
@@ -717,21 +740,6 @@ export default function FileBrowserPanel({
           onValueChange={handleSearchValueChange}
           onClose={closeSearch}
         />
-        {onSearchContents && (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={gt`Replace`}
-                onClick={() => onSearchContents(query)}
-              />
-            }
-            label={gt`Replace`}
-          >
-            <ReplaceIcon className="size-3.5" />
-          </SharedTooltipTrigger>
-        )}
         {directoryPaths.length > 0 && !hostFolder ? (
           <SharedTooltipTrigger
             render={
@@ -752,6 +760,18 @@ export default function FileBrowserPanel({
             )}
           </SharedTooltipTrigger>
         ) : null}
+        {codeSidebar && (
+          <CodeCreateButtons
+            tree={model}
+            creation={creation}
+            getParent={() => {
+              const path = model.getSelectedPaths().at(-1)?.replace(/\/$/, "") ?? "";
+              return entryKindsRef.current.get(path) === "directory"
+                ? path
+                : path.slice(0, Math.max(0, path.lastIndexOf("/")));
+            }}
+          />
+        )}
         {sidebarActions}
       </div>
       {error || pathSearch.error ? (

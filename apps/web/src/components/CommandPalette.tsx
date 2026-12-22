@@ -1565,6 +1565,7 @@ function OpenCommandPaletteDialog(props: {
     if (defaultOption) startNewProject(defaultOption.environmentId, null);
   };
 
+  const codeMode = useCodeWorkspace((state) => state.returnTo !== null);
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
 
   if (projects.length > 0) {
@@ -1902,18 +1903,20 @@ function OpenCommandPaletteDialog(props: {
     },
   });
 
-  actionItems.push({
-    kind: "action",
-    value: "action:search-project-contents",
-    searchTerms: ["search project", "find in files", "grep", "content search", "text search"],
-    title: gt`Search project contents`,
-    icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
-    keepOpen: true,
-    shortcutCommand: "projectSearch.toggle",
-    run: async () => {
-      openChildSearch("content", { query, linkedThreadSearch });
-    },
-  });
+  if (!codeMode) {
+    actionItems.push({
+      kind: "action",
+      value: "action:search-project-contents",
+      searchTerms: ["search project", "find in files", "grep", "content search", "text search"],
+      title: gt`Search project contents`,
+      icon: <TextSearchIcon className={ITEM_ICON_CLASS} />,
+      keepOpen: true,
+      shortcutCommand: "projectSearch.toggle",
+      run: async () => {
+        openChildSearch("content", { query, linkedThreadSearch });
+      },
+    });
+  }
 
   if (newProjectEnvironmentOptions.length > 0) {
     actionItems.push({

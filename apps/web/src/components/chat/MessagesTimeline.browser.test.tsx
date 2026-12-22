@@ -354,7 +354,8 @@ describe("MessagesTimeline work rows", () => {
       message("Run the checks.", {}, "earlier-prompt"),
       message("Previous result.\n\n".repeat(36), { role: "assistant" }, "earlier-reply"),
       message("Start another run.", { runId }, "prompt"),
-      ...Array.from({ length: 12 }, (_, i) =>
+      // Keep the padded bubbles within one inset change of the unmeasured reply.
+      ...Array.from({ length: 10 }, (_, i) =>
         message(`Checking ${i}.`, { role: "assistant", runId }, `check-${i}`),
       ),
       work("question", {
@@ -366,7 +367,7 @@ describe("MessagesTimeline work rows", () => {
       message("Still working.", { role: "assistant", runId }, "last"),
     ];
     const initialInset = 500;
-    const shrunkInset = 275;
+    const shrunkInset = 100;
     const timeline = (inset: number) => (
       <div style={{ height: 748, width: 900, display: "flex", flexDirection: "column" }}>
         <MessagesTimeline
@@ -387,6 +388,7 @@ describe("MessagesTimeline work rows", () => {
       expect(viewport.scrollTop).toBeGreaterThan(0);
       expect(distance()).toBeLessThanOrEqual(1);
     });
+    expect(viewport.textContent).not.toContain("Previous result.");
     const shortfalls: number[] = [];
     // Scroll events dispatch a frame late, so one can read the content after the revealed reply
     // grew it but before Legend pins the end. Skip the two positions that were the end when set:
@@ -2964,4 +2966,57 @@ it("restores timeline minimap interactivity after mouse release in a thread pop-
   await vi.waitFor(() => {
     expect(rail.className).toContain("pointer-events-auto");
   });
+});
+
+it("replies to the chosen update rather than the final answer of the same run", async () => {
+  const reply = vi.fn();
+  const runId = RunId.make("run-1");
+  const updates: Entry[] = ["first", "second"].map((id) => ({
+    kind: "sent-message",
+    id,
+    createdAt: CREATED_AT,
+    runId,
+    text: id,
+  }));
+  await using screen = await renderTimeline(
+    [...updates, message("answer", { role: "assistant", runId })],
+    { onReplyToResponse: reply },
+  );
+  const bubbles = screen.container.querySelectorAll("[data-dm-bubble]");
+  expect(bubbles).toHaveLength(3);
+  const button = bubbles[1]?.querySelector<HTMLElement>('[aria-label="Reply to this response"]');
+  expect(button).toBeTruthy();
+  await click(button!);
+  expect(reply).toHaveBeenCalledWith(
+    expect.objectContaining({
+      itemId: "second",
+      citation: expect.objectContaining({ messageId: "second", text: "second" }),
+    }),
+  );
+});
+it("keeps a reply open until recycled and expands its preview on return", async () => {
+  setup();
+  const props = baseProps();
+  const initial = [
+    message("Question"),
+    message("Long response paragraph.\n\n".repeat(20), { role: "assistant" }, "long"),
+  ];
+  const timeline = (entries: Entry[]) => (
+    <div style={{ height: 404, width: 800, display: "flex", flexDirection: "column" }}>
+      <MessagesTimeline {...props} timelineEntries={entries} />
+    </div>
+  );
+  await using screen = await render(timeline(initial));
+  const body = () =>
+    screen.container.querySelector('[data-message-id="long"] [data-reply-collapsed]');
+  await expect.element(screen.getByRole("button", { name: "Show less" })).toBeVisible();
+  expect(body()?.getAttribute("data-reply-collapsed")).toBe("false");
+  const later = Array.from({ length: 65 }, (_, i) => message("Follow-up " + i, {}, "later-" + i));
+  await screen.rerender(timeline([...initial, ...later]));
+  void props.listRef.current!.scrollToEnd({ animated: false });
+  await vi.waitFor(() => expect(body()).toBeNull());
+  void props.listRef.current!.scrollToIndex({ index: 0, animated: false });
+  await vi.waitFor(() => expect(body()?.getAttribute("data-reply-collapsed")).toBe("true"));
+  await screen.getByRole("button", { name: "Show full message" }).click();
+  expect(body()?.getAttribute("data-reply-collapsed")).toBe("false");
 });

@@ -394,6 +394,24 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceFileSystemLive", (i
   });
 
   describe("writeFile", () => {
+    it.effect("creates folders and files exclusively without overwriting existing work", () =>
+      Effect.gen(function* () {
+        const workspace = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* makeTempDir;
+        const folder = { cwd, relativePath: "src", contents: "", createOnly: "directory" } as const;
+        yield* workspace.writeFile(folder);
+        yield* workspace.writeFile(folder).pipe(Effect.flip);
+        const file = { ...folder, relativePath: "src/new.ts", createOnly: "file" } as const;
+        yield* workspace.writeFile(file);
+        const target = path.join(cwd, file.relativePath);
+        expect(yield* fs.readFileString(target)).toBe("");
+        yield* fs.writeFileString(target, "keep");
+        yield* workspace.writeFile(file).pipe(Effect.flip);
+        expect(yield* fs.readFileString(target)).toBe("keep");
+      }),
+    );
     it.effect("rejects writes outside a known workspace", () =>
       Effect.gen(function* () {
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;

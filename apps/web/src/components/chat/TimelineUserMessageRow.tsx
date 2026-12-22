@@ -36,7 +36,7 @@ import {
   isImageAttachment,
   isVideoAttachment,
 } from "../../types";
-import ChatMarkdown from "../ChatMarkdown";
+import { ConversationMarkdown } from "./ConversationMarkdown";
 import {
   ArrowRightIcon,
   CalendarClockIcon,
@@ -95,8 +95,9 @@ import { WorkflowOpeningBlock } from "./WorkflowOpeningBlock";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
 import {
-  MESSAGE_HEADING_LEVEL,
-  USER_MESSAGE_MARKDOWN,
+  conversationBubbleClass,
+  MESSAGE_ACTIONS_CLASS,
+  MESSAGE_TIME_CLASS,
   userMessageBubbleClass,
   MessageAuthorHeading,
   TimelineRowTimestamp,
@@ -1086,11 +1087,14 @@ function UserTimelineRow({
   // Touch shows actions all the time, and narrow lanes have no room beside the
   // bubble, so both keep the actions on their own line.
   const floatActions = row.groupedWithNext === true && !coarsePointer;
+  const outgoing =
+    !folded && !mediaOnly && !fileCardsOnly && !audioOnly && userMessage.attribution !== "guest";
   const messageActions = (
     <div
       className={cn(
         "flex items-center justify-end gap-x-2 gap-y-0.5",
-        floatActions ? "flex-wrap" : "shrink-0",
+        outgoing && MESSAGE_ACTIONS_CLASS,
+        floatActions || outgoing ? "flex-wrap" : "shrink-0",
       )}
     >
       {folded && senderRef && canOpenSender ? (
@@ -1101,19 +1105,26 @@ function UserTimelineRow({
           <T>Open thread</T>
         </InlineButton>
       ) : null}
-      <SharedTooltipTrigger
-        render={<p className="text-muted-foreground text-xs tabular-nums" />}
-        label={formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat, m)}
-      >
-        {formatDayAwareTimestamp(
-          row.message.createdAt,
-          ctx.timestampFormat,
-          undefined,
-          undefined,
-          m,
+      {!outgoing && (
+        <SharedTooltipTrigger
+          render={<p className="text-muted-foreground text-xs tabular-nums" />}
+          label={formatChatTimestampTooltip(row.message.createdAt, ctx.timestampFormat, m)}
+        >
+          {formatDayAwareTimestamp(
+            row.message.createdAt,
+            ctx.timestampFormat,
+            undefined,
+            undefined,
+            m,
+          )}
+        </SharedTooltipTrigger>
+      )}
+      <div
+        className={cn(
+          "flex items-center gap-0.5",
+          (floatActions || outgoing) && "flex-wrap justify-end",
         )}
-      </SharedTooltipTrigger>
-      <div className={cn("flex items-center gap-0.5", floatActions && "flex-wrap justify-end")}>
+      >
         {typeof revertTurnCount === "number" && (
           <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
         )}
@@ -1145,7 +1156,7 @@ function UserTimelineRow({
     </div>
   );
   const footerActions =
-    !folded || expanded ? (
+    !outgoing && (!folded || expanded) ? (
       <div
         className={cn(
           "flex justify-end",
@@ -1218,6 +1229,8 @@ function UserTimelineRow({
               userMessage.attribution !== "guest" && !mediaOnly && !fileCardsOnly && !audioOnly,
             padded: !folded && !mediaOnly && !fileCardsOnly && !audioOnly,
           }),
+          outgoing && conversationBubbleClass(true),
+          outgoing && "[--contrast-message-foreground:var(--color-group-ink)]",
           (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
@@ -1394,6 +1407,19 @@ function UserTimelineRow({
             </div>
           </div>
         ) : null}
+        {outgoing && (
+          <div className="mt-1 flex flex-wrap items-center justify-end gap-x-2">
+            <div className={cn(ACTIONS_REVEAL_CLASS_NAME, floatActions && "@min-[37rem]:hidden")}>
+              {messageActions}
+            </div>
+            <TimelineRowTimestamp
+              createdAt={row.message.createdAt}
+              timestampFormat={ctx.timestampFormat}
+              alwaysVisible
+              className={MESSAGE_TIME_CLASS}
+            />
+          </div>
+        )}
         {floatActions ? (
           <div
             className={cn(
@@ -1580,17 +1606,15 @@ const UserMessageBody = memo(function UserMessageBody(props: {
     return null;
   }
   return (
-    <ChatMarkdown
+    <ConversationMarkdown
+      surface="thread"
+      user
       text={props.text}
       cwd={props.markdownCwd}
       threadRef={ctx.threadRef ?? undefined}
       skills={props.skills}
-      className="text-message-foreground user-message-markdown"
       lineBreaks
-      parseRawHtml={false}
-      extensions={USER_MESSAGE_MARKDOWN}
       renderContextReference={props.renderContextReference}
-      headingLevelOffset={MESSAGE_HEADING_LEVEL}
     />
   );
 });

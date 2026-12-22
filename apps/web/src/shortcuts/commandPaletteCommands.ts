@@ -6,6 +6,7 @@ import {
   isCommandPaletteMounted,
   useCommandPaletteStore,
 } from "../commandPaletteStore";
+import { useCodeWorkspace } from "../components/files/codeWorkspace";
 import { overlayModeForCommand } from "../components/CommandPalette.logic";
 import { APPEARANCE_OPTIONS, notifyThemeSaveFailure } from "../components/CommandPaletteThemeItems";
 import { toggleThemeEditorForTheme } from "../components/settings/themeEditorStore";
@@ -32,7 +33,10 @@ function isCommandPaletteShortcutEvent(event: KeyboardEvent): boolean {
 const toggleOverlay =
   (command: Parameters<typeof overlayModeForCommand>[0]): CommandHandler =>
   (event) => {
-    const mode = overlayModeForCommand(command);
+    const mode =
+      command === "projectSearch.toggle" && useCodeWorkspace.getState().returnTo !== null
+        ? "files"
+        : overlayModeForCommand(command);
     if (mode === null) return false;
     consume(event);
     if (event.repeat) return;

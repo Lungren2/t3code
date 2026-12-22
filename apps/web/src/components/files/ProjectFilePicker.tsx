@@ -18,6 +18,7 @@ import {
   groupMatchRanges,
   PROJECT_FILE_PICKER_RESULT_LIMIT,
 } from "./ProjectFilePicker.logic";
+import { useCodeTabs, useCodeWorkspace } from "./codeWorkspace";
 import { useProjectFilePickerQuery } from "./projectFilesQueryState";
 
 interface ProjectFilePickerProps {
@@ -83,6 +84,7 @@ function EmptyProjectFilePicker() {
 
 function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveProjectTarget }) {
   const { target } = props;
+  const tabs = useCodeTabs(target.environmentId, target.cwd);
   const gt = useGT();
   const messages = useMessages();
   const [query, setQuery] = useState("");
@@ -119,7 +121,8 @@ function OpenProjectFilePicker(props: ProjectFilePickerProps & { target: ActiveP
     ),
     icon: <PierreEntryIcon pathValue={match.path} kind="file" theme={resolvedTheme} />,
     run: async () => {
-      useRightPanelStore.getState().openFile(target.threadRef, match.path);
+      if (useCodeWorkspace.getState().returnTo !== null) tabs.open(match.path);
+      else useRightPanelStore.getState().openFile(target.threadRef, match.path);
     },
   }));
 

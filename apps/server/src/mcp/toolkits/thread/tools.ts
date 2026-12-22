@@ -19,6 +19,7 @@ import {
   ThreadGroup,
   GroupChatMentions,
   GroupIntroductionExamples,
+  TurnItemId,
   GroupWorkItem,
   ThreadTitlePolicyChange,
   ThreadId,
@@ -162,6 +163,10 @@ const GroupChatTool = Tool.make("t3_group_chat", {
     replyAfter: Schema.optional(TrimmedNonEmptyString).annotate({
       description:
         "For shared replies, pass conversation.replyAfter from a fresh read of replyTo when present.",
+    }),
+    shareItemId: Schema.optional(TurnItemId).annotate({
+      description:
+        "Group post only. With permission to share, attach your completed html_render or proposed plan by turn item ID. Never expose private work. Include a caption in text.",
     }),
     exampleIds: Schema.optional(GroupIntroductionExamples),
     mentions: Schema.optional(GroupChatMentions),

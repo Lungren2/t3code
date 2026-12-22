@@ -1,3 +1,5 @@
+import { htmlRenderFromToolItem } from "@t3tools/shared/toolOutput";
+import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
 import type { GroupBriefingReader } from "./GroupBriefing.ts";
 import { dmNameFor } from "./DmIdentity.ts";
 import {
@@ -6,6 +8,8 @@ import {
   ThreadId,
   GroupChatError,
   GroupChatMessage,
+  type GroupMessageOutput,
+  type TurnItemId,
   ChatImageAttachment,
   GROUP_CHAT_MESSAGE_MAX_CHARS,
   type GroupVoiceNote,
@@ -424,6 +428,26 @@ const deliver = Effect.fn("GroupChat.deliver")(function* (
   return true;
 });
 
+const resolveSharedOutput = Effect.fn("GroupChat.resolveSharedOutput")(function* (
+  threads: Threads,
+  threadId: ThreadId,
+  itemId: TurnItemId,
+) {
+  const { item } = yield* threads
+    .getTurnItem({ threadId, itemId })
+    .pipe(Effect.mapError(() => error("Output unavailable.")));
+  if (item && item.threadId === threadId && item.status === "completed") {
+    if (item.type === "proposed_plan" && !item.streaming && item.markdown.trim())
+      return { kind: "plan", markdown: item.markdown } as const;
+    if (item.type === "dynamic_tool") {
+      const html = htmlRenderFromToolItem(item);
+      if (html && threadHtmlRenderAttachmentIds(threadId, [item]).includes(html.attachmentId))
+        return { kind: "html", ...html } as const;
+    }
+  }
+  return yield* error("Only your own completed HTML renders and proposed plans can be shared.");
+});
+
 const applyChat = Effect.fn("GroupChat.apply")(function* (
   sql: Sql,
   threads: Threads,
@@ -574,6 +598,12 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
   const editId = action.type === "previewEdit" ? action.id : edit?.id;
   if (editId && actorId !== undefined) return yield* error("Only a user can edit a message.");
   const original = editId ? yield* findMessage(sql, room, editId) : undefined;
+  let output: GroupMessageOutput | undefined;
+  if (action.type === "post" && action.shareItemId) {
+    if (!actor || !("groupId" in room) || edit || !action.text.trim())
+      return yield* error("Only a member can share its own output in a new group post.");
+    output = yield* resolveSharedOutput(threads, actor.id, action.shareItemId);
+  }
   if (original?.introduction)
     return yield* error(
       "Use /member to change this member's responsibility without rewriting the introduction.",
@@ -730,6 +760,7 @@ const applyChat = Effect.fn("GroupChat.apply")(function* (
           );
       }
       const payload: GroupChatMessage = {
+        ...(output && { output }),
         ...(voice && { voice }),
         ...(joining
           ? {

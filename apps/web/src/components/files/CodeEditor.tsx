@@ -7,15 +7,14 @@ import { observeResize } from "~/lib/observeResize";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useSidebarMobile, useSidebar } from "../ui/sidebar";
 import { Button } from "../ui/button";
+
 import { useCodeBuffers } from "./codeBuffers";
 import { editKey } from "./codeEditDraft";
 import { useCodeTabs, useCodeWorkspace } from "./codeWorkspace";
 
+const CodeTabIcon = lazy(() => import("./CodeTabIcon"));
 const FilePreviewPanel = lazy(() => import("./FilePreviewPanel"));
 const FileBrowserPanel = lazy(() => import("./FileBrowserPanel"));
-const CodeSearch = lazy(() =>
-  import("./CodeSearch").then((module) => ({ default: module.CodeSearch })),
-);
 
 function FileTab({
   environmentId,
@@ -71,7 +70,9 @@ function FileTab({
         }
         onClick={() => open(path)}
       >
-        <FileCode2Icon />
+        <Suspense fallback={<FileCode2Icon />}>
+          <CodeTabIcon path={path} />
+        </Suspense>
         <span className="max-w-44 truncate">{duplicate ? path : name}</span>
       </Button>
       {dirty ? (
@@ -162,7 +163,6 @@ function Workspace(props: Props) {
   const host = useCodeWorkspace((s) => s.explorer);
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const { toggleSidebar, open } = useSidebar();
-  const [search, setSearch] = useState<string | null>(null);
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const onPendingChange = useStableCallback((path: string, value: boolean) =>
     setPending((previous) => {
@@ -173,8 +173,8 @@ function Workspace(props: Props) {
       return next;
     }),
   );
-  const openFile = (path: string, line?: number) => {
-    tabs.open(path, line);
+  const openFile = (path: string) => {
+    tabs.open(path);
     if (isMobile) setOpenMobile(false);
   };
   return (
@@ -182,26 +182,16 @@ function Workspace(props: Props) {
       {host &&
         createPortal(
           <Suspense fallback={null}>
-            {search !== null ? (
-              <CodeSearch
-                environmentId={environmentId}
-                cwd={cwd}
-                onOpen={openFile}
-                initialQuery={search}
-                onClose={() => setSearch(null)}
-              />
-            ) : (
-              <FileBrowserPanel
-                environmentId={environmentId}
-                cwd={cwd}
-                projectName={projectName}
-                selectedPath={tabs.active}
-                selectedPathRevealId={tabs.revision}
-                onOpenFile={(path) => openFile(path)}
-                onSearchContents={setSearch}
-                workspaceMutationId={workspaceMutationId}
-              />
-            )}
+            <FileBrowserPanel
+              environmentId={environmentId}
+              cwd={cwd}
+              projectName={projectName}
+              selectedPath={tabs.active}
+              selectedPathRevealId={tabs.revision}
+              onOpenFile={(path) => openFile(path)}
+              codeSidebar
+              workspaceMutationId={workspaceMutationId}
+            />
           </Suspense>,
           host,
         )}
@@ -217,7 +207,6 @@ function Workspace(props: Props) {
               revealRequestId={tabs.revision}
               onOpenFile={(path) => openFile(path)}
               onNavigateFolder={() => {
-                setSearch(null);
                 if (!open || isMobile) toggleSidebar();
               }}
               folderTrail={undefined}
@@ -233,7 +222,6 @@ function Workspace(props: Props) {
               variant="outline"
               size="sm"
               onClick={() => {
-                setSearch(null);
                 if (!open || isMobile) toggleSidebar();
                 else host?.querySelector<HTMLInputElement>("input")?.focus();
               }}

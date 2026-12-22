@@ -55,6 +55,8 @@ On web and desktop, drag a thread in **Active** to change its position. When a t
 
 ### Thread groups (beta)
 
+A group post can include a diagram, a Markdown preview, or an explicitly shared plan or HTML visualization. A member can attach its own completed plan or HTML render to a caption using `shareItemId` on a group post. Sharing the result does not give the room control of the originating thread. HTML visualizations reference the original attachment, so deleting the source can make the visualization unavailable. Live MCP apps stay in their thread.
+
 Enable **Settings → Labs → Thread groups** for each machine. The setting belongs to the machine, so web, desktop, and mobile all follow it. A group keeps threads with a shared goal together in the sidebar. Its threads can be in different projects and on different machines.
 
 On web and desktop, groups start collapsed. Click a group to open its conversation and show its threads. Opening another group collapses the others unless you hold Shift while clicking. Click an expanded heading again to collapse it. The group shows its latest message. A member can show its current activity below its title, or its latest group post when there’s no activity to show. Private replies never appear in group previews. Group messages stay on the machine where you post them.

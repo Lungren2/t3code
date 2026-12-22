@@ -23824,50 +23824,6 @@
   "18a6ab58f9da1ff2": "Röstmeddelande",
   "4efc7c2df15d2082": "Transkription",
   "5f0a36b3db7db055": "Öppna filer",
-  "44b35526644a4fe0": "Ersätt",
-  "46e650a2022f560e": "Sökningen misslyckades. Försök igen.",
-  "7866710445f3b821": "Resultaten har ändrats. Granska de nya träffarna innan du ersätter dem.",
-  "ab7af4a2fb1ce6f2": [
-    "Inget ändrades. Kontrollera om det finns osparade ändringar, ofullständigt eller ändrat innehåll eller skrivskyddade filer: ",
-    ["path"]
-  ],
-  "1f5923c73d452b8f": ["Ersatte ", ["total"], " träffar i ", ["written"], " filer."],
-  "03198366cefad470": [
-    "Stoppade vid ",
-    ["path"],
-    ". Bekräftade skrivningar: ",
-    ["written"],
-    ". Sök på nytt innan du försöker igen."
-  ],
-  "f2fa03ec37c1ffe6": [
-    "Åtgärden avbröts. Bekräftade skrivningar: ",
-    ["written"],
-    ". Sök på nytt innan du försöker igen."
-  ],
-  "23ce036a1b76bda9": "Sök och ersätt",
-  "5f8a3e7eb86b1879": "Stäng sökningen",
-  "19f66e6f6041a53c": "Sök",
-  "07a7587d61f9fd9c": "Sök (skiftlägeskänsligt)",
-  "3553741d1e6ae8a1": "Ersätt med",
-  "50206e0082a047a1": [
-    "Spara ",
-    ["total"],
-    " ersättningar i ",
-    ["files"],
-    " filer på disken? Det går inte att ångra åtgärden här."
-  ],
-  "41c823c3173190cf": [
-    "Ta bort ",
-    ["total"],
-    " träffar från ",
-    ["files"],
-    " filer på disken? Det går inte att ångra åtgärden här."
-  ],
-  "0cee0cefb270b3f9": "Bekräfta ersättning",
-  "75114f871de24dd8": "Ersätt alla",
-  "5c245e4779e0ee42": "Ersätt är inte tillgängligt medan en konversation pågår i projektet.",
-  "c00892bffe8367f4": "Ofullständiga resultat. Begränsa sökningen för att ersätta alla träffar.",
-  "5fdaf3cf6b0ba68b": [["total"], " träffar i ", ["files"], " filer"],
   "8207c44cfda50cfe": "Skrivskyddat medan en agent arbetar",
   "190ad7be53f873fe": ["Stäng ", ["path"]],
   "4b3fa3402e809fd0": "Koden har gått ut eller har redan använts. Be om en ny.",
@@ -23923,5 +23879,8 @@
   "f7aa9b7556e26187": "Det finns inget samtal att dela i tråden.",
   "b39f06daac4b7137": "Dela via Cove",
   "bbd98d2df4dd2d49": "Privat utkast",
-  "b739546b4aa5dfed": "Väntar på svar"
+  "b739546b4aa5dfed": "Väntar på svar",
+  "8e999a3e77c6d9cc": "Ny fil",
+  "b746ff89419e03ef": "Ny mapp",
+  "5c016467edca99c9": "Det gick inte att skapa. Kontrollera namnet och om det redan finns."
 }

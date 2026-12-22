@@ -543,6 +543,7 @@ export const WS_METHODS = {
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsEditFile: "projects.editFile",
+  projectsCreateEntry: "projects.createEntry",
   projectsWriteFile: "projects.writeFile",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
@@ -1837,6 +1838,16 @@ const WsProjectsEditFileRpc = Rpc.make(WS_METHODS.projectsEditFile, {
   error: Schema.Union([ProjectEditFileError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsCreateEntryRpc = Rpc.make(WS_METHODS.projectsCreateEntry, {
+  payload: Schema.Struct({
+    cwd: ProjectWriteFileInput.fields.cwd,
+    relativePath: ProjectWriteFileInput.fields.relativePath,
+    kind: Schema.Literals(["file", "directory"]),
+  }),
+  success: ProjectWriteFileResult,
+  error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   payload: ProjectWriteFileInput,
   success: ProjectWriteFileResult,
@@ -2950,6 +2961,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
   WsProjectsEditFileRpc,
+  WsProjectsCreateEntryRpc,
   WsProjectsWriteFileRpc,
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,

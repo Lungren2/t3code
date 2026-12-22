@@ -149,7 +149,7 @@ export class WorkspaceFileSystem extends Context.Service<
     >;
     /** Writes inside a known workspace only. */
     readonly writeFile: (
-      input: ProjectWriteFileInput,
+      input: ProjectWriteFileInput & { createOnly?: "directory" | "file" },
     ) => Effect.Effect<
       ProjectWriteFileResult,
       | WorkspaceFileSystemError
@@ -652,6 +652,27 @@ export const make = Effect.gen(function* () {
     yield* knownWorkspaces.assertContains(input.cwd);
     const target = yield* resolveWriteTarget(input);
     const realTargetPath = target.realTargetPath;
+    if (input.createOnly) {
+      // Never truncate an existing entry or recreate a parent removed since selection.
+      const directory = input.createOnly === "directory";
+      yield* Effect.tryPromise({
+        try: async () => {
+          if (directory) await NodeFSP.mkdir(realTargetPath);
+          else await NodeFSP.writeFile(realTargetPath, "", { flag: "wx" });
+        },
+        catch: (cause) =>
+          new WorkspaceFileSystemOperationError({
+            workspaceRoot: input.cwd,
+            relativePath: input.relativePath,
+            resolvedPath: realTargetPath,
+            operationPath: realTargetPath,
+            operation: directory ? "make-directory" : "write-file",
+            cause,
+          }),
+      });
+      yield* workspaceEntries.refresh(input.cwd);
+      return { relativePath: target.relativePath };
+    }
     const replacesFile = yield* fileSystem
       .exists(realTargetPath)
       .pipe(Effect.orElseSucceed(() => false));

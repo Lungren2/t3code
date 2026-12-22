@@ -5,6 +5,7 @@ import { expect, it } from "@effect/vitest";
 import {
   DEFAULT_GROUP_COORDINATION,
   ChatAttachmentId,
+  TurnItemId,
   MessageId,
   RunAttemptId,
   ThreadId,
@@ -23,7 +24,11 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as Option from "effect/Option";
 import * as TestClock from "effect/testing/TestClock";
-import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
+import {
+  createAttachmentId,
+  createPendingAttachmentId,
+  resolveAttachmentPath,
+} from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import migration from "../persistence/Migrations/136_GroupChat.ts";
@@ -1234,6 +1239,91 @@ it.effect(
       expect(copy.text).toBe(edited.text);
       expect(yield* Effect.isFailure(act({ type: "previewEdit", id: edited.id }))).toBe(true);
     }).pipe(Effect.provide(groupLayer)),
+);
+
+it.effect("shares only the selected completed output from the posting member", () =>
+  Effect.gen(function* () {
+    const sql = yield* groupTables;
+    const room = { groupId: "studio" };
+    const a = ThreadId.make("a");
+    const shell = {
+      id: a,
+      title: "A",
+      group: { id: room.groupId, name: "Studio" },
+      archivedAt: null,
+      deletedAt: null,
+    };
+    yield* sql`INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) VALUES(${a},${JSON.stringify(shell)})`;
+    const reference = {
+      attachmentId: createAttachmentId(a, "html")!,
+      title: "Result",
+      height: 320,
+      heights: [[480, 320]],
+    };
+    const tool = {
+      type: "dynamic_tool",
+      threadId: a,
+      status: "completed",
+      toolName: "mcp__t3-code__html_render",
+      output: [{ type: "text", text: JSON.stringify({ htmlRender: reference }) }],
+    };
+    const post = (item: unknown, id: string) =>
+      groupChat(
+        sql,
+        {
+          getThreadShell: () => Effect.succeed(shell),
+          getTurnItem: () => Effect.succeed({ item }),
+        } as unknown as Parameters<typeof groupChat>[1],
+        {
+          room,
+          action: {
+            type: "post",
+            id,
+            shareItemId: TurnItemId.make("source"),
+            text: "Caption",
+            mentions: [],
+          },
+        },
+        a,
+      );
+    for (const item of [
+      { ...tool, status: "running" },
+      { ...tool, threadId: "other" },
+      { ...tool, toolName: "another_tool" },
+      {
+        ...tool,
+        output: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              htmlRender: { ...reference, attachmentId: createAttachmentId("other", "html") },
+            }),
+          },
+        ],
+      },
+    ]) {
+      expect(yield* Effect.isFailure(post(item, "invalid"))).toBe(true);
+    }
+    yield* post(tool, "chart");
+    yield* post(
+      {
+        type: "proposed_plan",
+        threadId: a,
+        status: "completed",
+        markdown: "# Plan",
+        streaming: false,
+      },
+      "plan",
+    );
+    const result = yield* groupChat(sql, {} as Parameters<typeof groupChat>[1], {
+      room,
+      action: { type: "read", omitWork: true },
+    });
+    expect(result.messages.map((m) => m.output)).toEqual([
+      { kind: "html", ...reference },
+      { kind: "plan", markdown: "# Plan" },
+    ]);
+  }).pipe(Effect.provide(groupLayer)),
 );
 
 it.effect("stars only accessible sources in the intended inbox, without copying or waking", () =>

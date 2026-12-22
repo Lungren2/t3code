@@ -330,6 +330,8 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           groupChat(sql, threads, request, caller.id).pipe(
             Effect.mapError((e) => invalid(e.message)),
           );
+        if (input.shareItemId && (input.action !== "post" || input.room === "inbox" || !input.text))
+          return yield* invalid("Share an output with a caption in a group post.");
         if (input.handoffScope && (input.action !== "post" || input.room === "inbox"))
           return yield* invalid("Use a group post for a handoff.");
         if (input.action === "favorite" || input.action === "unfavorite") {
@@ -477,6 +479,7 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             id,
             text: input.text ?? "",
             exampleIds: input.exampleIds,
+            shareItemId: input.shareItemId,
             handoffScope: input.handoffScope,
             mentions,
             ...(input.replyTo ? { reply: { room, id: input.replyTo } } : {}),

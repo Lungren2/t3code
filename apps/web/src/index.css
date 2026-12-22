@@ -2422,6 +2422,47 @@ code {
 
 /* Markdown assumes inline images — GitHub comments lay button images out in a row — and the
    Tailwind preflight's block-level img would stack them one per line. */
+/* Width follows what Markdown actually rendered, including blocks that arrive
+   mid-stream. Keep controls inside the lane instead of reserving an empty rail. */
+.conversation-bubble:has(
+  :is(
+    .chat-markdown-codeblock,
+    .chat-markdown-table-container,
+    .chat-markdown :is(img, video, audio, pre, [data-markdown-math="block"]),
+    [data-group-images],
+    [data-chat-markdown-artifact-template]
+  )
+) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  & .conversation-caption > :first-child {
+    width: 100%;
+  }
+}
+.conversation-room-column:has(
+  :is(
+    [data-group-output],
+    [data-group-images],
+    .chat-markdown-codeblock,
+    .chat-markdown-table-container,
+    .chat-markdown :is(img, video, audio, pre, [data-markdown-math="block"]),
+    [data-chat-markdown-artifact-template]
+  )
+) {
+  flex: 1 1 0%;
+  max-width: none;
+  & [data-message-actions] {
+    position: static;
+    translate: none;
+    transform: none;
+    display: flex;
+    justify-content: flex-end;
+    padding-inline: 0;
+    margin-top: 0.25rem;
+  }
+}
+
 .chat-markdown img {
   display: inline-block;
 }

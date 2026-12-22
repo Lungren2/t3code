@@ -392,3 +392,66 @@ it("sends only the inline mentions still in the editor after editing mid-sentenc
   expect(screen.getByRole("article").element().textContent).toContain(sent.text);
   expect(open).toHaveBeenCalledWith(reviewer.id);
 });
+it("gives a group diagram room and keeps its caption and plan interactive", async () => {
+  const { environmentId } = makeThreadFixture();
+
+  const writer = ThreadId.make("writer");
+  const message: GroupChatMessage = {
+    id: "diagram",
+    seq: 1,
+    at: Date.UTC(2026, 11, 22, 9),
+    author: { threadId: writer, title: "Studio" },
+    text: [
+      "**What happens when you create a file?**",
+      "",
+      "```mermaid",
+      "flowchart LR",
+      " A[Choose folder] --> B[Name inline]",
+      " B -->|Enter| C{Exists?}",
+      " C -->|No| D[Open in Code]",
+      " C -->|Yes| E[Keep existing file]",
+      " B -->|Esc| F[Cancel]",
+      "```",
+    ].join("\n"),
+    mentions: [],
+    undelivered: [],
+    reactions: [],
+    output: {
+      kind: "plan",
+      markdown:
+        "# Explorer checks\n\n- Create a file inside the selected folder.\n- Cancel with Escape and confirm nothing was written.\n- Try an existing name and verify the original survives.",
+    },
+  };
+  const row = (post: GroupChatMessage, width: number) => (
+    <div style={{ width, padding: 16 }} className="bg-background text-foreground">
+      <ConversationMessage
+        environmentId={environmentId}
+        message={post}
+        sender={undefined}
+        names={new Map([[writer, "Studio"]])}
+        group
+        onOpen={vi.fn()}
+        react={vi.fn()}
+        onReply={vi.fn()}
+        onPrivate={vi.fn()}
+        onForward={vi.fn()}
+        onJump={vi.fn()}
+      />
+    </div>
+  );
+  await using screen = await render(row(message, 880));
+  await expect
+    .element(screen.getByRole("button", { name: "Expand diagram" }), { timeout: 15000 })
+    .toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Plan actions" })).toBeVisible();
+  const caption = screen.container.querySelector(".conversation-bubble")!;
+  const output = screen.container.querySelector("[data-group-output]")!;
+  expect(output.closest(".conversation-bubble")).toBeNull();
+  expect(caption.clientWidth).toBeGreaterThan(740);
+  expect(output.clientWidth).toBeGreaterThan(740);
+  await screen.rerender(row({ ...message, text: "```markdown\n# Explorer preview\n```" }, 360));
+  await screen.getByRole("button", { name: "Show rendered markdown" }).click();
+  await expect.element(screen.getByRole("heading", { name: "Explorer preview" })).toBeVisible();
+  const article = screen.getByRole("article").element();
+  expect(article.scrollWidth).toBeLessThanOrEqual(article.clientWidth + 1);
+});

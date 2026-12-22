@@ -19,11 +19,14 @@ import { groupMessageCaption } from "./groupMessageCaption";
 import { VoiceNote, VoiceNoteLabel } from "./VoiceNote";
 import { useChatCommand } from "./useGroupChat";
 import { GROUP_MENTION_KIND, groupMentionMarkdown } from "./inlineMentions";
-import ChatMarkdown from "../ChatMarkdown";
+import { HtmlRenderFrame } from "../chat/HtmlRenderFrame";
+import { ProposedPlanCard } from "../chat/ProposedPlanCard";
+import { ConversationMarkdown } from "../chat/ConversationMarkdown";
 import {
-  MESSAGE_BUBBLE_CLASS,
-  MESSAGE_HEADING_LEVEL,
-  USER_MESSAGE_MARKDOWN,
+  MessageTail,
+  conversationBubbleClass,
+  MESSAGE_ACTIONS_CLASS,
+  MESSAGE_TIME_CLASS,
   TimelineRowTimestamp,
 } from "../chat/TimelineRowParts";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -163,7 +166,10 @@ export function GroupImages({
   const images = attachments.map((image, index) => ({ ...image, previewUrl: urls[index] ?? "" }));
   const single = images.length === 1;
   return (
-    <div className={cn("mb-1 grid max-w-full gap-1", single ? "w-fit" : "w-80 grid-cols-2")}>
+    <div
+      data-group-images=""
+      className={cn("mb-1 grid max-w-full gap-1", single ? "w-fit" : "w-80 grid-cols-2")}
+    >
       {images.map((image) =>
         image.previewUrl ? (
           <button
@@ -510,7 +516,7 @@ export function ConversationMessage({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={spring.slow}
         className={cn(
-          "flex min-w-0 max-w-[calc(100%-8rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
+          "conversation-room-column flex min-w-0 max-w-[calc(100%-8rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
           mine
             ? "origin-bottom-right items-end rtl:origin-bottom-left"
             : "origin-bottom-left items-start rtl:origin-bottom-right",
@@ -518,24 +524,13 @@ export function ConversationMessage({
       >
         <div
           className={cn(
-            MESSAGE_BUBBLE_CLASS,
-            "group/msg w-fit max-w-full px-3.5 pt-1.5 text-sm text-group-ink shadow-sm",
-            emojis.length ? "pb-3" : "pb-2",
-            mine ? "rounded-se-none bg-group-outgoing" : "rounded-ss-none bg-group-incoming",
+            conversationBubbleClass(mine),
+            "group/msg max-w-full",
+            emojis.length && "pb-3",
+            mine ? "rounded-se-none" : "rounded-ss-none",
           )}
         >
-          <svg
-            aria-hidden
-            viewBox="0 0 14 16"
-            className={cn(
-              "pointer-events-none absolute top-0 h-4 w-3.5 rtl:-scale-x-100 forced-colors:hidden",
-              mine
-                ? "-end-3 -scale-x-100 fill-group-outgoing rtl:scale-x-100"
-                : "-start-3 fill-group-incoming",
-            )}
-          >
-            <path d="M14 0H4C1 0 .5 3 2.7 4.8C8 9 12 12 12 16H14Z" />
-          </svg>
+          <MessageTail mine={mine} />
           <h3 className={cn("max-w-full truncate text-xs/5 font-semibold", tone)}>
             {sender ? (
               <GroupSender thread={sender} onOpen={onOpen} />
@@ -583,7 +578,7 @@ export function ConversationMessage({
             <GroupImages environmentId={environmentId} attachments={message.attachments} />
           )}
           {message.voice && <VoiceNote voice={message.voice} messageId={message.id} />}
-          <div className="flex min-w-0 flex-wrap items-end gap-x-2">
+          <div className="conversation-caption flex min-w-0 flex-wrap items-end gap-x-2">
             <div className="min-w-0 max-w-full">
               {!inline && message.mentionAll && (
                 <span className={cn("me-1", mentionClass, senderTone(null))}>@all</span>
@@ -603,7 +598,9 @@ export function ConversationMessage({
                   </button>
                 ))}
               {caption && !message.imageOnly && (inline || !message.mentionOnly) && (
-                <ChatMarkdown
+                <ConversationMarkdown
+                  surface="room"
+                  user={mine}
                   text={inline ? groupMentionMarkdown(caption, spans) : caption}
                   renderContextReference={
                     inline
@@ -621,15 +618,7 @@ export function ConversationMessage({
                         }
                       : undefined
                   }
-                  cwd={undefined}
                   lineBreaks
-                  parseRawHtml={false}
-                  className={cn(
-                    "text-inherit [--info-foreground:currentColor] [&_a]:underline! [&_a]:underline-offset-2",
-                    mine && "user-message-markdown",
-                  )}
-                  extensions={mine ? USER_MESSAGE_MARKDOWN : undefined}
-                  headingLevelOffset={MESSAGE_HEADING_LEVEL}
                 />
               )}
               {group && room && "groupId" in room && message.exampleIds?.length ? (
@@ -673,7 +662,7 @@ export function ConversationMessage({
               <TimelineRowTimestamp
                 createdAt={new Date(message.at).toISOString()}
                 timestampFormat={timestampFormat}
-                className="me-0 text-2xs leading-4 text-group-ink/90 select-none"
+                className={MESSAGE_TIME_CLASS}
                 alwaysVisible
                 timeOnly
               />
@@ -684,6 +673,7 @@ export function ConversationMessage({
           </div>
           <div
             role="group"
+            data-message-actions=""
             aria-label={gt`React, reply or forward`}
             className={cn(
               "absolute top-1/2 -translate-y-1/2 px-1 transition-[opacity,scale] duration-(--spring-fast-exit) ease-out motion-reduce:transition-opacity",
@@ -696,12 +686,7 @@ export function ConversationMessage({
                 : "start-full origin-left rtl:origin-right",
             )}
           >
-            <div
-              className={cn(
-                "flex items-center rounded-full bg-popover p-0.5 text-popover-foreground shadow-sm ring-1 ring-border",
-                mine && "flex-row-reverse",
-              )}
-            >
+            <div className={cn(MESSAGE_ACTIONS_CLASS, mine && "flex-row-reverse")}>
               <Menu>
                 <MenuTrigger
                   render={
@@ -822,6 +807,25 @@ export function ConversationMessage({
             </motion.div>
           )}
         </AnimatePresence>
+        {message.output && (
+          <div data-group-output="" className="mt-2 w-full min-w-0">
+            {message.output.kind === "html" ? (
+              <HtmlRenderFrame
+                key={message.output.attachmentId}
+                environmentId={environmentId}
+                htmlRender={message.output}
+                threadRef={undefined}
+              />
+            ) : (
+              <ProposedPlanCard
+                environmentId={environmentId}
+                planMarkdown={message.output.markdown}
+                cwd={undefined}
+                workspaceRoot={undefined}
+              />
+            )}
+          </div>
+        )}
       </motion.div>
     </article>
   );

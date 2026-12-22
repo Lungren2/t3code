@@ -163,3 +163,77 @@ describe("FileBrowserPanel", () => {
     await expect.element(search).toHaveValue("generated-");
   });
 });
+
+vi.mock("./codeProjectLock", () => ({
+  useCodeProjectLocked: () => false,
+  isCodeProjectLocked: () => false,
+}));
+vi.mock("~/state/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/state/session")>()),
+  useEnvironmentScope: () => true,
+}));
+const create = vi.hoisted(() => vi.fn());
+vi.mock("@t3tools/client-runtime/state/runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@t3tools/client-runtime/state/runtime")>()),
+  runAtomCommand: create,
+}));
+it("creates within the selected folder inline and cancels without writing", async () => {
+  using _listing = withDirectoryListing([
+    ...entries,
+    { path: "src/index.ts", kind: "file" },
+    { path: "src/App.tsx", kind: "file" },
+    { path: "package.json", kind: "file" },
+    { path: "tsconfig.json", kind: "file" },
+    { path: ".gitignore", kind: "file" },
+  ]);
+  create.mockResolvedValue({ _tag: "Success", value: { relativePath: "src/Button.tsx" } });
+  const open = vi.fn();
+  const view = () => (
+    <div style={{ width: 320, height: 320, display: "flex" }}>
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo"
+        projectName="studio"
+        selectedPath={null}
+        selectedPathRevealId={0}
+        onOpenFile={open}
+        workspaceMutationId={null}
+        codeSidebar
+      />
+    </div>
+  );
+  await using screen = await render(view());
+  await vi.waitFor(() => expect(findTreeRow("src/")).not.toBeNull());
+  findTreeRow("src/")!.click();
+  await screen.getByRole("button", { name: "New file" }).click();
+  await screen.getByRole("textbox").fill("Button.tsx");
+
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(open).toHaveBeenCalledWith("src/Button.tsx", "kept"));
+  expect(create.mock.calls.at(-1)?.[2].input).toEqual({
+    cwd: "/repo",
+    relativePath: "src/Button.tsx",
+    kind: "file",
+  });
+  directory.entries = [...directory.entries, { path: "src/Button.tsx", kind: "file" }];
+  await screen.rerender(view());
+  await vi.waitFor(() => expect(findTreeRow("src/Button.tsx")).not.toBeNull());
+  create.mockResolvedValueOnce({ _tag: "Success", value: { relativePath: "src/icons" } });
+  await screen.getByRole("button", { name: "New folder" }).click();
+  await screen.getByRole("textbox").fill("icons");
+  await userEvent.keyboard("{Enter}");
+  expect(create.mock.calls.at(-1)?.[2].input).toEqual({
+    cwd: "/repo",
+    relativePath: "src/icons",
+    kind: "directory",
+  });
+  directory.entries = [...directory.entries, { path: "src/icons", kind: "directory" }];
+  await screen.rerender(view());
+  await vi.waitFor(() => expect(findTreeRow("src/icons/")).not.toBeNull());
+  expect(open).toHaveBeenCalledTimes(1);
+  await screen.getByRole("button", { name: "New file" }).click();
+  await screen.getByRole("textbox").fill("cancel.ts");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(screen.getByRole("textbox")).not.toBeInTheDocument();
+  expect(create).toHaveBeenCalledTimes(2);
+});

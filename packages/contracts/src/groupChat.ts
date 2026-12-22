@@ -3,6 +3,7 @@ import {
   NonNegativeInt,
   PositiveInt,
   RunId,
+  TurnItemId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -98,7 +99,21 @@ export function groupPinStatus(target: {
     : "idle";
 }
 
+// Only resolved, displayable output crosses the room boundary. Never transport a tool
+// payload, thread capability, or MCP app bridge with a post.
+export const GroupMessageOutput = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("plan"), markdown: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("html"),
+    attachmentId: Schema.String,
+    title: Schema.String,
+    height: Schema.Number,
+    heights: Schema.optionalKey(Schema.Array(Schema.Tuple([Schema.Number, Schema.Number]))),
+  }),
+]);
+export type GroupMessageOutput = typeof GroupMessageOutput.Type;
 export const GroupChatMessage = Schema.Struct({
+  output: Schema.optional(GroupMessageOutput),
   voice: Schema.optional(GroupVoiceNote),
   id: Id,
   seq: Schema.Number,
@@ -345,6 +360,7 @@ export const GroupChatInput = Schema.Struct({
     }),
     Schema.Struct({
       type: Schema.Literal("post"),
+      shareItemId: Schema.optional(TurnItemId),
       voice: Schema.optional(GroupVoiceNote),
       exampleIds: Schema.optional(GroupIntroductionExamples),
       handoffScope: Schema.optional(Id),

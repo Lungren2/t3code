@@ -28,6 +28,12 @@ export function chatMessage(m: GroupChatMessage, mode: "list" | "full" | "reply"
     handoffScope: m.handoffScope,
     introduction: m.introduction,
     exampleIds: m.exampleIds,
+    output:
+      m.output?.kind === "html"
+        ? { kind: "html", title: m.output.title }
+        : m.output
+          ? { kind: "plan", markdown: full ? m.output.markdown : undefined }
+          : undefined,
     author: m.author.title.slice(0, 80),
     ...(mode !== "list" && {
       authorKind: m.author.threadId === null ? "human" : "agent",

@@ -184,14 +184,40 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
+// Read only on mount: recycling a row, not merely crossing the viewport edge,
+// is what turns an older reply into a preview. Never resize a mounted reader.
+function createReplyHistory() {
+  const passed = new Set<string>();
+  let firstId: string | undefined;
+  let previousStart: string | undefined;
+  return {
+    has: (id: string) => passed.has(id),
+    record(rows: readonly MessagesTimelineRow[], start: number) {
+      if (start < 0 || !rows.length) return;
+      const boundary = rows[start]?.id;
+      if (firstId === rows[0]?.id && previousStart === boundary) return;
+      const prepended = firstId !== rows[0]?.id;
+      firstId = rows[0]?.id;
+      previousStart = boundary;
+      for (let i = start - 1; i >= 0; i--) {
+        const row = rows[i];
+        if (!row || (!prepended && passed.has(row.id))) break;
+        passed.add(row.id);
+      }
+    },
+  };
+}
+
 function timelineListStateFor(identity: string): {
   readonly identity: string;
+  readonly replyHistory: ReturnType<typeof createReplyHistory>;
   readonly rememberedPosition: RememberedTimelinePosition | undefined;
   readonly workGroupViewState: WorkGroupViewState;
 } {
   const rememberedPosition = readTimelinePosition(identity);
   return {
     identity,
+    replyHistory: createReplyHistory(),
     rememberedPosition,
     workGroupViewState: rememberedPosition?.disclosures?.workGroupState ?? {
       scrollPositions: new Map(),
@@ -562,13 +588,14 @@ const ConversationTimeline = memo(function ConversationTimeline({
   let paintedExpandedWorkGroupIds = expandedWorkGroupIds;
   let paintedExpandedAttemptIds = expandedAttemptIds;
   const identityChanged = listState.identity !== listIdentityKey;
-  const { rememberedPosition, workGroupViewState } = identityChanged
+  const { rememberedPosition, workGroupViewState, replyHistory } = identityChanged
     ? timelineListStateFor(listIdentityKey)
     : listState;
   if (identityChanged) {
     setPlayingAudioRows(new Map());
     setListState({
       identity: listIdentityKey,
+      replyHistory,
       rememberedPosition,
       workGroupViewState,
       findOpenAtOpening: findOpen,
@@ -1038,7 +1065,13 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onManualNavigation: navigateTimeline,
   });
   const [findListReady, setFindListReady] = useState(false);
+  const recordHistory = () => {
+    const state = listRef.current?.getState();
+    if (state?.data === rows && state.startBuffered != null)
+      replyHistory.record(rows, state.startBuffered);
+  };
   const handleListLoad = () => {
+    recordHistory();
     onCitationListLoad();
     setFindListReady(true);
   };
@@ -1246,6 +1279,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const autoLoadSettleFrameRef = useRef<number | null>(null);
   const headerSizeRef = useRef(0);
   const handleListMetricsChange = useStableCallback((metrics: { readonly headerSize: number }) => {
+    recordHistory();
     headerSizeRef.current = Number.isFinite(metrics.headerSize) ? metrics.headerSize : 0;
     scheduleMinimapRefresh();
   });
@@ -1314,6 +1348,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const dispatchHistoryAutoLoadStable = useStableCallback(dispatchHistoryAutoLoad);
 
   const handleScroll = () => {
+    recordHistory();
     if (restoringThreadPosition || listRef.current?.getState?.().data !== rows) return;
     const isAtEnd = rememberPosition(liveFollowEnabled && !anchoredEndSpace);
     if (isAtEnd !== undefined && !citationPositioning) {
@@ -1548,6 +1583,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       .map((approval) => [approval.requestId, approval]),
   );
   const sharedState: TimelineRowSharedState = {
+    wasAboveBuffer: replyHistory.has,
     pendingApprovals: pendingApprovalsByRequestId,
     respondingRequestIds,
     canOperateThread,
@@ -2292,7 +2328,8 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
                 ? "pb-2"
                 : "pb-4",
         (row.kind === "message" && row.message.role === "assistant") ||
-          row.kind === "assistant-meta"
+          row.kind === "assistant-meta" ||
+          row.kind === "sent-message"
           ? "group/assistant"
           : null,
       )}
