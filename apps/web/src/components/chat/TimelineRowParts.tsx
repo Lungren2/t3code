@@ -31,6 +31,8 @@ export function MessageTail({ mine = false }: { mine?: boolean }) {
     </svg>
   );
 }
+export const CONVERSATION_COLUMN =
+  "conversation-room-column flex min-w-0 max-w-[calc(100%-5.75rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]";
 const MESSAGE_BUBBLE_CLASS = "relative min-w-0 max-w-[80%] rounded-2xl";
 export const MESSAGE_ACTIONS_CLASS =
   "flex items-center rounded-full bg-popover p-0.5 text-popover-foreground shadow-sm ring-1 ring-border";
@@ -41,13 +43,13 @@ export const MESSAGE_BODY_CLASS =
 export function conversationBubbleClass(mine: boolean) {
   return cn(
     MESSAGE_BUBBLE_CLASS,
-    "conversation-bubble w-fit px-3.5 pt-1.5 pb-2 text-sm text-group-ink shadow-sm",
+    "conversation-bubble w-fit px-3 py-1.5 text-sm text-group-ink shadow-sm",
     mine ? "bg-group-outgoing" : "bg-group-incoming",
   );
 }
 export const ASSISTANT_MESSAGE_CLASS = cn(
   conversationBubbleClass(false),
-  "max-w-[94%] [overflow-wrap:anywhere]",
+  "max-w-full [overflow-wrap:anywhere]",
 );
 export function userMessageBubbleClass({ filled = true, padded = true } = {}) {
   return cn(

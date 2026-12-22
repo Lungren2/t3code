@@ -13,7 +13,7 @@ import {
   agentWorkingDirectories,
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { T, useGT, useMessages } from "gt-react";
-import { use, useState, useSyncExternalStore, type ReactNode } from "react";
+import { use, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { findRevealRef } from "./markdownFindContext";
 import { useTallEnoughToFold } from "./useTallEnoughToFold";
 import { readAloudController } from "../../speech/readAloud";
@@ -29,11 +29,12 @@ import { McpAppFrame } from "./McpAppFrame";
 import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { FavoriteStar } from "../groupChat/FavoriteStar";
+import { quoteFrom, toggleMessage } from "../messageMotion";
 import { ForwardText } from "../groupChat/ChatActions";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
-import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "../../timestampFormat";
+import { formatChatTimestampTooltip, formatShortTimestamp } from "../../timestampFormat";
 import { readEnvironmentThreadsWithFamily, readThreadTurnItems } from "../../state/entities";
 import { useV2ItemSupport } from "../../state/v2ItemSupport";
 import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./timelineRowContext";
@@ -59,6 +60,12 @@ function ReplyBody({
   const ctx = use(TimelineRowCtx);
   const [expanded, setExpanded] = useState(() => streaming || !ctx.wasAboveBuffer?.(rowId));
   const { ref, tallEnough } = useTallEnoughToFold(!streaming);
+  const subscribe = ctx.onReplyRecycled;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Legend retains some replies after they leave its draw buffer
+  useEffect(
+    () => (tallEnough && expanded ? subscribe?.(rowId, () => setExpanded(false)) : undefined),
+    [tallEnough, expanded, subscribe, rowId],
+  );
   const reading = useSyncExternalStore(
     readAloudController.subscribe,
     () => readAloudController.getSnapshot().id === ctx.routeThreadKey + ":" + messageId,
@@ -91,7 +98,7 @@ function ReplyBody({
             variant="ghost-muted"
             aria-expanded={!collapsed}
             data-scroll-anchor-ignore
-            onClick={() => setExpanded(!expanded)}
+            onClick={(event) => toggleMessage(event.currentTarget, () => setExpanded(!expanded))}
           >
             {collapsed ? <T>Show full message</T> : <T>Show less</T>}
           </Button>
@@ -373,6 +380,7 @@ function AssistantMessageMeta({
       )}
     >
       <div
+        data-dm-actions="incoming"
         className={cn(
           MESSAGE_ACTIONS_CLASS,
           "flex-wrap gap-0.5 transition-opacity spring-fast",
@@ -421,7 +429,7 @@ function AssistantMessageMeta({
           render={<p className={cn("ms-auto tabular-nums", MESSAGE_TIME_CLASS)} />}
           label={formatChatTimestampTooltip(message.updatedAt, ctx.timestampFormat, m)}
         >
-          {formatDayAwareTimestamp(message.updatedAt, ctx.timestampFormat, undefined, undefined, m)}
+          {formatShortTimestamp(message.updatedAt, ctx.timestampFormat)}
         </SharedTooltipTrigger>
       )}
     </div>
@@ -454,6 +462,7 @@ function AssistantReplyButton({
     );
     const opening = captureAssistantMessageOpening(source ?? null, message.text);
     if (!opening) return;
+    quoteFrom(source);
     onReplyToResponse(
       responseContextRecord({
         citation: { version: 1, ...threadRef, messageId: message.id, ...opening },

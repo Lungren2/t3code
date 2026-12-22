@@ -7,7 +7,7 @@ import type {
 } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { FavoriteStar } from "./FavoriteStar";
-import { GroupAvatar, senderTone } from "./GroupAvatar";
+import { GroupAvatar, MessagePortrait, senderTone } from "./GroupAvatar";
 import { useAssetUrls } from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
 import { ExpandedImageDialog } from "../chat/ExpandedImageDialog";
@@ -23,6 +23,7 @@ import { HtmlRenderFrame } from "../chat/HtmlRenderFrame";
 import { ProposedPlanCard } from "../chat/ProposedPlanCard";
 import { ConversationMarkdown } from "../chat/ConversationMarkdown";
 import {
+  CONVERSATION_COLUMN,
   MessageTail,
   conversationBubbleClass,
   MESSAGE_ACTIONS_CLASS,
@@ -32,8 +33,6 @@ import {
 import { useClientSettings } from "../../hooks/useSettings";
 import { useGT, T } from "gt-react";
 import {
-  CheckIcon,
-  CheckCheckIcon,
   ForwardIcon,
   PencilIcon,
   ReplyIcon,
@@ -52,67 +51,6 @@ import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { Popover, PopoverClose, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
-
-interface ReceiptProps {
-  readers: readonly ThreadId[];
-  names: ReadonlyMap<ThreadId, string>;
-}
-
-function ReaderList({ readers, names }: ReceiptProps) {
-  return (
-    <ul className="mt-2 flex flex-col gap-2">
-      {readers.map((id) => (
-        <li key={id} className="flex items-center gap-2 text-sm">
-          <GroupAvatar id={id} badge />
-          <bdi className="min-w-0 wrap-anywhere">{names.get(id) ?? id}</bdi>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function ReadReceipt({ readers, names, voice }: ReceiptProps & { voice: boolean }) {
-  const gt = useGT();
-  const count = readers.length;
-  const label = !count
-    ? gt`Sent`
-    : voice
-      ? gt`Transcript seen by ${{ count }}`
-      : gt`Seen by ${{ count }}`;
-  return (
-    <Popover>
-      <PopoverTrigger
-        aria-label={label}
-        title={label}
-        className="group/receipt inline-flex h-6 w-10 shrink-0 cursor-pointer"
-      >
-        <span
-          aria-hidden
-          className="inline-flex size-full items-center justify-center gap-1 rounded-sm text-2xs font-medium tabular-nums group-hover/receipt:bg-group-ink/10 group-focus-visible/receipt:ring-2 group-focus-visible/receipt:ring-inset group-focus-visible/receipt:ring-current"
-        >
-          {count ? (
-            <>
-              <CheckCheckIcon className="size-4 shrink-0 text-group-owner" />
-              {count}
-            </>
-          ) : (
-            <CheckIcon className="size-4 text-group-ink/75" />
-          )}
-        </span>
-      </PopoverTrigger>
-      <PopoverPopup align="end" side="top" width="sm" padding="compact" touchBackdrop>
-        <PopoverTitle>{label}</PopoverTitle>
-        {count ? (
-          <ReaderList readers={readers} names={names} />
-        ) : (
-          <p className="mt-1 text-xs text-muted-foreground">
-            <T>No confirmed reads yet.</T>
-          </p>
-        )}
-      </PopoverPopup>
-    </Popover>
-  );
-}
 
 const mentionClass = "text-xs font-medium wrap-anywhere";
 
@@ -187,7 +125,9 @@ export function GroupImages({
               decoding="async"
               loading="lazy"
               className={
-                single ? "max-h-64 max-w-full object-contain" : "aspect-4/3 w-full object-cover"
+                single
+                  ? "block max-h-96 max-w-full object-contain"
+                  : "aspect-4/3 w-full object-cover"
               }
             />
           </button>
@@ -454,7 +394,8 @@ export function ConversationMessage({
   environmentId,
   room,
   message,
-  animateArrival = false,
+  continued = false,
+  quotedImage,
   sender,
   names,
   react,
@@ -469,7 +410,8 @@ export function ConversationMessage({
   environmentId: EnvironmentId;
   room?: GroupChatRoom | undefined;
   message: GroupChatMessage;
-  animateArrival?: boolean;
+  continued?: boolean;
+  quotedImage?: ChatImageAttachment | undefined;
   sender: EnvironmentThreadShell | undefined;
   names: ReadonlyMap<ThreadId, string>;
   react: (emoji: string | null) => void;
@@ -500,23 +442,32 @@ export function ConversationMessage({
   const caption = groupMessageCaption(message);
   const inline = spans && spans.length > 0;
   const introduction = message.introduction;
+  const photo = message.attachments?.length === 1 && !message.voice;
+  const barePhoto =
+    photo &&
+    message.imageOnly &&
+    !message.reply &&
+    !message.forwarded &&
+    !message.mentions.length &&
+    !message.undelivered.length &&
+    !message.output;
   const guide = message.routedToPin && names.get(message.routedToPin);
   return (
     <article
       tabIndex={-1}
       data-chat-message={message.id}
+      data-outgoing={mine ? "" : undefined}
+      data-continued={continued ? "" : undefined}
       className={cn(
-        "@container/message relative flex w-full scroll-m-5 items-start gap-4 rounded-xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-group-ink",
+        "group/msg @container/message relative flex w-full scroll-m-5 items-start gap-3 rounded-xl focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-group-ink",
+        continued && "-mt-2.25",
         mine && "flex-row-reverse",
       )}
     >
-      <GroupAvatar id={id} />
-      <motion.div
-        initial={animateArrival ? { opacity: 0, y: 22, scale: 0.92 } : false}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={spring.slow}
+      <MessagePortrait id={id} continued={continued} />
+      <div
         className={cn(
-          "conversation-room-column flex min-w-0 max-w-[calc(100%-8rem)] flex-col @lg/message:max-w-[min(72%,calc(100%-10rem))] @3xl/message:max-w-[min(62%,42rem)]",
+          CONVERSATION_COLUMN,
           mine
             ? "origin-bottom-right items-end rtl:origin-bottom-left"
             : "origin-bottom-left items-start rtl:origin-bottom-right",
@@ -525,14 +476,29 @@ export function ConversationMessage({
         <div
           className={cn(
             conversationBubbleClass(mine),
-            "group/msg max-w-full",
+            "max-w-full",
             emojis.length && "pb-3",
-            mine ? "rounded-se-none" : "rounded-ss-none",
+            !continued &&
+              !barePhoto &&
+              !(photo && mine) &&
+              (mine ? "rounded-se-none" : "rounded-ss-none"),
+            photo && "conversation-photo",
+            photo && (mine || continued) && !message.reply && !message.forwarded && "pt-0",
+            barePhoto && "bg-transparent shadow-none",
           )}
         >
-          <MessageTail mine={mine} />
-          <h3 className={cn("max-w-full truncate text-xs/5 font-semibold", tone)}>
-            {sender ? (
+          {!continued && !barePhoto && !(photo && mine) && <MessageTail mine={mine} />}
+          <h3
+            className={cn(
+              "max-w-full truncate text-xs/5 font-semibold",
+              tone,
+              (mine || continued) && "sr-only",
+              barePhoto && "w-fit rounded-xl bg-group-label px-2",
+            )}
+          >
+            {continued ? (
+              display(message.author)
+            ) : sender ? (
               <GroupSender thread={sender} onOpen={onOpen} />
             ) : id ? (
               <button
@@ -560,7 +526,12 @@ export function ConversationMessage({
               className="mb-1.5 block w-full min-w-0 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-group-ink"
               onClick={() => onJump(message.reply!.id)}
             >
-              <ReplyPreview message={message.reply} names={names} />
+              <ReplyPreview
+                message={message.reply}
+                names={names}
+                image={quotedImage}
+                environmentId={environmentId}
+              />
             </button>
           )}
           {introduction && (
@@ -645,19 +616,44 @@ export function ConversationMessage({
                         : gt`Getting acquainted…`}
                 </div>
               )}
-              {mine &&
-                !introduction &&
-                message.routedToPin &&
-                !message.undelivered.includes(message.routedToPin) && (
-                  <div className="clear-both pt-1 text-xs text-muted-foreground">
-                    {gt`Sent to ${{ name: names.get(message.routedToPin) ?? message.routedToPin }}`}
+              {message.undelivered.map((threadId) => {
+                const reason = message.notificationFailures?.find(
+                  (f) => f.threadId === threadId,
+                )?.reason;
+                if (message.notificationFailures && !reason) return null;
+                const titles = names.get(threadId) ?? threadId;
+                return (
+                  <div
+                    key={threadId}
+                    className="clear-both flex flex-wrap items-center gap-x-2 pt-1 text-xs font-medium"
+                  >
+                    <span>{gt`Not notified: ${{ titles }}`}</span>
+                    {reason === "permissions"
+                      ? gt`Permission limit`
+                      : reason === "duplicate"
+                        ? gt`Already notified on this turn`
+                        : reason === "unavailable"
+                          ? gt`Unavailable`
+                          : reason === "failed"
+                            ? gt`Delivery failed`
+                            : null}
+                    {names.has(threadId) && (
+                      <button
+                        type="button"
+                        className="cursor-pointer underline underline-offset-2"
+                        onClick={() => onOpen(threadId)}
+                      >{gt`Open thread`}</button>
+                    )}
                   </div>
-                )}
-              {message.undelivered.length > 0 && (
-                <div className="clear-both pt-1 text-xs font-medium">{gt`Not notified: ${{ titles: message.undelivered.map((t) => names.get(t) ?? t).join(", ") }}`}</div>
-              )}
+                );
+              })}
             </div>
-            <div className="ms-auto flex shrink-0 items-center gap-1">
+            <div
+              className={cn(
+                "ms-auto flex shrink-0 items-center gap-1",
+                barePhoto && "rounded-full bg-group-label px-2 py-1",
+              )}
+            >
               {group && id && <FavoriteStar id={message.id} indicator />}
               <TimelineRowTimestamp
                 createdAt={new Date(message.at).toISOString()}
@@ -666,9 +662,6 @@ export function ConversationMessage({
                 alwaysVisible
                 timeOnly
               />
-              {mine && message.seenBy && (
-                <ReadReceipt readers={message.seenBy} names={names} voice={!!message.voice} />
-              )}
             </div>
           </div>
           <div
@@ -826,7 +819,7 @@ export function ConversationMessage({
             )}
           </div>
         )}
-      </motion.div>
+      </div>
     </article>
   );
 }

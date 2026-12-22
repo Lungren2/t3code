@@ -33,12 +33,23 @@ function identicon(id: ThreadId) {
   return path;
 }
 
+const portraitSize = "size-7 @lg/message:size-9";
+export function MessagePortrait({ id, continued }: { id: ThreadId | null; continued: boolean }) {
+  return continued ? (
+    <span aria-hidden className={cn("shrink-0", portraitSize)} />
+  ) : (
+    <GroupAvatar id={id} portrait />
+  );
+}
+
 export function GroupAvatar({
   id,
+  portrait = false,
   compact = false,
   badge = false,
 }: {
   id: ThreadId | null;
+  portrait?: boolean;
   compact?: boolean;
   badge?: boolean;
 }) {
@@ -46,13 +57,17 @@ export function GroupAvatar({
   return (
     <span
       aria-hidden
+      data-message-portrait={portrait ? "" : undefined}
       className={cn(
         "inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-group-label shadow-sm",
         badge
           ? "size-5 ring-1 ring-inset ring-group-ink/20"
           : compact
             ? "size-8 ring-2 ring-background"
-            : "size-9 ring-1 ring-group-ink/40 @lg/message:size-10",
+            : cn(
+                "ring-1 ring-group-ink/40",
+                portrait ? portraitSize : "size-9 @lg/message:size-10",
+              ),
         senderTone(id),
       )}
     >

@@ -139,6 +139,8 @@ import {
   type WorkGroupViewState,
   type TimelineRow,
 } from "./timelineRowContext";
+import { CONVERSATION_COLUMN } from "./TimelineRowParts";
+import { GroupProfile } from "../groupChat/GroupProfile";
 import { McpServerIconsProvider } from "./McpServerIconsContext";
 import { TimelineRowTimestamp, ActivityShimmerOverlay } from "./TimelineRowParts";
 import {
@@ -184,25 +186,35 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
-// Read only on mount: recycling a row, not merely crossing the viewport edge,
-// is what turns an older reply into a preview. Never resize a mounted reader.
+// Legend can keep a row mounted outside the draw buffer. Track the actual
+// boundary, not DOM disposal. Only mounted long replies need notifications.
 function createReplyHistory() {
   const passed = new Set<string>();
+  const listeners = new Map<string, () => void>();
+  let previousStart = 0;
   let firstId: string | undefined;
-  let previousStart: string | undefined;
   return {
     has: (id: string) => passed.has(id),
+    subscribe(id: string, fold: () => void) {
+      listeners.set(id, fold);
+      return () => {
+        listeners.delete(id);
+      };
+    },
     record(rows: readonly MessagesTimelineRow[], start: number) {
       if (start < 0 || !rows.length) return;
-      const boundary = rows[start]?.id;
-      if (firstId === rows[0]?.id && previousStart === boundary) return;
-      const prepended = firstId !== rows[0]?.id;
+      const from = firstId === rows[0]?.id ? previousStart : 0;
       firstId = rows[0]?.id;
-      previousStart = boundary;
-      for (let i = start - 1; i >= 0; i--) {
+      previousStart = start;
+      for (let i = from; i < start; i++) {
         const row = rows[i];
-        if (!row || (!prepended && passed.has(row.id))) break;
+        if (
+          row?.kind !== "sent-message" &&
+          !(row?.kind === "message" && row.message.role === "assistant")
+        )
+          continue;
         passed.add(row.id);
+        listeners.get(row.id)?.();
       }
     },
   };
@@ -439,13 +451,15 @@ export function MessagesTimeline(props: MessagesTimelineProps) {
   const find = useContext(ThreadFindTimelineContext);
   const findOpen = find?.findOpen ?? props.findOpen;
   return (
-    <McpServerIconsProvider environmentId={props.activeThreadEnvironmentId}>
-      <ConversationTimeline
-        {...props}
-        {...find}
-        liveFollowEnabled={!findOpen && props.liveFollowEnabled}
-      />
-    </McpServerIconsProvider>
+    <GroupProfile>
+      <McpServerIconsProvider environmentId={props.activeThreadEnvironmentId}>
+        <ConversationTimeline
+          {...props}
+          {...find}
+          liveFollowEnabled={!findOpen && props.liveFollowEnabled}
+        />
+      </McpServerIconsProvider>
+    </GroupProfile>
   );
 }
 
@@ -1584,6 +1598,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const sharedState: TimelineRowSharedState = {
     wasAboveBuffer: replyHistory.has,
+    onReplyRecycled: replyHistory.subscribe,
     pendingApprovals: pendingApprovalsByRequestId,
     respondingRequestIds,
     canOperateThread,
@@ -1907,7 +1922,10 @@ const ConversationTimeline = memo(function ConversationTimeline({
           <div
             ref={observeLaneWidth}
             // An HTML preview can run wider than this lane, which stays the chat column's width.
-            className={cn("chat-content-lane", item.kind !== "html-render" && "overflow-x-clip")}
+            className={cn(
+              "chat-content-lane @container/message",
+              item.kind !== "html-render" && "overflow-x-clip",
+            )}
             data-timeline-root="true"
           >
             <AudioPreviewUnmountContext value={onAudioUnmount}>
@@ -2016,6 +2034,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
             className="relative h-full min-h-0"
             data-assistant-citation-viewport="true"
             data-thread-find-key={listIdentityKey}
+            data-timeline-settled={settlingListIdentity === null ? "true" : undefined}
             data-timeline-loading={loading ? "true" : undefined}
             // Scopes the find ::highlight rules in index.css to a timeline that is searching.
             data-thread-find-highlights={findActive ? "" : undefined}
@@ -2312,7 +2331,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           : row.kind === "turn-fold" || row.kind === "working"
             ? "pb-1.5"
             : row.kind === "message" && row.groupedWithNext
-              ? "pb-1"
+              ? "pb-0.75"
               : (row.kind === "message" &&
                     row.message.role === "assistant" &&
                     !row.showAssistantMeta) ||
@@ -2369,12 +2388,18 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "context-compaction" ? <ContextCompactionTimelineRow row={row} /> : null}
       {row.kind === "message" && row.message.role === "user" ? <UserMessageRow row={row} /> : null}
       {row.kind === "message" && row.message.role === "assistant" ? (
-        <AssistantTimelineRow row={row} />
+        <div className={cn(CONVERSATION_COLUMN, "items-start")}>
+          <AssistantTimelineRow row={row} />
+        </div>
       ) : null}
       {row.kind === "assistant-meta" ? <AssistantMetaTimelineRow row={row} /> : null}
       {row.kind === "proposed-plan" ? <ProposedPlanTimelineRow row={row} /> : null}
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
-      {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
+      {row.kind === "sent-message" ? (
+        <div className={cn(CONVERSATION_COLUMN, "items-start")}>
+          <SentMessageTimelineRow row={row} />
+        </div>
+      ) : null}
       {row.kind === "home-widget" ? <HomeWidgetTimelineRow /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
       {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}

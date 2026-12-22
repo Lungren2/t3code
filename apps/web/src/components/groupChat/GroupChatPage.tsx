@@ -43,8 +43,9 @@ import { ScrollToEndButton } from "../chat/TimelineOverlays";
 import { useChatCommand, useChatHead, useOpenConversation } from "./useGroupChat";
 import { useGroupReasoning } from "./useGroupReasoning";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditorTiptap";
+import { insertMessages, quoteFrom } from "../messageMotion";
 import { revealConversation } from "../conversationMotion";
-import { springTiming } from "~/lib/springTiming";
+
 import { ConversationMessage } from "./ConversationMessage";
 import { FavoriteProvider } from "./FavoriteStar";
 import { InboxFavorite, useInboxFavorites } from "./InboxFavorites";
@@ -65,86 +66,6 @@ function merge(old: readonly GroupChatMessage[], incoming: readonly GroupChatMes
   const map = new Map(old.map((m) => [m.seq, m]));
   for (const m of incoming) map.set(m.seq, m);
   return [...map.values()].toSorted((a, b) => a.seq - b.seq);
-}
-
-type Receipt = Pick<GroupChatMessage, "seq" | "seenBy">;
-
-// Receipt updates must not trigger the message log's scroll or arrival effects.
-function useRoomReceipts(
-  room: GroupChatRoom,
-  run: ReturnType<typeof useChatCommand>,
-  messages: readonly GroupChatMessage[],
-  version: number | undefined,
-) {
-  const [readers, setReaders] = useState(
-    () => new Map<number, { version: number; seenBy: readonly ThreadId[] }>(),
-  );
-  function remember(rows: readonly Receipt[], requested: number | undefined) {
-    if (!rows.some((row) => row.seenBy)) return;
-    setReaders((prev) => {
-      const next = new Map(prev);
-      for (const { seq, seenBy } of rows) {
-        if (!seenBy) continue;
-        const existing = prev.get(seq);
-        next.set(seq, {
-          version: Math.max(existing?.version ?? -1, requested ?? -1),
-          seenBy: existing ? [...new Set([...existing.seenBy, ...seenBy])] : seenBy,
-        });
-      }
-      return next;
-    });
-  }
-  // A history page requested before a receipt arrived can resolve after the live update.
-  const refresh = useEffectEvent(
-    async (rows: readonly GroupChatMessage[], requested: number, signal: AbortSignal) => {
-      const pending = rows.filter(
-        (row) => !row.author.threadId && readers.get(row.seq)?.version !== requested,
-      );
-      const updates: Receipt[] = [];
-      while (pending.length && !signal.aborted) {
-        const seqs = pending.splice(-200).map((row) => row.seq);
-        const result = await run({ room, action: { type: "receipts", seqs } });
-        if (result.receipts) updates.push(...result.receipts);
-      }
-      return updates;
-    },
-  );
-  const received = useEffectEvent(remember);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Reconcile loaded pages with the room's receipt cursor independently of new messages.
-  useEffect(() => {
-    if (version === undefined) return;
-    const controller = new AbortController();
-    void refresh(messages, version, controller.signal).then(
-      (updates) => {
-        if (!controller.signal.aborted) received(updates, version);
-      },
-      () => {
-        // Keep confirmed readers; the next room update retries missing receipts.
-      },
-    );
-    return () => controller.abort();
-  }, [messages, version]);
-  return { readers, remember };
-}
-
-// Scrolling the log would fight sticky-bottom tracking. Offset only previously visible rows
-// after the scroll, and cap travel so a tall pasted image never sweeps the whole conversation.
-function shiftVisibleRows(viewport: HTMLElement, previous: Element, distance: number) {
-  const view = viewport.ownerDocument.defaultView;
-  if (!view || view.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const top = viewport.getBoundingClientRect().top;
-  const rows: Element[] = [];
-  for (
-    let row: Element | null = previous;
-    row && row.getBoundingClientRect().bottom > top;
-    row = row.previousElementSibling
-  ) {
-    rows.push(row);
-  }
-  const timing = springTiming(viewport, "slow");
-  for (const row of rows) {
-    row.animate([{ translate: `0 ${Math.min(distance, 64)}px` }, { translate: "0 0" }], timing);
-  }
 }
 
 const shortDate = new Intl.DateTimeFormat(undefined, {
@@ -326,8 +247,7 @@ function RoomHistory({
   const failed = (cause: unknown) =>
     thrownErrorMessage(cause, m) ?? gt`Could not update the conversation.`;
   const version = head?.version;
-  const receiptVersion = enabled ? head?.receiptVersion : undefined;
-  const { readers, remember } = useRoomReceipts(room, run, messages, receiptVersion);
+
   const favorites = useInboxFavorites(
     environmentId,
     enabled ? threadId : null,
@@ -340,6 +260,7 @@ function RoomHistory({
     at: message.at,
     date: shortDate.format(message.at),
   }));
+  const byId = new Map(messages.map((message) => [message.id, message]));
   const timeline = favorites.rows.length
     ? [
         ...notes,
@@ -351,25 +272,14 @@ function RoomHistory({
       ].toSorted((a, b) => a.at - b.at)
     : notes;
 
-  const load = useEffectEvent(async () => ({
-    requestedReceipts: receiptVersion,
-    result: await run({
-      room,
-      action: { type: "read", omitWork: true },
-    }),
-  }));
+  const load = useEffectEvent(() => run({ room, action: { type: "read", omitWork: true } }));
   const received = useEffectEvent(
-    (
-      result: Awaited<ReturnType<typeof run>>,
-      requested: number | undefined,
-      requestedReceipts: number | undefined,
-    ) => {
+    (result: Awaited<ReturnType<typeof run>>, requested: number | undefined) => {
       if (requested !== version) return;
       setLoading(false);
       setError(null);
       setExtra(result.members ?? []);
       setVoiceNotes(result.voiceNotes === true);
-      remember(result.messages, requestedReceipts);
       setMessages((prev) => merge(prev, result.messages));
       if (loading) setOlder(result.more);
       const last = result.messages.at(-1)?.seq ?? 0;
@@ -386,8 +296,8 @@ function RoomHistory({
     if (!enabled) return;
     let active = true;
     void load().then(
-      ({ result, requestedReceipts }) => {
-        if (active) received(result, version, requestedReceipts);
+      (result) => {
+        if (active) received(result, version);
       },
       (cause) => {
         if (active) readError(cause);
@@ -418,6 +328,7 @@ function RoomHistory({
     });
   }, []);
 
+  const newest = useRef<number | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- preserve scroll position when older messages are prepended
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -425,6 +336,9 @@ function RoomHistory({
     const tail = el.firstElementChild?.lastElementChild ?? null;
     const previous = previousTail.current;
     previousTail.current = tail;
+    const priorSeq = newest.current ?? historyEnd;
+    const last = messages.at(-1)?.seq;
+    newest.current = last ?? null;
     if (offset.current !== null) {
       el.scrollTop = el.scrollHeight - offset.current;
       offset.current = null;
@@ -432,11 +346,20 @@ function RoomHistory({
       const before = el.scrollTop;
       el.scrollTop = el.scrollHeight;
       const distance = el.scrollTop - before;
-      if (previous && previous !== tail && previous.isConnected && distance > 0) {
-        shiftVisibleRows(el, previous, distance);
+      const added: HTMLElement[] = [];
+      if (priorSeq !== null && last !== undefined && last > priorSeq) {
+        for (let i = messages.length - 1; i >= 0; i--) {
+          const message = messages[i]!;
+          if (message.seq <= priorSeq) break;
+          const row = el.querySelector<HTMLElement>(
+            `[data-chat-message="${CSS.escape(message.id)}"]`,
+          );
+          if (row) added.push(row);
+        }
       }
+      insertMessages(el, previous !== tail ? previous : null, distance, added);
     }
-  }, [timeline, working.length]);
+  }, [timeline, working.length, historyEnd, messages]);
   const earlier = async () => {
     const before = messages[0]?.seq;
     if (moreBusy) return;
@@ -456,7 +379,6 @@ function RoomHistory({
       const el = viewport.current;
       if (el) offset.current = el.scrollHeight - el.scrollTop;
       setOlder(result.more);
-      remember(result.messages, receiptVersion);
       setMessages((prev) => merge(prev, result.messages));
     } catch (cause) {
       setError(failed(cause));
@@ -466,7 +388,6 @@ function RoomHistory({
   };
   const write = async (action: GroupChatInput["action"]) => {
     const result = await run({ room, action });
-    remember(result.messages, receiptVersion);
     const posting = action.type === "post" || action.type === "introduce";
     if (posting) {
       sticky.current = true;
@@ -515,6 +436,7 @@ function RoomHistory({
   return (
     <GroupProfile>
       <SidebarInset
+        data-group-conversation=""
         role="main"
         className="flex h-dvh min-h-0 flex-col overflow-hidden overscroll-y-none"
       >
@@ -566,7 +488,7 @@ function RoomHistory({
           <div className="flex min-w-0 flex-1 flex-col @3xl:flex-row">
             <div
               {...workspaceAreaProps("conversation", 1, gt`Conversation`)}
-              className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background [--chat-content-max-width:var(--container-6xl)] [[data-chat-width=full]_&]:[--chat-content-max-width:100%]"
+              className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-background conversation-width"
             >
               <GroupVoiceProvider
                 key={JSON.stringify([environmentId, room])}
@@ -649,15 +571,25 @@ function RoomHistory({
                             </Fragment>
                           );
                         const { message } = entry;
-                        const read = readers.get(message.seq);
+                        const previous = timeline[index - 1];
+                        const continued =
+                          !!previous &&
+                          !day &&
+                          "message" in previous &&
+                          previous.message.author.threadId === message.author.threadId;
                         return (
                           <Fragment key={`post:${message.id}`}>
                             {day}
                             <ConversationMessage
+                              continued={continued}
+                              quotedImage={
+                                message.reply
+                                  ? byId.get(message.reply.id)?.attachments?.[0]
+                                  : undefined
+                              }
                               environmentId={environmentId}
                               room={room}
-                              message={read ? { ...message, seenBy: read.seenBy } : message}
-                              animateArrival={historyEnd !== null && message.seq > historyEnd}
+                              message={message}
                               sender={
                                 groupId && message.author.threadId
                                   ? membersById.get(message.author.threadId)
@@ -676,6 +608,11 @@ function RoomHistory({
                                 editing
                                   ? undefined
                                   : () => {
+                                      quoteFrom(
+                                        viewport.current?.querySelector<HTMLElement>(
+                                          `[data-chat-message="${CSS.escape(message.id)}"] .conversation-bubble`,
+                                        ),
+                                      );
                                       replyIn(environmentId, room, { room, message });
                                       editorRef.current?.focusAtEnd();
                                     }

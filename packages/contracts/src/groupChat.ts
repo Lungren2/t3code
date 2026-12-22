@@ -134,6 +134,14 @@ export const GroupChatMessage = Schema.Struct({
   forwarded: Schema.optional(Schema.Struct({ id: Id, author: Author })),
   reactions: Schema.Array(GroupChatReaction),
   undelivered: Schema.Array(ThreadId),
+  notificationFailures: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        threadId: ThreadId,
+        reason: Schema.Literals(["unavailable", "permissions", "duplicate", "failed"]),
+      }),
+    ),
+  ),
   // Only returned to the human client. Omitted on older servers.
   seenBy: Schema.optional(Schema.Array(ThreadId)),
 });
@@ -361,6 +369,8 @@ export const GroupChatInput = Schema.Struct({
     Schema.Struct({
       type: Schema.Literal("post"),
       shareItemId: Schema.optional(TurnItemId),
+      // The pin shown at submit time; null is an intentional post without a wake.
+      expectedPin: Schema.optional(Schema.NullOr(ThreadId)),
       voice: Schema.optional(GroupVoiceNote),
       exampleIds: Schema.optional(GroupIntroductionExamples),
       handoffScope: Schema.optional(Id),

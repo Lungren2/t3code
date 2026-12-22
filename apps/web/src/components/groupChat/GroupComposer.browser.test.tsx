@@ -86,7 +86,7 @@ it("shares a member request with the group and distinguishes reorientation from 
   });
 });
 
-it("updates an open receipt without counting mentions or changing the message height", async () => {
+it("keeps routine delivery quiet and links a missed notification to the intended member", async () => {
   const { environmentId } = makeThreadFixture();
   const writer = ThreadId.make("writer");
   const reviewer = ThreadId.make("reviewer");
@@ -100,6 +100,7 @@ it("updates an open receipt without counting mentions or changing the message he
     undelivered: [],
     reactions: [],
   };
+  const open = vi.fn();
   const row = (post: GroupChatMessage) => (
     <div className="w-80">
       <ConversationMessage
@@ -113,7 +114,7 @@ it("updates an open receipt without counting mentions or changing the message he
           ])
         }
         group
-        onOpen={vi.fn()}
+        onOpen={open}
         react={vi.fn()}
         onReply={vi.fn()}
         onPrivate={vi.fn()}
@@ -122,22 +123,23 @@ it("updates an open receipt without counting mentions or changing the message he
       />
     </div>
   );
-  await using screen = await render(row({ ...message, seenBy: [] }));
-  const article = screen.getByRole("article").element();
-  const height = article.getBoundingClientRect().height;
-  await userEvent.click(screen.getByRole("button", { name: "Sent", exact: true }));
-  const dialog = page.getByRole("dialog");
-  await expect.element(dialog.getByText("No confirmed reads yet.")).toBeVisible();
-  await screen.rerender(row({ ...message, seenBy: [reviewer] }));
-  await expect.element(dialog.getByText("Review team")).toBeVisible();
-  expect(dialog.getByText("Writer").query()).toBeNull();
-  await screen.rerender(row({ ...message, seenBy: [reviewer, writer] }));
-  await expect.element(dialog.getByText("Writer")).toBeVisible();
-  await userEvent.keyboard("{Escape}");
-  await expect.element(screen.getByRole("button", { name: "Seen by 2" })).toBeVisible();
-  expect(article.getBoundingClientRect().height).toBe(height);
-  await screen.rerender(row(message));
+  await using screen = await render(
+    row({ ...message, seenBy: [reviewer, writer], routedToPin: writer }),
+  );
   expect(screen.getByRole("button", { name: /^(Sent|Seen by)/ }).query()).toBeNull();
+  expect(screen.container.textContent).not.toContain("Sent to");
+  await screen.rerender(row({ ...message, undelivered: [writer], notificationFailures: [] }));
+  expect(screen.container.textContent).not.toContain("Not notified");
+  await screen.rerender(
+    row({
+      ...message,
+      undelivered: [writer],
+      notificationFailures: [{ threadId: writer, reason: "permissions" }],
+    }),
+  );
+  await expect.element(screen.getByText("Not notified: Writer")).toBeVisible();
+  await screen.getByRole("button", { name: "Open thread" }).click();
+  expect(open).toHaveBeenCalledWith(writer);
 });
 
 it("confirms inbox edits against a fresh preview without losing tags, images or the unsent draft", async () => {

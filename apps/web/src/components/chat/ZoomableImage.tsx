@@ -4,6 +4,7 @@ import {
   type ReactNode,
   type Ref,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -15,6 +16,7 @@ import {
   windowControlsOverlayHeight,
 } from "../../lib/windowControlsOverlay";
 
+import { mediaFlight } from "../messageMotion";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { AttachmentImage } from "../media/AttachmentImage";
@@ -52,6 +54,7 @@ function subscribeViewerSize(view: Window, onChange: () => void) {
 export const ZoomableImageNaturalSize = createContext({ width: 0, height: 0 });
 
 export interface ZoomableImageHandle {
+  returnToThumbnail: (finish: () => void) => boolean;
   pan: (key: string) => boolean;
 }
 
@@ -61,6 +64,7 @@ export function ZoomableImage({
   mimeType,
   onError,
   overlay,
+  opener,
   ref,
 }: {
   src: string;
@@ -69,6 +73,7 @@ export function ZoomableImage({
   onError: () => void;
   /** Covers the image at its fitted size; zoom and pan are off while it is shown. */
   overlay?: ReactNode;
+  opener?: HTMLElement | null;
   ref?: Ref<ZoomableImageHandle>;
 }) {
   const gt = useGT();
@@ -112,9 +117,27 @@ export function ZoomableImage({
   const width = naturalSize.width * fit * zoom;
   const height = naturalSize.height * fit * zoom;
 
+  const ready = naturalSize.width > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measure the fitted viewport before the first decoded frame paints.
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!ready || !viewport || !opener) return;
+    const animation = mediaFlight(viewport, opener, false);
+    return () => animation?.cancel();
+  }, [ready, opener]);
   useImperativeHandle(
     ref,
     () => ({
+      returnToThumbnail(finish) {
+        const viewport = viewportRef.current;
+        if (!viewport || !opener || zoom !== 1 || !ready) return false;
+        const flight = mediaFlight(viewport, opener, true);
+        if (!flight) return false;
+        flight.onfinish = () => {
+          if (viewport.isConnected) finish();
+        };
+        return true;
+      },
       pan(key) {
         const viewport = viewportRef.current;
         if (!viewport || zoom <= 1) return false;
@@ -143,7 +166,7 @@ export function ZoomableImage({
         return true;
       },
     }),
-    [zoom],
+    [zoom, opener, ready],
   );
 
   const changeZoom = (next: number, point?: { x: number; y: number }) => {
@@ -166,6 +189,17 @@ export function ZoomableImage({
 
   const attachViewport = (viewport: HTMLDivElement) => {
     viewportRef.current = viewport;
+    // Timeline attachments usually reuse the exact decoded thumbnail. Fit
+    // it in the mount commit rather than dimming it for a frame on open.
+    const thumb = opener?.querySelector("img");
+    if (
+      !mounted &&
+      thumb?.naturalWidth &&
+      thumb.naturalHeight &&
+      thumb.getAttribute("src") === src
+    ) {
+      setNaturalSize({ width: thumb.naturalWidth, height: thumb.naturalHeight });
+    }
     setMounted(true);
     // Trackpad pinch arrives as a ctrlKey wheel; plain wheels pan through native overflow scrolling.
     // React's onWheel is passive and cannot stop the browser's own page zoom.
@@ -197,6 +231,9 @@ export function ZoomableImage({
         tabIndex={0}
         className="max-w-[var(--media-width)] overflow-auto overscroll-contain rounded-lg bg-background shadow-2xl ring-1 ring-border/70 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
         style={{
+          // The browser can paint the decoded image before React commits its
+          // fitted size. Only show the viewer once its first keyframe is ready.
+          opacity: opener && !ready ? 0 : undefined,
           width: width || undefined,
           height: height || undefined,
           maxHeight,

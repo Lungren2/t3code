@@ -47,6 +47,7 @@ export interface TurnItemSource {
 }
 
 export interface TimelineRowSharedState {
+  onReplyRecycled?: (id: string, fold: () => void) => () => void;
   wasAboveBuffer?: (rowId: string) => boolean;
   pendingApprovals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
   respondingRequestIds: ReadonlyArray<RuntimeRequestId>;

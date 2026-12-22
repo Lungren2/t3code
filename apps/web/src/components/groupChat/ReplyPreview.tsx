@@ -1,16 +1,47 @@
-import type { GroupChatMessage, ThreadId } from "@t3tools/contracts";
+import { useAssetUrls } from "../../assets/assetUrls";
+import { AttachmentImage } from "../media/AttachmentImage";
+import type {
+  EnvironmentId,
+  ChatImageAttachment,
+  GroupChatMessage,
+  ThreadId,
+} from "@t3tools/contracts";
 import { cn } from "../../lib/utils";
 import { useGroupName } from "./GroupProfile";
 import { senderTone } from "./GroupAvatar";
 import { groupMessageCaption } from "./groupMessageCaption";
 import { VoiceNoteLabel } from "./VoiceNote";
 
+function QuotedImage({
+  image,
+  environmentId,
+}: {
+  image: ChatImageAttachment;
+  environmentId: EnvironmentId;
+}) {
+  const [url] = useAssetUrls(environmentId, [{ _tag: "attachment", attachmentId: image.id }]);
+  return url ? (
+    <AttachmentImage
+      src={url}
+      name={image.name}
+      mimeType={image.mimeType}
+      alt={image.name}
+      loading="lazy"
+      className="size-14 shrink-0 self-center object-cover"
+    />
+  ) : null;
+}
+
 export function ReplyPreview({
+  image,
+  environmentId,
   message,
   names,
 }: {
   message: Pick<GroupChatMessage, "author" | "text" | "voice"> &
     Pick<NonNullable<GroupChatMessage["reply"]>, "voiceDurationMs">;
+  image?: ChatImageAttachment | undefined;
+  environmentId?: EnvironmentId;
   names: ReadonlyMap<ThreadId, string>;
 }) {
   const name = useGroupName();
@@ -20,18 +51,22 @@ export function ReplyPreview({
   return (
     <span
       className={cn(
-        "block w-full min-w-0 overflow-hidden rounded-xl px-3 py-2 text-start text-xs/4 text-group-ink",
+        "flex w-full min-w-0 overflow-hidden rounded-xl text-start text-xs/4 text-group-ink",
         threadId ? "bg-group-quote-agent" : "bg-group-quote-user",
       )}
     >
-      <strong className={cn("block truncate font-semibold", senderTone(threadId))} dir="auto">
-        {threadId ? (names.get(threadId) ?? title) : name}
-      </strong>
-      <span dir="auto" className="mt-0.5 line-clamp-2 wrap-anywhere">
-        {duration && <VoiceNoteLabel durationMs={duration} />}
-        {duration && caption ? " · " : null}
-        {caption}
+      <span className={cn("w-1 shrink-0 bg-current", senderTone(threadId))} />
+      <span className="min-w-0 flex-1 px-2 py-1.5">
+        <strong className={cn("block truncate font-semibold", senderTone(threadId))} dir="auto">
+          {threadId ? (names.get(threadId) ?? title) : name}
+        </strong>
+        <span dir="auto" className="mt-0.5 line-clamp-2 wrap-anywhere">
+          {duration && <VoiceNoteLabel durationMs={duration} />}
+          {duration && caption ? " · " : null}
+          {caption}
+        </span>
       </span>
+      {image && environmentId && <QuotedImage image={image} environmentId={environmentId} />}
     </span>
   );
 }

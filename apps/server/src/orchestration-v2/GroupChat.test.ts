@@ -206,6 +206,7 @@ it.effect(
         joiningId = ThreadId.make("joining"),
         outside = ThreadId.make("other");
       const wakes: ThreadId[] = [];
+      const modesUsed: string[] = [];
       const saved: string[] = [];
       const deliveredImages: (readonly ChatAttachment[])[] = [];
       const notices: string[] = [];
@@ -226,17 +227,20 @@ it.effect(
             deletedAt: null,
           }),
         sendToThread: ({
+          mode,
           threadId,
           messageId,
           text,
           attachments,
         }: {
+          mode: string;
           threadId: ThreadId;
           messageId: MessageId;
           text: string;
           attachments: readonly ChatAttachment[];
         }) =>
           Effect.gen(function* () {
+            modesUsed.push(mode);
             wakes.push(threadId);
             saved.push(text);
             if (attachments.length) deliveredImages.push(attachments);
@@ -255,7 +259,8 @@ it.effect(
         Effect.map(Option.getOrThrow),
       );
       const readers = Effect.fn("readers")(function* (messageId: string) {
-        return (yield* act({ type: "read", messageId })).messages[0]?.seenBy;
+        const seq = (yield* act({ type: "read", messageId })).messages[0]!.seq;
+        return (yield* act({ type: "receipts", seqs: [seq] })).receipts?.[0]?.seenBy;
       });
       const work = (change: GroupWorkChange, revision: number, caller?: ThreadId) =>
         act({ type: "work", revision, change }, caller);
@@ -384,6 +389,9 @@ it.effect(
       expect(history.messages.map((m) => m.id)).toEqual(["passive", "ask", "reply", "response"]);
       expect(history.messages[2]?.reactions.map((r) => r.emoji)).toEqual(["👀"]);
       expect(history.messages[3]?.undelivered).toEqual([a]);
+      expect(history.messages[3]?.notificationFailures).toEqual([
+        { threadId: a, reason: "duplicate" },
+      ]);
       expect(notices[0]).toContain("Note");
       expect(notices[1]).toContain("Check this");
       expect(yield* readers("passive")).toEqual([a, b]);
@@ -933,8 +941,18 @@ it.effect(
       expect(notices.at(-1)).toContain("while their judgement can still change");
       expect(yield* readers(plain.id)).toEqual([a]);
       waiting = true;
-      expect((yield* act({ ...plain, id: "busy" })).messages[0]?.undelivered).toEqual([a]);
+      expect(yield* Effect.isFailure(act({ ...plain, id: "wrong-pin", expectedPin: b }))).toBe(
+        true,
+      );
+      const busy = { ...plain, id: "busy", text: "What is taking so long?", expectedPin: a };
+      expect((yield* act(busy)).messages[0]?.undelivered).toEqual([]);
+      expect(modesUsed.at(-1)).toBe("auto");
+      expect(notices.at(-1)).toContain("What is taking so long?");
+      expect(notices.at(-1)).toContain("answer here now");
+      yield* act(busy);
       waiting = false;
+      // The busy pin already used this post's wake. A new human reply gives the peer a fresh turn.
+      yield* act({ ...plain, id: "clarification", reply: { room, id: plain.id } });
       yield* act({ ...plain, id: "peer", mentions: [a], reply: { room, id: plain.id } }, b);
       expect(notices.at(-1)).toContain("While pinned, hold your own work");
       expect(notices.at(-1)).toContain('"messageId":"plain"');
@@ -959,7 +977,7 @@ it.effect(
       yield* act({ ...plain, id: "response-to-peer", reply: { room, id: "peer" } });
       yield* act({ ...plain, id: "response-to-user", reply: { room, id: "plain" } });
       yield* act({ type: "react", id: "peer", emoji: "👍" });
-      expect(wakes.slice(beforePin)).toEqual([a, a, b, b]);
+      expect(wakes.slice(beforePin)).toEqual([a, a, a, b, b]);
       // Existing threads get a generated shell name before the projection stores it.
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.dmName') WHERE thread_id=${joiningId}`;
       const tag = "@" + dmNameFor(joiningId);
@@ -970,7 +988,7 @@ it.effect(
         mentions: [joiningId],
         inlineMentions: [{ start: 0, end: tag.length, threadId: joiningId }],
       });
-      expect(wakes.slice(beforePin)).toEqual([a, a, b, b, joiningId]);
+      expect(wakes.slice(beforePin)).toEqual([a, a, a, b, b, joiningId]);
       const intro = {
         type: "introduce",
         id: "introduction",

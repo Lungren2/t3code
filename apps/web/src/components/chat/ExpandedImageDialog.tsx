@@ -154,10 +154,17 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   // The host unmounts the dialog outright, so Base UI never runs finalFocus. Without
   // this, focus stays on the removed dialog, and the composer that owned the opener
   // reads that as a blur and rests. Preserve mouse focus when Escape closes it.
-  const close = () => {
+  const closing = useRef(false);
+  const finish = () => {
     flushSync(onClose);
     const { target, focusVisible } = returnFocus;
     if (target?.isConnected) target.focus({ preventScroll: true, focusVisible });
+  };
+  const close = () => {
+    if (closing.current) return;
+    if (!editing && imageOffset === 0 && zoomableImageRef.current?.returnToThumbnail(finish)) {
+      closing.current = true;
+    } else finish();
   };
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   // Only a press that starts and ends on the empty area closes; a drag across it does not.
@@ -197,7 +204,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
         ...source,
         onOpenFile: () => {
           openFile();
-          close();
+          finish();
         },
       }
     : source;
@@ -215,6 +222,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
   };
 
   const navigateImage = (direction: -1 | 1) => {
+    if (closing.current) return;
     if (editing) {
       if (editStatus.dirty) return;
       exitEdit();
@@ -431,6 +439,7 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
             ) : (
               <ZoomableImage
                 ref={zoomableImageRef}
+                opener={imageOffset === 0 ? returnFocus.target : null}
                 key={`${index}:${item.src}`}
                 src={item.src}
                 name={item.name}

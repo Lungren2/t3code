@@ -541,6 +541,11 @@ describe("MessagesTimeline work rows", () => {
     const viewport = props.listRef.current!.getScrollableNode()!;
     const distanceFromEnd = () =>
       viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+    // The initial position may already be at the end while first layout is
+    // still in instant mode. Only subsequent arrivals should scroll smoothly.
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-timeline-settled="true"]')).not.toBeNull(),
+    );
     await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
     using scrollTo = vi.spyOn(viewport, "scrollTo");
     const pinnedEnd = (behavior: ScrollBehavior) =>
@@ -1750,6 +1755,45 @@ describe("MessagesTimeline agent messages", () => {
       range.startContainer.parentElement?.closest("[data-thread-find-highlights]"),
     ).not.toBeNull();
   });
+});
+
+it("keeps one portrait per outgoing sequence and starts a new one after a reply", async () => {
+  await using screen = await renderTimeline([
+    message("First", {}, "a"),
+    message("Second", {}, "b"),
+    message("Answer", { role: "assistant" }, "c"),
+    message("Third", {}, "d"),
+  ]);
+  const portraits = screen.container.querySelectorAll("[data-message-portrait]");
+  expect(portraits).toHaveLength(2);
+  const bubbles = screen.container.querySelectorAll("[data-user-message-bubble]");
+  expect(bubbles).toHaveLength(3);
+  expect(bubbles[0]!.getBoundingClientRect().right).toBe(bubbles[1]!.getBoundingClientRect().right);
+});
+
+it("animates a new DM once, not history or subsequent streaming text", async () => {
+  const props = baseProps();
+  const initial = message("First", {}, "initial");
+  await using screen = await renderTimeline([initial], props);
+  await vi.waitFor(() =>
+    expect(screen.container.querySelector('[data-timeline-settled="true"]')).not.toBeNull(),
+  );
+  using spy = vi.spyOn(Element.prototype, "animate");
+  const update = (text: string) =>
+    screen.rerender(
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[initial, message(text, { role: "assistant", streaming: true }, "fresh")]}
+      />,
+    );
+  const arrivals = () =>
+    spy.mock.instances.filter(
+      (el) => el instanceof HTMLElement && el.dataset.timelineRowId === "entry-fresh",
+    );
+  await update("Working");
+  await vi.waitFor(() => expect(arrivals()).toHaveLength(1));
+  await update("Working on it");
+  expect(arrivals()).toHaveLength(1);
 });
 
 describe("MessagesTimeline attachments", () => {
@@ -3013,9 +3057,12 @@ it("keeps a reply open until recycled and expands its preview on return", async 
   expect(body()?.getAttribute("data-reply-collapsed")).toBe("false");
   const later = Array.from({ length: 65 }, (_, i) => message("Follow-up " + i, {}, "later-" + i));
   await screen.rerender(timeline([...initial, ...later]));
-  void props.listRef.current!.scrollToEnd({ animated: false });
-  await vi.waitFor(() => expect(body()).toBeNull());
-  void props.listRef.current!.scrollToIndex({ index: 0, animated: false });
+  await props.listRef.current!.scrollToEnd({ animated: false });
+  // Legend can park a row outside the buffer rather than unmounting it.
+  await vi.waitFor(() =>
+    expect(props.listRef.current!.getState().startBuffered).toBeGreaterThan(1),
+  );
+  await props.listRef.current!.scrollToIndex({ index: 0, animated: false });
   await vi.waitFor(() => expect(body()?.getAttribute("data-reply-collapsed")).toBe("true"));
   await screen.getByRole("button", { name: "Show full message" }).click();
   expect(body()?.getAttribute("data-reply-collapsed")).toBe("false");

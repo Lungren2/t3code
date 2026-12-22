@@ -3377,7 +3377,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 openAssistantCitation(navigate, citation, sideChatParentId(source));
               }}
             >
-              {assistantCitationLabel(replyTo.citation)}
+              <span data-reply-preview="">{assistantCitationLabel(replyTo.citation)}</span>
             </button>
           ),
           dismissLabel: gt`Cancel reply`,

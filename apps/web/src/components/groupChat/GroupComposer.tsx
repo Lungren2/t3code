@@ -475,6 +475,15 @@ export function GroupComposer({
       setConfirmation(null);
     }
   };
+  const expectedPin =
+    group && !reply && !editing && !hasMentions
+      ? {
+          expectedPin:
+            pinned && !pinned.settledAt && pinned.settledOverride !== "settled" && !pinned.snoozedAt
+              ? pinned.id
+              : null,
+        }
+      : {};
   const sendVoice = async (file: File, durationMs: number, peaks: readonly number[]) => {
     setBusy(true);
     setError(null);
@@ -504,6 +513,7 @@ export function GroupComposer({
       await send({
         type: "post",
         id,
+        ...expectedPin,
         voice,
         text: post.text,
         mentions: post.all ? "all" : [...post.recipients],
@@ -573,6 +583,7 @@ export function GroupComposer({
         const action: Extract<GroupChatInput["action"], { type: "post" }> = {
           type: "post",
           id: randomUUID(),
+          ...expectedPin,
           text: post.text,
           ...(attachments.length ? { attachments } : {}),
           mentions: post.all ? "all" : [...post.recipients],
@@ -663,7 +674,7 @@ export function GroupComposer({
         status: recipient.runtime?.status,
         pendingRuntimeRequest: recipient.hasPendingApprovals || recipient.hasPendingUserInput,
       });
-      if (status === "busy") return gt`${{ name }} is busy · post only`;
+      if (recipient.snoozedAt) return gt`Post only`;
       if (status === "settled") return gt`${{ name }} is settled · post only`;
     }
     return gt`Notify ${{ names: name }}`;
@@ -795,7 +806,16 @@ export function GroupComposer({
                               </span>
                             </span>
                           ) : (
-                            reply && <ReplyPreview message={reply.message} names={names} />
+                            reply && (
+                              <span data-reply-preview="">
+                                <ReplyPreview
+                                  message={reply.message}
+                                  names={names}
+                                  image={reply.message.attachments?.[0]}
+                                  environmentId={environmentId}
+                                />
+                              </span>
+                            )
                           )}
                         </ComposerBanner.Content>
                         <ComposerBanner.Actions>

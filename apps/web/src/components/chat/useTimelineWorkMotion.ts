@@ -1,3 +1,4 @@
+import { arrive } from "../messageMotion";
 import { animate } from "motion/react";
 import { useLayoutEffect, useRef } from "react";
 import { spring } from "~/lib/springs";
@@ -63,16 +64,13 @@ export function useTimelineWorkMotion({
     const activity =
       resolved || (running && (newStep || settled || !before.running || runId !== before.runId));
     const arrival =
-      lastEntry?.kind === "message" &&
-      lastEntry.message.role !== "system" &&
+      (lastEntry?.kind === "sent-message" ||
+        (lastEntry?.kind === "message" && lastEntry.message.role !== "system")) &&
       entryId !== before.entryId &&
       (!before.createdAt || lastEntry.createdAt >= before.createdAt);
     if (!arrival && !finished && !activity && expanded === before.expanded) return;
 
-    const targets = new Map<
-      string,
-      "message" | "step" | "settle" | "reveal" | "close" | "footer"
-    >();
+    const targets = new Map<string, "step" | "settle" | "reveal" | "close" | "footer">();
     if (expanded !== before.expanded) {
       for (const id of expanded) {
         if (!before.expanded.has(id)) targets.set(`${id}:details`, "reveal");
@@ -102,7 +100,38 @@ export function useTimelineWorkMotion({
       );
       if (row) targets.set(row.id, settled || resolved ? "settle" : "step");
     }
-    if (arrival) targets.set(lastEntry.id, "message");
+    if (arrival) {
+      const id = lastEntry.id;
+      const row = rows.findLast((candidate) => candidate.id === id);
+      if (row) {
+        const mine = row.kind === "message" && row.message.role === "user";
+        const continued =
+          (row.kind === "message" && row.groupedWithPrevious === true) ||
+          (row.kind === "sent-message" && rows[rows.length - 2]?.kind === "sent-message");
+        const play = () => {
+          const node = viewport.querySelector<HTMLElement>(
+            `[data-timeline-row-id="${CSS.escape(id)}"]`,
+          );
+          if (!node || previous.current?.identity !== identity) return false;
+          arrive(node, mine, continued);
+          return true;
+        };
+        // Legend can commit a recycled row after the parent layout effect.
+        // Observe that commit before paint, never replay a row scrolled into view later.
+        if (!play()) {
+          const observer = new MutationObserver(() => {
+            if (play()) observer.disconnect();
+          });
+          observer.observe(viewport, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ["data-timeline-row-id"],
+          });
+          view.requestAnimationFrame(() => observer.disconnect());
+        }
+      }
+    }
     if (!targets.size) return;
     view.requestAnimationFrame(() => {
       if (
@@ -118,10 +147,6 @@ export function useTimelineWorkMotion({
           change === "footer" ? `${selector} [data-assistant-meta]` : selector,
         );
         if (!node) continue;
-        if (change === "message") {
-          void animate(node, { opacity: [0, 1], ...(reduced ? {} : { y: [20, 0] }) }, spring.slow);
-          continue;
-        }
         const reveal = change === "reveal";
         const transition = reveal
           ? spring.slow
