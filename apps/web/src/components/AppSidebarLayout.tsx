@@ -44,6 +44,7 @@ import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { ReturnSession } from "./briefing/ReturnSession";
+import { CoveWorkspace } from "./CoveWorkspace";
 import { HistoryNavigationButton } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
@@ -521,6 +522,7 @@ export function AppSidebarLayout({
             <SidebarRail onDoubleClick={resetSidebarWidth} />
           </Sidebar>
         ) : null}
+        <CoveWorkspace />
         <ReturnSession>{children}</ReturnSession>
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />

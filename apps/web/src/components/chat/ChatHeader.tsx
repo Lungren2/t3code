@@ -53,12 +53,14 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { CoveThread, type CoveGit } from "../CoveWorkspace";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 import { ThreadInboxButton } from "../groupChat/ChatActions";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
+  coveGit?: CoveGit | null | undefined;
   activeThreadId: ThreadId;
   activeThreadTitle: string;
   dmName?: string | undefined;
@@ -85,6 +87,7 @@ function resolveRenameCommit(input: {
 }
 
 export const ChatHeader = memo(function ChatHeader({
+  coveGit,
   activeThreadEnvironmentId,
   activeThreadId,
   activeThreadTitle,
@@ -466,6 +469,9 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {isServerThread && onNewThreadInProject ? (
+        <CoveThread threadRef={activeThreadRef} git={coveGit} />
+      ) : null}
       {isServerThread ? <ThreadInboxButton threadRef={activeThreadRef} /> : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>

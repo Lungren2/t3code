@@ -1,0 +1,4 @@
+**
+!packages/contracts/src/cove.ts
+!apps/cove-remote/*.ts
+!apps/cove-remote/package.json

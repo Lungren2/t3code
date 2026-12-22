@@ -12,6 +12,7 @@ import { mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 
 export type ThreadActionMenuId =
+  | "share-cove"
   | "thread-naming"
   | ThreadNamingAction
   | "find"
@@ -545,6 +546,9 @@ export function buildSidebarThreadMenuItems(
             disabled: state.isRunning,
           },
         ]
+      : []),
+    ...(state.canOperate
+      ? [{ id: "share-cove" as const, label: resolve(msg("Share via Cove")) }]
       : []),
     ...(state.canShareWithGuest
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest…")) }]

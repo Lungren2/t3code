@@ -82,10 +82,12 @@ export function useThreadLoadFailure(
  * `background` keeps the thread mounted, inert and in place under Settings or Usage.
  */
 export function ThreadRouteView({
+  inline = false,
   target,
   background = false,
 }: {
   target: ThreadRouteTarget;
+  inline?: boolean;
   background?: boolean;
 }) {
   const navigate = useNavigate();
@@ -269,6 +271,13 @@ export function ThreadRouteView({
     );
   }
 
+  if (inline)
+    return (
+      <>
+        {view}
+        {redirect}
+      </>
+    );
   return (
     <SidebarInset
       className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"

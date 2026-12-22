@@ -310,6 +310,10 @@ interface MessagesTimelineProps {
 
   listRef: React.RefObject<LegendListRef | null>;
   timelineEntries: ReadonlyArray<TimelineEntry>;
+  /** Imported conversations are untrusted text, never local markdown actions or executable rows. */
+  renderSharedMessage?: (
+    message: Extract<TimelineEntry, { kind: "message" }>["message"],
+  ) => ReactNode;
   latestRun: TimelineLatestRun | null;
   /** The run the screen reader announcer follows; see announcedRun. */
   announcedRun?: { readonly runId: RunId; readonly status: TimelineLatestRun["status"] } | null;
@@ -452,6 +456,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   awaitingRequestId = null,
   listRef,
   timelineEntries,
+  renderSharedMessage,
   findOpen = false,
   findExpanded = false,
   findQuery = "",
@@ -1884,7 +1889,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
                   }
                 />
               )}
-              {(!batch || expanded) && <TimelineRowContent row={item} />}
+              {renderSharedMessage
+                ? item.kind === "message" && renderSharedMessage(item.message)
+                : (!batch || expanded) && <TimelineRowContent row={item} />}
             </AudioPreviewUnmountContext>
           </div>
         </div>

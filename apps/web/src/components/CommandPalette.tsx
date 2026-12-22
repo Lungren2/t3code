@@ -1,4 +1,5 @@
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import { UsersIcon as CoveUsersIcon } from "lucide-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { type MessageResolver } from "../i18n/messages";
@@ -2123,6 +2124,16 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  actionItems.push({
+    kind: "action",
+    value: "action:cove",
+    searchTerms: ["Cove", "share", "collaborate"],
+    title: gt`Shared threads`,
+    icon: <CoveUsersIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/shared" });
+    },
+  });
   actionItems.push({
     kind: "action",
     value: "action:settings",

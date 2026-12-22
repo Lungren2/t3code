@@ -23,6 +23,8 @@ import { spring } from "~/lib/springs";
 import { CSS } from "@dnd-kit/utilities";
 import { useLayoutEffect, useState, type Ref } from "react";
 import { useSidebar } from "../ui/sidebar";
+import { UsersIcon as CoveUsersIcon } from "lucide-react";
+import { openCove } from "../../connection/coveWorkspace";
 import { useMatch } from "@tanstack/react-router";
 import { GroupPicture, useGroupPictureMenu } from "../groupChat/GroupPicture";
 import {
@@ -629,6 +631,12 @@ export function SidebarThreadGroup(props: {
             </MenuItem>
           )}
           <MenuSeparator />
+          <MenuItem
+            onClick={() => openCove({ scope: JSON.stringify(["group", environmentId, group.id]) })}
+          >
+            <CoveUsersIcon />
+            <T>Invite collaborator</T>
+          </MenuItem>
           {pinnable ? (
             <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>
               {section === "pinned" ? <PinOffIcon /> : <PinIcon />}

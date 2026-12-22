@@ -1564,6 +1564,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("machine glyph sidebar mac mini studio laptop desktop server cloud vm")],
   },
   {
+    id: "cove-remote",
+    title: msg("Cove Remote"),
+    to: "/settings/connections",
+    searchTerms: ["Cove", "GitHub"],
+  },
+  {
     id: "local-environment",
     title: msg("Local environment"),
     to: "/settings/connections",

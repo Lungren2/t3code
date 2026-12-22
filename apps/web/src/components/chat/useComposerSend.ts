@@ -1,3 +1,4 @@
+import { type CoveComposer, stillMyTurn, coveFile } from "./coveComposerContext";
 import * as Equal from "effect/Equal";
 import { type M, useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -333,7 +334,8 @@ interface ComposerSendInput {
  * thread, a feedback upload, and resuming an interrupted run. Each path restores the draft
  * when it fails.
  */
-export function useComposerSend(input: ComposerSendInput) {
+export function useComposerSend(input: ComposerSendInput & { shared?: CoveComposer | null }) {
+  const shared = input.shared;
   const m = useStableCallback(useMessages());
   const {
     environmentId,
@@ -469,6 +471,17 @@ export function useComposerSend(input: ComposerSendInput) {
     },
   ) => {
     e?.preventDefault();
+    if (
+      shared &&
+      (shared.room.next !== shared.device.login ||
+        detachedOverride ||
+        directAnnotation ||
+        submissionIntent !== "foreground" ||
+        shared.destination.environmentId !== environmentId ||
+        shared.destination.threadId !== activeThread?.id ||
+        shared.projectId !== activeProject?.id)
+    )
+      return;
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
@@ -1028,10 +1041,11 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     const threadIdForSend = activeThread.id;
+    const incoming = shared?.include ? coveFile(shared) : null;
     const sendSnapshot = snapshotComposerSend({
       prompt: promptForSend,
       images: composerImages,
-      files: composerFiles,
+      files: incoming ? [...composerFiles, incoming] : composerFiles,
       terminalContexts: composerTerminalContexts,
       sendableTerminalContexts: sendableComposerTerminalContexts,
       previewAnnotations: composerPreviewAnnotations,
@@ -1742,6 +1756,8 @@ export function useComposerSend(input: ComposerSendInput) {
         failure = startResult;
       } else {
         turnStartSucceeded = true;
+        if (shared && isCurrentRouteThread())
+          shared.onStarted(scopeThreadRef(environmentId, threadIdForSend));
         if (isSkillReloadCommand(trimmed)) {
           void refreshProviders({
             environmentId,
@@ -2024,6 +2040,15 @@ export function useComposerSend(input: ComposerSendInput) {
   const sendWithEnvironmentRefreshLatest = useStableCallback(sendWithEnvironmentRefresh);
   const onSendWithRouting = async (...args: Parameters<typeof onSend>) => {
     args[0]?.preventDefault();
+    if (shared) {
+      if (sendInFlightRef.current || shared.room.next !== shared.device.login) return;
+      const check = await waitBeforeSend(stillMyTurn(shared).catch(() => false));
+      if (!check.sameRoute || !check.draftReady) return;
+      if (!check.result) {
+        reportDraftChangedBeforeSend();
+        return;
+      }
+    }
     const workspaceDefault =
       draftId && !sendInFlightRef.current ? readPendingWorkspaceDefault(draftId) : null;
     if (workspaceDefault === null) return sendWithEnvironmentRefresh(...args);
