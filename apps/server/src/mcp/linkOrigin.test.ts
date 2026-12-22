@@ -1,4 +1,6 @@
 import * as SqlClient from "effect/sql/SqlClient";
+import { dmNameFor } from "../orchestration-v2/DmIdentity.ts";
+import { privateReplyAddress, sidebarContext } from "./toolkits/conversationContext.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -544,22 +546,70 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.deepEqual((yield* listed(agent(true))).group, group);
 
       const inspect = { action: "inspect", id: "import" };
+      const recipient =
+        "@" + ((yield* projections.getThreadShell(first))?.dmName ?? dmNameFor(first));
+      const dm = { threadId: recipient, message: "Keep the importer contract in this thread." };
+      assert.isTrue((yield* call(agent(false), "t3_thread_send", dm)).isError);
+      const directMessage = yield* call(agent(true), "t3_thread_send", dm);
+      assert.isFalse(directMessage.isError, JSON.stringify(directMessage.content));
+      assert.equal((directMessage.structuredContent as { threadId: string }).threadId, first);
+      const address = privateReplyAddress(parent, first);
+      const replyDm = { threadId: address, message: "Keep this reply private." };
+      const sent = yield* call(agent(true), "t3_thread_send", replyDm);
+      assert.isFalse(sent.isError, JSON.stringify(sent.content));
+      assert.equal((sent.structuredContent as { threadId: string }).threadId, first);
+      assert.isString((sent.structuredContent as { deliveryNote: string }).deliveryNote);
+      assert.isTrue(
+        (yield* call(agent(true), "t3_thread_send", {
+          ...replyDm,
+          threadId: privateReplyAddress(ungrouped, first),
+        })).isError,
+      );
+      assert.isTrue(
+        (yield* call(agent(true), "t3_group_chat", {
+          action: "post",
+          text: replyDm.message,
+          mentions: [address],
+        })).isError,
+      );
       const hidden = yield* call(agent(false), "t3_group_handoff", inspect).pipe(Effect.flip);
       assert.include(String(hidden), "not found");
       const post = {
         action: "post",
-        mentions: [first],
+        mentions: [recipient],
         handoffScope: "import",
         text: "Validate importer",
       };
       const created = yield* call(agent(true), "t3_group_chat", post);
       assert.isFalse(created.isError, JSON.stringify(created.content));
+      assert.include(JSON.stringify(created.structuredContent), "audience");
       assert.isTrue((yield* call(agent(true), "t3_group_chat", post)).isError);
       const detail = yield* call(agent(true), "t3_group_handoff", inspect);
       assert.include(JSON.stringify(detail.structuredContent), "Validate importer");
 
       const sql = yield* SqlClient.SqlClient;
       const room = "group:" + group!.id;
+      const [publicPost] = yield* sql<{
+        payload: string;
+      }>`SELECT payload FROM group_chat_messages WHERE room=${room}`;
+      assert.notInclude(publicPost!.payload, dm.message);
+      assert.deepEqual(JSON.parse(publicPost!.payload).mentions, [first]);
+      assert.equal((yield* sql`SELECT 1 FROM group_chat_reads`).length, 0);
+      const reply = {
+        action: "post",
+        replyTo: "peer-post",
+        mentions: ["@author"],
+        text: "What changed?",
+      };
+      assert.isTrue((yield* call(agent(true), "t3_group_chat", reply)).isError);
+      yield* sql`INSERT INTO group_chat_messages(room,id,payload,from_user)
+        VALUES(${room},'peer-post',json_set(${publicPost!.payload},'$.id','peer-post','$.author.threadId',${first}),0)`;
+      const answer = yield* call(agent(true), "t3_group_chat", reply);
+      assert.isFalse(answer.isError, JSON.stringify(answer.content));
+      const [answered] = yield* sql<{
+        payload: string;
+      }>`SELECT payload FROM group_chat_messages WHERE room=${room} ORDER BY seq DESC LIMIT 1`;
+      assert.deepEqual(JSON.parse(answered!.payload).mentions, [first]);
       const seed = (id: string, text: string, replyTo?: string, otherRoom = false) => {
         const author = { threadId: null, title: "You" };
         const payload = JSON.stringify({
@@ -588,6 +638,8 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         return (response.structuredContent as { message: string }).message;
       });
       const exchange = yield* readOne("answer");
+      yield* sql`UPDATE group_chat_messages SET payload=json_set(payload,'$.mentionAll',json('true')) WHERE id='answer'`;
+      assert.include(exchange, "followUp");
       assert.include(exchange, "Can we ship the importer?");
       assert.notInclude(exchange, "old excerpt");
       assert.include(exchange, "Wait for sign-off");
@@ -610,6 +662,7 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.include(recent, '"omittedInWindow":3');
       assert.notInclude(recent, "Revision 0");
       assert.include(recent, "Revision 6");
+      assert.include(recent, '"replyAfter":"update6"');
       const opening = "Own the importer." + " Keep drafts intact.".repeat(10);
       const responseText = "I would start with recovery, not speed.";
       yield* seed("opening", opening);
@@ -637,13 +690,26 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         SELECT ${room},'noise-'||i,'{}',0 FROM n`;
       const incomplete = yield* readOne("answer");
       assert.include(incomplete, '"incomplete"');
-      assert.notInclude(incomplete, "Revision 6");
+      assert.include(incomplete, '"latestDirectReply"');
+      assert.include(incomplete, "Revision 6");
+      assert.notInclude(incomplete, "Revision 5");
+      yield* sql`UPDATE group_chat_messages SET payload=json_remove(payload,'$.mentionAll') WHERE id='answer'`;
+      assert.notInclude(yield* readOne("answer"), "Revision 6");
       const shell = yield* projections.getThreadShell(parent);
+      const runId = shell!.activeRunId!;
+      const revision = shell!.titlePolicy?.revision ?? 0;
       const report = {
-        runId: shell?.activeRunId,
-        expectedRevision: 0,
+        context: sidebarContext(parent, runId, revision),
         activity: "Validating importer",
       };
+      for (const context of [
+        sidebarContext(first, runId, revision),
+        sidebarContext(parent, RunId.make("prior"), revision),
+        sidebarContext(parent, runId, revision + 1),
+      ]) {
+        const stale = yield* call(agent(true), "t3_thread_report", { ...report, context });
+        assert.include(JSON.stringify(stale.content), "sidebar context is stale");
+      }
       const reported = yield* call(agent(true), "t3_thread_report", report);
       // A queued/startup turn has not yet received its prompt revision.
       assert.include(JSON.stringify(reported.content), "Only the current running turn");
@@ -653,6 +719,7 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.equal(yield* launch(agent(true), "Launched while off", offRetry), ungrouped);
       assert.equal(yield* groupOf(ungrouped), null);
       yield* setGroup(first, null);
+      assert.isTrue((yield* call(agent(true), "t3_thread_send", replyDm)).isError);
       assert.equal(yield* launch(agent(true), "First worker", retry), first);
       assert.equal(yield* groupOf(first), null);
       const moved = { id: "moved", name: "Moved" };

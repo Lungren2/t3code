@@ -402,6 +402,9 @@ describe("orchestrator MCP toolkit", () => {
         const queuedFollowup = yield* decodeThreadSendResult(
           queuedFollowupCall.structuredContent,
         ).pipe(Effect.orDie);
+        expect(queuedFollowupCall.structuredContent).toMatchObject({
+          deliveryNote: expect.stringContaining("No read confirmed"),
+        });
         expect(queuedFollowup).toMatchObject({
           status: "queued",
           delivery: "queued",

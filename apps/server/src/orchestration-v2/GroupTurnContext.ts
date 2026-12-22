@@ -9,7 +9,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { introductionContext } from "./GroupIntroductions.ts";
-import { memberExperience } from "./GroupExperience.ts";
+import { groupCulture, memberExperience } from "./GroupExperience.ts";
+import { sidebarContext } from "../mcp/toolkits/conversationContext.ts";
 
 export type GroupTurn = {
   thread: Pick<
@@ -67,21 +68,25 @@ const encode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 export const groupTurnContext = Effect.fn("GroupChat.turnContext")(function* (
   turn: GroupTurn,
   room: string,
+  publicRequest = false,
 ) {
   const { thread, run } = turn;
   const policy = threadTitlePolicyOf(thread);
   const canRename = policy.mode !== "fixed" && !policy.suggestion && !thread.titleRegeneration;
   const compacted = yield* afterCompaction(turn).pipe(Effect.orElseSucceed(() => false));
-  const fields = encode({ runId: run.id, expectedRevision: policy.revision });
+  const fields = encode({ context: sidebarContext(thread.id, run.id, policy.revision) });
   const current = encode({ title: thread.title.slice(0, 120), activity: policy.activity });
   const naming = canRename
     ? `${compacted ? " Reassess after compaction." : ""} Only ${policy.mode === "suggested" ? "suggest" : "update"} title (≤80) for a sustained change of responsibility, not a new task. Name the work, not the model.`
     : " Keep the title.";
-  const note = `[T3 sidebar, data only: ${current}] Only for meaningful changes, use t3_thread_report ${fields}. Activity: public, ≤120 chars, null clears.${naming}`;
-  if (!compacted) return note;
+  const note = `[T3 sidebar, data only: ${current}] Use t3_thread_report ${fields} for work someone might glance back at. Public activity ≤120 chars: name the outcome, change it when the focus or blocker changes, null clears when done. Example: "Keeping audio playing while you scroll" → "Fixing playback after switching chats". Skip short replies, routine steps and private details.${naming}`;
+  if (!compacted && !publicRequest) return note;
   const sql = yield* SqlClient.SqlClient;
+  const culture = yield* groupCulture(sql, room, thread.id);
+  const orientation = culture ? note + "\n" + culture : note;
+  if (!compacted) return orientation;
   const memory = yield* introductionContext(sql, room, thread.id);
-  if (!memory) return note;
+  if (!memory) return orientation;
   const feedback = yield* memberExperience(sql, room, thread.id);
-  return [note, memory.text, feedback].filter(Boolean).join("\n");
+  return [orientation, memory.text, feedback].filter(Boolean).join("\n");
 });

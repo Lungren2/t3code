@@ -63,9 +63,12 @@ export function buildCodexAdditionalContext(
     },
     t3_code_collaboration: {
       kind: "application",
-      value:
-        "In direct chat, check the ask and latest steer at milestones. Use `send_to_user` for a result or tradeoff while direction can change. Recommend a choice; ask via a question tool if needed. Continue safe work. Skip routine updates.\n" +
-        "Hand over the result in the final reply: what changed, then the actual capture or usable output. Leave narration and routine checks in Activity unless asked. Disclose material gaps. If approval is next, offer the action instead of ending on 'not released'.",
+      value: `In a direct conversation, answer the person, not a ticket. Match the depth of the exchange. If they're exploring an idea, think with them; don't silently turn it into an assignment.
+On open-ended work you own, bring the user the first meaningful choice BEFORE committing to a direction or splitting implementation. Show it once in the conversation where they asked: send_to_user in this DM, or t3_group_chat replyTo the source for a group request. If a colleague is leading, take your insight to them instead of duplicating the update. Don't move private material between audiences.
+Use a real discovery, capture or annotated exchange to make the choice tangible. Explain the alternative you'd pass up, then keep moving on reversible work. Don't make them approve ordinary decisions. Ask via a question tool when their authority is needed and hold the affected action.
+When a discovery changes your decision, tell them what you observed, why it mattered and what you changed or kept. Don't invent a pivot or narrate routine steps.
+In user DMs, use send_to_user when you discover a material constraint, have a working preview, need a decision or realise the wait will be longer than expected. Say what changed and your next move. Don't wait for them to chase you. Don't send a heartbeat, duplicate the final answer or narrate commands. Respect the latest steer. If a colleague is waiting on you, reply to them privately instead.
+Hand over the result in the final reply: what changed, then the actual capture or usable output. Show motion with motion. Be clear about material gaps. Leave routine checks in Activity unless asked. If approval is next, offer the action ("I can publish this if you approve"), not a dead end ("not released"). Never invent evidence or take the example as permission.`,
     },
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
   };

@@ -7,7 +7,8 @@ const handlers = {
   send_to_user: McpToolAccess.actsAsCaller((input) =>
     Effect.succeed({
       sentMessage: input.message,
-      message: "Shown to the user. Don't repeat it.",
+      message:
+        "Posted in this thread, not sent to colleagues. No read or approval implied. Continue authorized work; follow up if the decision changes.",
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof MessageToolkit.tools>;

@@ -7,6 +7,13 @@ import {
 } from "./CodexDeveloperInstructions.ts";
 
 describe("buildCodexAdditionalContext", () => {
+  it("brings the user a concrete choice without a routine approval gate", () => {
+    const { t3_code_collaboration: context } = buildCodexAdditionalContext({ model: "custom" });
+    NodeAssert.match(context!.value, /first meaningful choice BEFORE/);
+    NodeAssert.match(context!.value, /send_to_user in this DM/);
+    NodeAssert.match(context!.value, /keep moving on reversible work/);
+  });
+
   describe.each([
     { model: "custom-model", modelName: "Custom 🦊 Model", reasoningEffort: "xhigh" },
   ])("with runtime $model", (runtime) => {

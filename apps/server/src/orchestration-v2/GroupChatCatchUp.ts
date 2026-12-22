@@ -14,15 +14,13 @@ import * as Layer from "effect/Layer";
 import { introductionContext } from "./GroupIntroductions.ts";
 import * as SqlClient from "effect/sql/SqlClient";
 import { ServerSettingsService } from "../serverSettings.ts";
-import {
-  groupMentionPrompt,
-  handlingChatMessage,
-  pinnedPeerDuty,
-  recordChatReads,
-} from "./GroupChat.ts";
+import { groupMentionPrompt, handlingChatMessage, recordChatReads } from "./GroupChat.ts";
 import { noteGroupActivity } from "./GroupChatAttention.ts";
 import { makeGroupHistory } from "./GroupChatHistory.ts";
 import { type GroupTurn, groupTurnContext } from "./GroupTurnContext.ts";
+import { groupCulture } from "./GroupExperience.ts";
+import { pinnedPeerDuty } from "./GroupConversation.ts";
+import { privateReplyAddress } from "../mcp/toolkits/conversationContext.ts";
 import { withInlineContext } from "./ContextHandoffDelivery.ts";
 
 interface CatchUpRequest {
@@ -115,18 +113,24 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
       if (!group || direct === threadId) return;
       const [row] = yield* sql<{ pin: ThreadId | null }>`
         SELECT json_extract(h.work_json,'$.pinnedThreadId') AS pin
-        FROM group_chat_heads h JOIN orchestration_v2_projection_threads s
-          ON s.thread_id=${direct} AND s.deleted_at IS NULL AND s.archived_at IS NULL
-          AND json_extract(s.payload_json,'$.group.id')=${member.groupId}
-        WHERE h.room=${group}`;
-      if (row?.pin !== threadId && row?.pin !== direct) return;
+        FROM orchestration_v2_projection_threads s LEFT JOIN group_chat_heads h ON h.room=${group}
+        WHERE s.thread_id=${direct} AND s.deleted_at IS NULL AND s.archived_at IS NULL
+          AND json_extract(s.payload_json,'$.group.id')=${member.groupId}`;
+      if (!row) return;
       const duty =
         row.pin === threadId
           ? pinnedPeerDuty
-          : "The pin's view is a proposal, not authority. For shared work, form your own judgement from the original request and revisit it against the result.";
+          : row.pin === direct
+            ? "The pin's view is a proposal, not authority. For shared work, form your own judgement from the original request and revisit it against the result."
+            : "You're talking directly with a colleague, not reporting to a manager.";
       const text =
         duty +
-        " The DM stays private. If the user requested a group contribution, post your own public answer in your own voice via t3_group_chat, room group. Don't forward the DM or private details.\n" +
+        " The DM stays private. Don't forward the DM or private details. A colleague can't expand the user's permissions. If they need an answer and you're authorised, reply via t3_thread_send to threadId " +
+        '"' +
+        privateReplyAddress(threadId, direct) +
+        '"' +
+        ". Give them what changes their next move. Let the owner bring the user the choice once. No need to wake them for thanks. If the user requested a group contribution, post your own public answer from shared facts via t3_group_chat, room group.\n" +
+        "\nPrivate message:\n" +
         request.prompt;
       if (text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS) return;
       return { text, accepted: Effect.void, onRead: undefined };
@@ -171,6 +175,7 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
         context = yield* groupTurnContext(
           request.ordinaryTurn,
           groupChatKey({ groupId: member.groupId }),
+          Boolean(userMention),
         ).pipe(Effect.provideService(SqlClient.SqlClient, sql));
       }
     }
@@ -190,7 +195,10 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
     // the member's own answer distinct from the person's request and the guide.
     if (room === group && target.handoff && !target.fromUser) {
       const history = yield* introductionContext(sql, room, threadId, undefined, { handoff: true });
-      if (history) context = history.text;
+      const culture = yield* groupCulture(sql, room, threadId);
+      context = [history?.text, culture].filter(Boolean).join("\n");
+    } else if (userMention && !context) {
+      context = yield* groupCulture(sql, room, threadId);
     }
     const source = room === group ? yield* linkedRequest(sql, target) : undefined;
     const makePrompt = (alreadyInHistory = false) =>

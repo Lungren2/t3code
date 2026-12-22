@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { GROUP_READ_PREVIEW_CHARS } from "../../../orchestration-v2/GroupChatReads.ts";
-import { groupFollowUps } from "../../../orchestration-v2/GroupDiscussion.ts";
+import { groupFollowUps, latestSharedReply } from "../../../orchestration-v2/GroupDiscussion.ts";
 
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(GroupChatMessage));
 
@@ -61,7 +61,16 @@ export const conversationAround = Effect.fn("mcp.conversationAround")(function* 
     WHERE room=${key} AND id=${parentId} AND seq<${focus.seq}`
     : [];
   const { messages, ...coverage } = yield* groupFollowUps(sql, room, focus);
+  const latest = yield* latestSharedReply(sql, room, focus);
   return {
+    ...(latest && {
+      replyAfter: latest.id,
+      guidance:
+        "Check the latest direct reply. If you still have something to add, pass replyAfter unchanged when posting to this message.",
+      ...(!messages.some((m) => m.id === latest.id) && {
+        latestDirectReply: chatMessage(latest, "reply"),
+      }),
+    }),
     parent: parent ? chatMessage(yield* decode(parent.payload), "full") : undefined,
     ...(parentId && !parent && { parentUnavailable: true }),
     laterReplies: messages.map((message) => chatMessage(message, "reply")),

@@ -545,6 +545,10 @@ it.effect.each(["sqlite"] as const)(
       assert.isUndefined(yield* catchUp({ ...request, naturalGroup: "old-group" }));
       const initial = yield* catchUp(request);
       assert.include(initial!.text, "t3_thread_report");
+      assert.include(initial!.text, 't3_thread_report {"context":');
+      assert.notInclude(initial!.text, "expectedRevision");
+      assert.include(initial!.text, "null clears when done");
+      assert.include(initial!.text, "Keeping audio playing while you scroll");
       assert.notInclude(initial!.text, "t3_group_work");
       assert.notInclude(initial!.text, "after compaction");
       const post = {

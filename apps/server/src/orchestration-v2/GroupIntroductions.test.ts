@@ -50,7 +50,7 @@ it.effect(
         author: { threadId: ThreadId.make("field"), title: "Dee" },
         reply: reply(3),
       });
-      yield* post(5, "Keep the physical buttons.", { author: human });
+      yield* post(5, "Keep the physical buttons.", { author: human, reply: reply(4) });
       yield* post(6, "Private detail", {}, "thread:guide");
       yield* post(7, "Own the operator experience.", {
         author: human,
@@ -67,6 +67,11 @@ it.effect(
       });
       yield* post(13, "I can take the display.", { reply: reply(11) });
       yield* post(14, "Here are the gloves.", { reply: reply(9) });
+      yield* post(15, "Can you use the keypad without taking off the gloves?", {
+        author: { threadId: ThreadId.make("operator"), title: "Vic" },
+        reply: reply(3),
+      });
+      yield* post(16, "Own the firmware.", { reply: reply(3), handoffScope: "firmware" });
       yield* sql`INSERT INTO group_introductions VALUES
       (7,${room},${threadId},8,NULL,'default','default',NULL)`;
       const context = yield* introductionContext(sql, room, threadId, 7, { projectName: "Depot" });
@@ -82,20 +87,50 @@ it.effect(
       );
       expect(context?.text).toContain("Operators work in gloves.");
       expect(context?.text).toContain("Keep the physical buttons.");
-      expect(context?.text).toContain("I already have the controls.");
-      expect(context?.text).toContain('"forwardedFrom":"Peer: Finn"');
+      expect(context?.text).not.toMatch(
+        /I already have the controls|I can take the display|Try voice input/,
+      );
+      expect(context?.text).toContain('"parallelReplies":["p4","p10","p15"]');
+      expect(context?.text).toContain("without taking off the gloves?");
+      expect(context?.text).not.toContain("Own the firmware.");
       expect(context?.text).toContain('"sinceInvitation":true');
-      expect(context?.text).toContain('"imagesOmitted":true');
+      expect(context?.text).toContain('"noReplyInReplay":true');
       expect(context?.text).toContain(notes);
       expect(context?.text).toContain("What would you do?");
       const text = context?.text ?? "";
       expect(text.indexOf("Welcome!")).toBeGreaterThan(text.indexOf(notes));
       expect(context?.text).toContain("For this introductory turn only");
       expect(context?.text).not.toMatch(/Private detail|stale quote/);
-      expect(context?.read.toSorted((a, b) => a - b)).toEqual([
-        1, 2, 3, 4, 5, 7, 10, 11, 12, 13, 14,
-      ]);
+      expect(context?.read.toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 7, 8, 10, 15]);
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
+it.effect("keeps the argument in the middle, with the room's account and a separate response", () =>
+  Effect.gen(function* () {
+    const { sql, room, threadId, human, post, reply } = yield* fixture;
+    const argument = "a".repeat(1500) + "I think our entire approach is wrong." + "z".repeat(1755);
+    yield* post(1, argument);
+    yield* post(2, "Group culture: Return people to the work they left.", {
+      author: human,
+      reply: reply(1),
+    });
+    yield* post(3, "A draft is a reason not to open a briefing.", { reply: reply(2) });
+    yield* post(4, "Own the return experience.", {
+      author: human,
+      introduction: { name: "Silas", threadId, status: "guided" },
+    });
+    yield* post(5, "Welcome", { exampleIds: ["p1"] });
+    yield* sql`INSERT INTO group_introductions VALUES
+      (4,${room},${threadId},5,NULL,'default','default',NULL)`;
+    const context = yield* introductionContext(sql, room, threadId, 4, {
+      projectName: "No project",
+    });
+    expect(context?.text).not.toContain("No project");
+    expect(context?.text).toContain(argument);
+    expect(context?.text).toContain('"replyTo":"p1"');
+    expect(context?.text).toContain("A draft is a reason");
+    expect(context?.read.filter((seq) => seq === 1)).toEqual([1]);
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
 
 it.effect("keeps a buried counterexample with its exchange ahead of unrelated guide picks", () =>
@@ -120,7 +155,7 @@ it.effect("keeps a buried counterexample with its exchange ahead of unrelated gu
     for (let seq = 7; seq <= 10; seq++) {
       yield* post(seq, "Guide update " + "g".repeat(2600), { reply: reply(1) });
     }
-    yield* post(11, "Keep the roster printable.", { author: human });
+    yield* post(11, "Keep the roster printable.", { author: human, reply: reply(4) });
     yield* post(12, "Own the dispatch experience.", {
       author: human,
       introduction: { name: "Silas", threadId, status: "guided" },

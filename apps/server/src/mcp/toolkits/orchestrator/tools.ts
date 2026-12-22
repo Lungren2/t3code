@@ -44,6 +44,7 @@ import {
 } from "@t3tools/contracts";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Struct from "effect/Struct";
 
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -70,7 +71,7 @@ const linkingDependencies = [
   PeerLinks.PeerLinks,
 ];
 /** A send there may record a follow-up to a remote task. */
-const sendDependencies = [...dependencies, RemoteDelegation.RemoteDelegation];
+const sendDependencies = [...dependencies, RemoteDelegation.RemoteDelegation, SqlClient.SqlClient];
 const threadMetadataDependencies = [
   McpInvocationContext.McpInvocationContext,
   ThreadManagementService.ThreadManagementService,
@@ -93,7 +94,7 @@ const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
 
 const DelegateTaskTool = Tool.make("delegate_task", {
   description:
-    "Start a child with `task` only. No secrets. Separate checkout/PR: `isolation:'worktree'`. Keep `taskId`.",
+    "Start a new child for independent work with `task` only. To ask an existing colleague, use t3_thread_send. No secrets. Separate checkout/PR: `isolation:'worktree'`. Keep `taskId`.",
   parameters: OrchestratorMcpDelegateTaskInput,
   success: OrchestratorMcpDelegateTaskResult,
   failure: OrchestratorMcpFailure,
@@ -290,14 +291,17 @@ const ThreadUpdateTool = Tool.make("t3_thread_update", {
 
 const ThreadSendTool = Tool.make("t3_thread_send", {
   description:
-    "Message a thread whose modes are within yours; if `readOnly`, message its parent. `mode:'auto'` starts an idle thread, steers a running turn, or queues. `queue`: new turn. `steer`: read between tool calls. `restart`: interrupt, restart. A send to a finished child thread starts a new task; returns its `taskId`. In your reply, name it as its `link` verbatim.",
+    "DM the colleague waiting on your answer, correction or blocker. Visible in their thread. threadId: supplied @reply: address, local @Full Name or ID. Auto starts, steers or queues; restart interrupts. Finished child starts a task (taskId). Respect mode limits; for readOnly contact its parent. Cite link verbatim.",
   parameters: OrchestratorMcpThreadSendInput,
-  success: OrchestratorMcpThreadSendResult,
+  success: Schema.Struct({
+    ...OrchestratorMcpThreadSendResult.fields,
+    deliveryNote: Schema.optional(Schema.String),
+  }),
   failure: OrchestratorMcpFailure,
   failureMode: "return",
   dependencies: sendDependencies,
 })
-  .annotate(Tool.Title, "Send to a T3 thread")
+  .annotate(Tool.Title, "Message a colleague")
   .annotate(Tool.Destructive, true)
   .annotate(Tool.OpenWorld, true);
 

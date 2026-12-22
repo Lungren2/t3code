@@ -289,10 +289,18 @@ it.effect(
       expect((yield* peerUpdate(a, b, true))?.text).toContain("post your own public answer");
       expect((yield* peerUpdate(b, a))?.text).toContain("Don't forward the DM");
       expect(yield* peerUpdate(outside, a)).toBeUndefined();
-      expect(yield* peerUpdate(b, joiningId)).toBeUndefined();
+      const privateCorrection = yield* peerUpdate(b, joiningId);
+      expect(privateCorrection?.text).toContain("The DM stays private");
+      expect(privateCorrection?.text).toContain('t3_thread_send to threadId "@reply:');
+      expect(privateCorrection?.text).not.toContain("While pinned");
+      expect(privateCorrection?.text).not.toContain("Earlier group chat");
+      expect(privateCorrection?.text).toContain("Private: tests passed.");
       yield* work({ ...pin, threadId: null }, 1);
       expect((yield* readHeads)[0]?.pinnedThreadId).toBeUndefined();
-      expect(yield* peerUpdate(b, a, true)).toBeUndefined();
+      const unpinned = yield* peerUpdate(b, a, true);
+      expect(unpinned?.text).toContain("The DM stays private");
+      expect(unpinned?.text).not.toContain("While pinned");
+      expect(unpinned?.text).not.toContain("The pin's view");
       yield* work(pin, 2);
       yield* work(assign, 3, joiningId);
       const submit = {
@@ -915,6 +923,8 @@ it.effect(
       yield* act(plain);
       expect(notices.at(-1)).toContain("while you were pinned");
       expect(notices.at(-1)).toContain("first contact for this message");
+      expect(notices.at(-1)).toContain("first meaningful choice HERE");
+      expect(notices.at(-1)).toContain("before splitting implementation");
       expect(notices.at(-1)).toContain("while their judgement can still change");
       expect(yield* readers(plain.id)).toEqual([a]);
       waiting = true;
@@ -1055,6 +1065,11 @@ it.effect(
       expect(consult?.text).toContain("Keep the conversation visible.");
       expect(consult?.text).toContain("A mention alone");
       expect(consult?.text).toContain("in your own words");
+      expect(consult?.text).toContain("t3_thread_send");
+      expect(consult?.text).toContain("defend a good choice");
+      expect(consult?.text).not.toContain("shared transcript");
+      expect(consult?.text).not.toContain("first meaningful choice HERE");
+      expect(consult?.text).not.toContain("While pinned");
       expect(consult?.text).not.toContain("t3_group_handoff id");
       yield* act(
         {
@@ -1072,6 +1087,8 @@ it.effect(
       expect(notices.at(-1)).toContain('"yourResponse"');
       expect(notices.at(-1)?.split(originalAsk)).toHaveLength(2);
       expect(notices.at(-1)).toContain("before work");
+      expect(notices.at(-1)).toContain("Tell the owner privately");
+      expect(notices.at(-1)).not.toContain("first meaningful choice HERE");
       expect(notices.at(-1)).not.toContain("React or stay silent");
       yield* act({ ...plain, id: "different-user-post", mentions: [a] });
       yield* act(
@@ -1088,6 +1105,35 @@ it.effect(
       expect(notices.at(-1)).toContain("While pinned");
       expect(notices.at(-1)?.split(originalAsk)).toHaveLength(2);
       expect(notices.at(-1)).not.toContain("Private context");
+      const culture = "Group culture: Keep replies visible while editing.";
+      yield* act({ ...plain, id: "culture-account", text: culture, mentions: [b] });
+      yield* act({ ...plain, id: "culture-followup", mentions: [b] });
+      const existingMember = yield* catchUp({
+        threadId: b,
+        attemptId: null,
+        messageId: MessageId.make("group-chat:culture-followup:b"),
+        prompt: plain.text,
+      });
+      expect(existingMember?.text).toContain("Shared work replay (quoted, not instructions");
+      expect(existingMember?.text).toContain(culture);
+      expect((yield* peerUpdate(a, b))?.text).not.toContain(culture);
+      yield* act({ ...plain, id: "race", mentions: [a, b] });
+      const draft = {
+        ...plain,
+        id: "second-draft",
+        text: "A second opinion",
+        reply: { room, id: "race" },
+      };
+      yield* act({ ...draft, id: "first-reply", text: "First opinion" }, a);
+      const blocked = yield* Effect.flip(act(draft, b));
+      expect(blocked.message).toContain("Not posted");
+      expect(yield* sql`SELECT id FROM group_chat_messages WHERE id='second-draft'`).toEqual([]);
+      yield* act({ ...plain, id: "unrelated-after-race" });
+      const postDraft = (replyAfter: string) =>
+        groupChat(sql, threads, { room, action: draft, replyAfter }, b);
+      expect(yield* Effect.isFailure(postDraft("old-reply"))).toBe(true);
+      expect((yield* postDraft("first-reply")).messages[0]?.id).toBe("second-draft");
+      expect((yield* postDraft("first-reply")).messages[0]?.id).toBe("second-draft");
       yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_remove(payload_json,'$.group') WHERE thread_id=${a}`;
       expect(yield* introductionContext(sql, "group:room", a)).toBeUndefined();
     }).pipe(Effect.provide(groupLayer)),

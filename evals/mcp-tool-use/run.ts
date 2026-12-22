@@ -52,6 +52,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import {
   DEFAULT_STORED_SIDEBAR_ROW_LAYOUT,
   SIDEBAR_ROW_LAYOUT_GUIDE,
@@ -3844,7 +3845,12 @@ const main = Effect.gen(function* () {
 if (import.meta.main) {
   main.pipe(
     Effect.provide(
-      Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer, FetchHttpClient.layer),
+      Layer.mergeAll(
+        NodeServices.layer,
+        PlatformNodeCrypto.layer,
+        FetchHttpClient.layer,
+        NodeSqliteClient.layer({ filename: ":memory:" }),
+      ),
     ),
     NodeRuntime.runMain,
   );

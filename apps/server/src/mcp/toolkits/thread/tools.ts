@@ -108,13 +108,13 @@ const report = ThreadTitlePolicyChange.members[2].fields;
 const ThreadReportTool = Tool.make("t3_thread_report", {
   ...commandTool,
   description:
-    "Only when given runId and expectedRevision: update this thread's sidebar activity (null clears); title only for a lasting change in responsibility. Name work, not people. No private details.",
+    "Set public sidebar activity when focus changes; null clears it. Use supplied context. Not a message. Title only for a lasting responsibility shift. No private details.",
   parameters: Schema.Struct({
-    runId: report.runId,
-    expectedRevision: report.expectedRevision,
+    context: TrimmedNonEmptyString,
     title: report.title,
     activity: report.activity,
   }),
+  success: Schema.Struct({ context: TrimmedNonEmptyString, visibility: Schema.String }),
 })
   .annotate(Tool.Destructive, true)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileThreadGroupsOff);
@@ -122,7 +122,7 @@ const ThreadReportTool = Tool.make("t3_thread_report", {
 const GroupHandoffTool = Tool.make("t3_group_handoff", {
   ...commandTool,
   description:
-    "Inspect a group handoff by scope id. Use returned revision and text for ready/blocked or independent acceptance. Report only shared observations. Optional imageMessageId links an image reply to the handoff, not proof of behaviour.",
+    "Inspect an existing handoff by id. With its revision, share a result (ready), blocker (blocked), or what you independently observed (accept). Use text; imageMessageId links a shared image reply, not proof of behaviour.",
   parameters: Schema.Struct({
     action: Schema.Literals(["inspect", "ready", "blocked", "accept"]),
     id: GroupWorkItem.fields.id,
@@ -145,7 +145,7 @@ const GroupHandoffTool = Tool.make("t3_group_handoff", {
 const GroupChatTool = Tool.make("t3_group_chat", {
   ...commandTool,
   description:
-    "Discuss an open question with a mention and replyTo its source. Add a unique handoffScope only to assign work to one member. Mentions wake; reactions don’t. @all only on request. Keep private work private.",
+    "Read messageId for context. Post shared decisions or questions to the group by default; replyTo keeps context. mentions (IDs, @Full Name, @author with replyTo) may start turns. @all only on request. React quietly via messageId and emoji. handoffScope assigns one member. Keep private details out; DM via t3_thread_send.",
   parameters: Schema.Struct({
     action: Schema.Literals([
       "read",
@@ -159,6 +159,10 @@ const GroupChatTool = Tool.make("t3_group_chat", {
     room: Schema.optional(Schema.Literals(["group", "inbox"])),
     text: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(4000))),
     replyTo: Schema.optional(TrimmedNonEmptyString),
+    replyAfter: Schema.optional(TrimmedNonEmptyString).annotate({
+      description:
+        "For shared replies, pass conversation.replyAfter from a fresh read of replyTo when present.",
+    }),
     exampleIds: Schema.optional(GroupIntroductionExamples),
     mentions: Schema.optional(GroupChatMentions),
     handoffScope: Schema.optional(GroupWorkItem.fields.id),

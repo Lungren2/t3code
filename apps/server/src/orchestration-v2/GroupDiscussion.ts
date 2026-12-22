@@ -7,6 +7,22 @@ const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(GroupChatMessage
 const windowSize = 128;
 const replyLimit = 6;
 
+// A busy room can push a direct reply beyond the discussion preview.
+export const latestSharedReply = Effect.fn("GroupDiscussion.latestSharedReply")(function* (
+  sql: SqlClient.SqlClient,
+  room: GroupChatRoom,
+  focus: GroupChatMessage,
+  before = Number.MAX_SAFE_INTEGER,
+) {
+  if (!("groupId" in room) || (!focus.mentionAll && focus.mentions.length < 2)) return;
+  const [row] = yield* sql<{ payload: string; seq: number }>`
+    SELECT seq,payload FROM group_chat_messages
+    WHERE room=${groupChatKey(room)} AND seq>${focus.seq} AND seq<${before}
+      AND json_extract(payload,'$.reply.id')=${focus.id}
+    ORDER BY seq DESC LIMIT 1`;
+  if (row) return { ...(yield* decode(row.payload)), seq: row.seq };
+});
+
 // The caller has already authorized the focus. Following links must not advance
 // awareness or create receipts, even when a reply contains the full text.
 export const groupFollowUps = Effect.fn("GroupDiscussion.followUps")(function* (

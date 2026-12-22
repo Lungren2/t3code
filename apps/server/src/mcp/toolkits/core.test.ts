@@ -405,6 +405,9 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
         Effect.provideService(McpSchema.McpServerClient, client),
       );
     expect(result.isError).not.toBe(true);
+    expect(result.structuredContent).toMatchObject({
+      message: expect.stringContaining("No read or approval implied"),
+    });
     expect(yield* mcpSessions.takeToolResult(threadId, "send_to_user", { message: draft })).toEqual(
       { sentMessage: draft },
     );

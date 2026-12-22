@@ -6,6 +6,7 @@ import {
   type ProviderUserInputAnswers,
   type RuntimeRequestId,
   ThreadId,
+  threadTitlePolicyOf,
   type OrchestrationV2ThreadProjection,
   type RunId,
   OrchestratorMcpFailure,
@@ -17,6 +18,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { GROUP_READ_PREVIEW_CHARS } from "../../../orchestration-v2/GroupChatReads.ts";
 import { chatMessage, conversationAround, statementPreview } from "./groupConversation.ts";
 import { groupChat } from "../../../orchestration-v2/GroupChat.ts";
+import { memberAddresses } from "../memberAddress.ts";
+import { sidebarContext } from "../conversationContext.ts";
+import { changeThreadTitlePolicy } from "../../../orchestration-v2/ThreadTitlePolicy.ts";
 import { fencingLinkOrigin } from "../../linkOrigin.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -222,15 +226,41 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         if (!caller.group) return yield* invalid("This thread is not in a group.");
         if (input.activity === undefined && input.title === undefined)
           return yield* invalid("Provide a title or activity.");
-        const result = yield* threads
+        const runId = caller.activeRunId;
+        const expectedRevision = threadTitlePolicyOf(caller).revision;
+        if (!runId || input.context !== sidebarContext(caller.id, runId, expectedRevision))
+          return yield* invalid(
+            "That sidebar context is stale. Leave the newer activity unchanged.",
+          );
+        const change = {
+          action: "report" as const,
+          runId,
+          expectedRevision,
+          activity: input.activity,
+          title: input.title,
+        };
+        // Never rebase a late reply onto an intervening manual edit. The
+        // orchestrator checks these same run and revision values under lock.
+        const projected = changeThreadTitlePolicy(caller, change);
+        if (typeof projected === "string") return yield* invalid(projected);
+        yield* threads
           .dispatch({
             type: "thread.metadata.update",
             commandId: yield* newCommandId(),
             threadId: caller.id,
-            titlePolicyChange: { action: "report", ...input },
+            titlePolicyChange: change,
           })
           .pipe(Effect.mapError(dispatchFailure));
-        return { sequence: result.sequence };
+        return {
+          visibility: projected
+            ? "Sidebar updated; nobody was messaged. If someone is waiting on a decision, contact them directly."
+            : "Sidebar unchanged. No message sent.",
+          context: sidebarContext(
+            caller.id,
+            runId,
+            projected?.titlePolicy.revision ?? expectedRevision,
+          ),
+        };
       }),
   ),
   t3_group_handoff: McpToolAccess.writesThreads(
@@ -353,8 +383,24 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               )
             : undefined;
           const members = result.members ?? [];
+          const notes = result.messages;
+          const followUp =
+            "threadId" in room
+              ? "Inbox only. Don't relay private material. Answer the sender directly if they need your decision."
+              : conversation &&
+                  ("unavailable" in conversation ||
+                    "incomplete" in conversation ||
+                    "omittedInWindow" in conversation ||
+                    "parentUnavailable" in conversation)
+                ? "Partial exchange. Check the original and later decisions before acting; don't infer agreement from missing replies."
+                : focus
+                  ? "Reading doesn't answer the sender. If they need a decision, reply here with replyTo or DM private details."
+                  : notes.some((m) => m.text.length > GROUP_READ_PREVIEW_CHARS)
+                    ? "Previews only. Read the relevant messageId before acting or answering."
+                    : undefined;
           return {
             message: chatJson({
+              followUp,
               members: members.slice(0, 30).map(({ id, title, responsibility }) => ({
                 id,
                 title: title.slice(0, 80),
@@ -381,7 +427,9 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             room,
             action: { type: "react", id: input.messageId, emoji: input.emoji ?? null },
           });
-          return { message: "Reaction updated." };
+          return {
+            message: "Reaction updated without starting a turn. It doesn't answer a question.",
+          };
         }
         const id = yield* newCommandId();
         if (input.action === "forward") {
@@ -401,30 +449,56 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
             room: dest,
             action: { type: "forward", id, source: { room, id: input.messageId } },
           });
-          return { message: "Forwarded " + id };
+          return {
+            message: chatJson({
+              id,
+              forwardedTo: "groupId" in dest ? "group" : "thread inbox",
+              delivery: "Text forwarded without waking anyone.",
+            }),
+          };
         }
         if (!input.text && !input.mentions?.length)
           return yield* invalid("Provide text or mentions.");
         const all = input.mentions?.some((id) => id === "@all");
         if (all && input.mentions?.length !== 1)
           return yield* invalid("Use @all by itself, not with thread IDs.");
+        if ("threadId" in room && input.mentions?.some((id) => id.startsWith("@") && id !== "@all"))
+          return yield* invalid(
+            "Named mentions are for the shared room. Use a thread ID in the inbox.",
+          );
+        const mentions = all
+          ? "all"
+          : yield* memberAddresses(input.mentions ?? [], { room: "group", replyTo: input.replyTo });
         const posted = yield* apply({
           room,
+          replyAfter: input.replyAfter,
           action: {
             type: "post",
             id,
             text: input.text ?? "",
             exampleIds: input.exampleIds,
             handoffScope: input.handoffScope,
-            mentions: all ? "all" : (input.mentions ?? []),
+            mentions,
             ...(input.replyTo ? { reply: { room, id: input.replyTo } } : {}),
           },
         });
+        const message = posted.messages[0];
+        const missed = message?.undelivered ?? [];
         return {
           message: chatJson({
             id,
             handoffScope: input.handoffScope,
-            notWoken: posted.messages[0]?.undelivered,
+            posted: true,
+            audience: "groupId" in room ? "group" : "thread inbox",
+            mentions,
+            delivery: missed.length
+              ? "No confirmed wake for notWoken. Don't retry or bypass limits. If this blocks the work, tell the requester who still needs to respond."
+              : all || mentions.length
+                ? "Posted. No missed wakes reported; reading and acceptance are unconfirmed."
+                : input.replyTo && "groupId" in room
+                  ? "Reply posted. The author may catch up later. No immediate response guaranteed."
+                  : "Posted without a mention. No immediate response requested.",
+            notWoken: missed,
           }),
         };
       }),

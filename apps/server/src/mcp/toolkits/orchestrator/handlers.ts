@@ -1,4 +1,4 @@
-import { OrchestratorMcpFailure } from "@t3tools/contracts";
+import { OrchestratorMcpFailure, type OrchestratorMcpThreadSendResult } from "@t3tools/contracts";
 import { OrchestratorToolkit } from "./tools.ts";
 import * as Effect from "effect/Effect";
 
@@ -8,6 +8,7 @@ import * as PeerLinks from "../../../peer/PeerLinks.ts";
 import * as RemoteDelegation from "../../../peer/RemoteDelegation.ts";
 import * as ThreadHandoff from "../../../peer/handoff/ThreadHandoff.ts";
 import { readCaller } from "../../threadAccess.ts";
+import { memberAddresses } from "../memberAddress.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as ToolFailures from "../../ToolFailures.ts";
@@ -25,6 +26,20 @@ const UNMATCHED_WAIT_CODES = {
   finished: "task_not_found_finished",
   never_listed: "task_not_found_never_listed",
 } as const;
+
+function withDeliveryNote(sent: OrchestratorMcpThreadSendResult) {
+  const deliveryNote =
+    sent.delivery === "queued"
+      ? "Queued for a later turn. No read confirmed. Don't resend. If blocked, tell the requester what depends on the reply."
+      : sent.delivery === "steered"
+        ? sent.read === true
+          ? "The running provider read the message. That isn't agreement. Follow up only if something changes or a needed answer is still missing."
+          : "Sent to the running turn; reading is unconfirmed. Don't resend on silence alone."
+        : sent.delivery === "restarted"
+          ? "The recipient's turn was restarted. Check for unfinished work before relying on the result."
+          : "Started a turn in the recipient's thread. That isn't acceptance. Continue independent work.";
+  return { ...sent, deliveryNote };
+}
 
 const handlers = {
   orchestrator_capabilities: McpToolAccess.reads((input) =>
@@ -225,7 +240,20 @@ const handlers = {
         Effect.gen(function* () {
           const scope = yield* McpInvocationContext.McpInvocationContext;
           const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-          return yield* service.sendToThread(scope, input);
+          if (!input.threadId.startsWith("@"))
+            return withDeliveryNote(yield* service.sendToThread(scope, input));
+          if (input.environmentId || input.threadId === "@all" || input.threadId === "@author")
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: "Use one local member's full @name or the destination thread ID.",
+            });
+          const [threadId] = yield* memberAddresses([input.threadId], { room: "private" });
+          if (!threadId)
+            return yield* new OrchestratorMcpFailure({
+              code: "invalid_request",
+              message: "Choose a member.",
+            });
+          return withDeliveryNote(yield* service.sendToThread(scope, { ...input, threadId }));
         }),
     ),
     // There the thread's parent is here, so only this side can make a follow-up a task.
@@ -233,7 +261,7 @@ const handlers = {
       Effect.gen(function* () {
         const scope = yield* McpInvocationContext.McpInvocationContext;
         const remote = yield* RemoteDelegation.RemoteDelegation;
-        return yield* remote.followUp(scope, environmentId, input, sent);
+        return withDeliveryNote(yield* remote.followUp(scope, environmentId, input, sent));
       }),
   ),
   t3_thread_wait: McpToolAccess.reads((input) =>
