@@ -99,18 +99,15 @@ jobs:
               $store.Open('ReadWrite')
               $store.Add($cert)
               "CODEX_DEV_SIGNING_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+              "CODEX_DEV_SIGNING_PUBLISHER=$($cert.GetNameInfo('SimpleName', $false))" >> $env:GITHUB_ENV
             } finally { $store.Dispose() }
           } finally { $cert.Dispose(); [Array]::Clear($pfx) }
-      - name: Sign the bundled Codex runtime and its helpers
+      - name: Configure the pinned signer for the whole package, including Codex
         run: |
           $sign = Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/*/x64/signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
           if (!$sign) { throw 'Missing Windows SDK SignTool' }
-          $files = Get-ChildItem -LiteralPath $env:CODEX_DEV_RUNTIME_DIR -File -Recurse -Filter '*.exe'
-          if ($files.Count -ne 4) { throw 'Missing Codex runtime files' }
-          foreach ($file in $files) {
-            & $sign.FullName sign /sha1 $env:CODEX_DEV_SIGNING_THUMBPRINT /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $file.FullName
-            if ($LASTEXITCODE) { throw "Signing failed: $file" }
-          }
+          "CODEX_DEV_SIGNTOOL=$($sign.FullName)" >> $env:GITHUB_ENV
+          "CODEX_DEV_SIGNING_LOG=$env:RUNNER_TEMP/cove-signing.jsonl" >> $env:GITHUB_ENV
       - name: Build signed Windows installer without publishing
         env:
           CODEX_DEV_DESKTOP_OTA: "true"
@@ -128,11 +125,7 @@ jobs:
         working-directory: ${{ runner.temp }}/codex-draft
         run: |
           $file = "Cove-$env:T3CODE_DESKTOP_VERSION-x64.exe"
-          $sig = Get-AuthenticodeSignature -LiteralPath $file
-          # The runner does not trust our private root. Match the exact signing
-          # certificate without installing trust; the client still requires Windows trust.
-          if (!$sig.SignerCertificate -or $sig.SignerCertificate.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256 -or
-              !$sig.TimeStamperCertificate -or $sig.Status -notin 'Valid','NotTrusted','UnknownError') { throw 'Signer, timestamp or file mismatch' }
+          & "$env:GITHUB_WORKSPACE/scripts/verify-cove-signatures.ps1" -Installer (Join-Path $PWD $file)
           $hash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $file -Algorithm SHA512).Hash))
           $manifest = Get-Content -LiteralPath latest.yml
           if ($manifest -cnotcontains "sha512: $hash" -or $manifest -cnotcontains "path: $file" -or
@@ -157,24 +150,19 @@ jobs:
           $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$dest" -WindowStyle Hidden -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer failed: $($setup.ExitCode)" }
           if ($legacy -and (Test-Path -LiteralPath $legacy)) { throw 'Upgrade left the old executable installed' }
-          $app = Join-Path $dest 'Cove.exe'
-          $sig = Get-AuthenticodeSignature -LiteralPath $app
-          if (!$sig.SignerCertificate -or $sig.SignerCertificate.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256 -or
-              !$sig.TimeStamperCertificate -or $sig.Status -notin 'Valid','NotTrusted','UnknownError') { throw 'Installed app signature mismatch' }
+          & ./verify-cove-signatures.ps1 -AppDirectory $dest
           $resources = Join-Path $dest 'resources'
           $pins = Get-Content -Raw ../.github/codex-dev-runtimes.json | ConvertFrom-Json
           $channel = "latest"
           $runtime = Join-Path $resources "codex/$channel"
           if ((Get-Content -Raw (Join-Path $runtime revision.txt)).Trim() -cne $pins.$channel.commit) { throw 'Incorrect runtime revision' }
           foreach ($binary in 'codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe') {
-            $signed = Get-AuthenticodeSignature -LiteralPath (Join-Path $runtime $binary)
-            if (!$signed.SignerCertificate -or $signed.SignerCertificate.GetCertHashString('SHA256') -cne $env:EXPECTED_SHA256 -or
-                !$signed.TimeStamperCertificate -or $signed.Status -notin 'Valid','NotTrusted','UnknownError') { throw "Invalid runtime signature: $binary" }
+            if (!(Test-Path -LiteralPath (Join-Path $runtime $binary))) { throw "Missing runtime: $binary" }
           }
           & (Join-Path $runtime 'codex.exe') --version
           if ($LASTEXITCODE) { throw "Installed $channel runtime failed" }
           $feed = Get-Content -LiteralPath (Join-Path $resources 'app-update.yml')
-          $publisher = $sig.SignerCertificate.GetNameInfo('SimpleName', $false)
+          $publisher = $env:CODEX_DEV_SIGNING_PUBLISHER
           foreach ($line in @('provider: github','owner: Lungren2','repo: t3code','updaterCacheDirName: codex-dev-desktop-updater','publisherName:',"  - $publisher")) {
             if ($feed -cnotcontains $line) { throw "Missing update setting: $line" }
           }

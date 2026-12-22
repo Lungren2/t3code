@@ -14,6 +14,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
+import { hasCertificateTable, signingAction } from "./lib/windows-private-sign.ts";
 
 import {
   buildDesktopBundles,
@@ -1088,6 +1089,47 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         ),
       ),
   );
+  it.effect(
+    "Codex Dev OTA distinguishes the two dxcompiler DLLs and never re-signs failed verification",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const temp = yield* fs.makeTempDirectoryScoped();
+        const file = path.join(temp, "dxcompiler.dll");
+        const installer = "Cove-1.2.4-x64.exe";
+        const onnx =
+          "resources/server.asar.unpacked/node_modules/onnxruntime-node/bin/napi-v6/win32/x64/dxcompiler.dll";
+        for (const [magic, offset] of [
+          [0x10b, 128],
+          [0x20b, 144],
+        ] as const) {
+          const header = Buffer.alloc(512);
+          header.writeUInt16LE(0x5a4d);
+          header.writeUInt32LE(128, 60);
+          header.writeUInt32LE(0x4550, 128);
+          header.writeUInt16LE(240, 128 + 20);
+          const opt = 128 + 24;
+          header.writeUInt16LE(magic, opt);
+          header.writeUInt32LE(16, opt + offset - 36);
+          yield* fs.writeFile(file, header);
+          const unsigned = yield* Effect.promise(() => hasCertificateTable(file));
+          assert.isFalse(unsigned);
+          assert.equal(signingAction("dxcompiler.dll", unsigned, installer), "sign");
+          assert.throws(() => signingAction(onnx, unsigned, installer), /Unapproved/);
+          // Even an incomplete certificate entry must go through verification;
+          // a bad signature is never treated as permission to sign.
+          header.writeUInt32LE(4096, opt + offset);
+          yield* fs.writeFile(file, header);
+          const embedded = yield* Effect.promise(() => hasCertificateTable(file));
+          assert.isTrue(embedded);
+          assert.equal(signingAction(onnx, embedded, installer), "verify");
+          assert.equal(signingAction("dxcompiler.dll", embedded, installer), "verify");
+          assert.throws(() => signingAction("Cove.exe", embedded, installer), /pre-signed/);
+        }
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("selects only the pinned Windows store signer for private Codex Dev OTA", () =>
     Effect.gen(function* () {
       const thumbprint = "ab".repeat(20);
@@ -1110,6 +1152,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
                 env: {
                   CODEX_DEV_DESKTOP_OTA: "true",
                   CODEX_DEV_SIGNING_THUMBPRINT: thumbprint,
+                  CODEX_DEV_SIGNING_PUBLISHER: "Pinned publisher",
                   ...overrides,
                 },
               }),
@@ -1119,11 +1162,12 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       const config = yield* build({});
       const win = config.win as Record<string, unknown>;
       assert.notProperty(win, "azureSignOptions");
-      assert.deepStrictEqual(win.signtoolOptions, {
-        certificateSha1: thumbprint.toUpperCase(),
-        signingHashAlgorithms: ["sha256"],
-        rfc3161TimeStampServer: "http://timestamp.digicert.com",
-      });
+      const options = win.signtoolOptions as Record<string, unknown>;
+      assert.match(options.sign as string, /scripts[\\/]lib[\\/]windows-private-sign\.ts$/);
+      assert.notProperty(options, "certificateSha1");
+      assert.deepStrictEqual(options.publisherName, ["Pinned publisher"]);
+      assert.deepStrictEqual(options.signingHashAlgorithms, ["sha256"]);
+      assert.isTrue(yield* Effect.isFailure(build({ CODEX_DEV_SIGNING_PUBLISHER: "" })));
       assert.equal(win.verifyUpdateCodeSignature, true);
       assert.equal(config.forceCodeSigning, true);
       assert.isTrue(

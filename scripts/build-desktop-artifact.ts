@@ -3201,12 +3201,19 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           reason: "Private releases require timestamping.",
         });
       }
-      // The thumbprint selects one store entry. SignTool signs with SHA-256;
-      // electron-builder derives the updater publisher from the selected certificate.
+      // Supplying certificateSha1 makes electron-builder enumerate the store in
+      // PowerShell even for custom signers. The workflow already pinned the cert.
+      const publisher = yield* Config.String("CODEX_DEV_SIGNING_PUBLISHER").pipe(
+        Config.withDefault(""),
+      );
+      if (!publisher.trim()) {
+        return yield* new CodexDevOtaConfigError({ reason: "Missing pinned Windows publisher." });
+      }
+      const path = yield* Path.Path;
       winConfig.signtoolOptions = {
-        certificateSha1: privateSigner.value.toUpperCase(),
+        sign: yield* path.fromFileUrl(new URL("./lib/windows-private-sign.ts", import.meta.url)),
+        publisherName: [publisher],
         signingHashAlgorithms: ["sha256"],
-        rfc3161TimeStampServer: "http://timestamp.digicert.com",
       };
     } else if (signed && (yield* HostProcess.Platform) === "win32") {
       winConfig.azureSignOptions = yield* AzureTrustedSigningOptionsConfig;
