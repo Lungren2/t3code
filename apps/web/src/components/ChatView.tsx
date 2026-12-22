@@ -938,6 +938,7 @@ export default function ChatView(props: ChatViewProps) {
   // Focusing the composer without a tap raises the on-screen keyboard on touch devices.
   const isCoarsePointer = useMediaQuery({ pointer: "coarse" });
   const [workspaceLayoutElement, setWorkspaceLayoutElement] = useState<HTMLDivElement | null>(null);
+  const [codeActionsHost, setCodeActionsHost] = useState<HTMLDivElement | null>(null);
   const threadPanelPopoverAnchorRef = useRef<HTMLElement | null>(null);
   const [terminalUiLaunchContext, setTerminalUiLaunchContext] =
     useState<TerminalLaunchContext | null>(null);
@@ -2034,6 +2035,7 @@ export default function ChatView(props: ChatViewProps) {
     !embedded &&
     !poppedOut &&
     !!activeProject &&
+    !!(activeThread?.worktreePath ?? activeProject.workspaceRoot) &&
     !!activeThreadRef;
   const isDraftHeroState =
     !shared &&
@@ -3345,7 +3347,7 @@ export default function ChatView(props: ChatViewProps) {
   const timelineSkills = activeProviderStatus
     ? resolveProviderMentionSkillsForCwd(activeProviderStatus, gitCwd, retainedSkillMentions)
     : EMPTY_PROVIDER_SKILLS;
-  const threadFindEnabled = isServerThread && serverConfig?.threadFind === true;
+  const threadFindEnabled = !codeMode && isServerThread && serverConfig?.threadFind === true;
   const isThreadFindActive = useThreadFindOpen(activeThreadRef, threadFindEnabled);
   const openThreadFindStable = useStableCallback((threadRef: ScopedThreadRef) => {
     if (threadFindEnabled && scopedThreadKey(threadRef) === activeThreadKey) {
@@ -4162,6 +4164,7 @@ export default function ChatView(props: ChatViewProps) {
               <CodeTabs
                 environmentId={environmentId}
                 cwd={activeWorkspaceRoot}
+                actionsRef={setCodeActionsHost}
                 panelOpen={inlineRightPanelOwnsTitleBar}
               />
             ) : (
@@ -4209,7 +4212,7 @@ export default function ChatView(props: ChatViewProps) {
             threadRef={detailsCardThread}
             preview={canvasPreview}
             detailsCardTopInset={isThreadFindActive ? THREAD_FIND_BAR_RESERVED_HEIGHT : 0}
-            composerOverlayElement={isDraftHeroState ? null : composerOverlayElement}
+            composerOverlayElement={isDraftHeroState || codeMode ? null : composerOverlayElement}
             data-chat-workspace-drop-target="true"
             onDragEnter={workspaceFileDropHandlers.onDragEnter}
             onDragOver={workspaceFileDropHandlers.onDragOver}
@@ -4218,27 +4221,30 @@ export default function ChatView(props: ChatViewProps) {
           >
             <ThreadFind stepRef={findStepRef} onClose={focusComposerStable} />
             {isWorkspaceFileDragActive ? <WorkspaceFileDropOverlay /> : null}
-            <ChatBannerLane
-              environmentId={activeThread.environmentId}
-              providerStatus={visibleProviderStatus}
-              providerStatusDismissalKey={providerStatusDismissalKey}
-              onOpenProviderSetup={openProviderSetupStable}
-              threadId={activeThread.id}
-              threadError={
-                workspaceError && threadErrorIsServerRuntimeError ? null : timelineThreadError
-              }
-              threadErrorClass={
-                threadErrorIsServerRuntimeError ? (serverRuntime?.lastErrorClass ?? null) : null
-              }
-              threadErrorCode={
-                threadErrorIsServerRuntimeError ? (serverRuntime?.lastErrorCode ?? null) : null
-              }
-              threadErrorBannerKey={threadErrorBannerKey}
-              setThreadError={setThreadError}
-              setThreadErrorBannerDismissTick={setThreadErrorBannerDismissTick}
-            />
+            {!codeMode && (
+              <ChatBannerLane
+                environmentId={activeThread.environmentId}
+                providerStatus={visibleProviderStatus}
+                providerStatusDismissalKey={providerStatusDismissalKey}
+                onOpenProviderSetup={openProviderSetupStable}
+                threadId={activeThread.id}
+                threadError={
+                  workspaceError && threadErrorIsServerRuntimeError ? null : timelineThreadError
+                }
+                threadErrorClass={
+                  threadErrorIsServerRuntimeError ? (serverRuntime?.lastErrorClass ?? null) : null
+                }
+                threadErrorCode={
+                  threadErrorIsServerRuntimeError ? (serverRuntime?.lastErrorCode ?? null) : null
+                }
+                threadErrorBannerKey={threadErrorBannerKey}
+                setThreadError={setThreadError}
+                setThreadErrorBannerDismissTick={setThreadErrorBannerDismissTick}
+              />
+            )}
             {codeMode && activeWorkspaceRoot && activeThreadRef && activeProject && (
               <CodeEditor
+                headerActionsHost={codeActionsHost}
                 environmentId={environmentId}
                 cwd={activeWorkspaceRoot}
                 projectId={activeProject.id}
@@ -4407,11 +4413,12 @@ export default function ChatView(props: ChatViewProps) {
                 setComposerOverlayElement(overlay);
                 attachFollowComposerOverlay(overlay);
               }}
-              inert={isRevertingCheckpoint}
+              hidden={codeMode}
+              inert={codeMode || isRevertingCheckpoint}
               data-chat-composer-overlay="true"
               className={
                 codeMode
-                  ? "pointer-events-none relative shrink-0 pt-1.5"
+                  ? "hidden"
                   : isDraftHeroState
                     ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
                     : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2"

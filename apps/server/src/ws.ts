@@ -108,6 +108,7 @@ import {
   ProjectSearchContentsError,
   ProjectSearchEntriesError,
   ProjectWriteFileError,
+  ProjectEditFileError,
   ProjectMutationError,
   ProviderUploadFeedbackError,
   ProviderSetupError,
@@ -253,6 +254,8 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
+import { makeCodeEditor } from "./CodeEditor.ts";
+import { codeProjectBusy } from "./CodeProjectLock.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
@@ -3454,6 +3457,7 @@ const layerWsRpc = (
         const taskFolders = yield* TaskFolders.TaskFolders;
         const layoutCommandApprovalWrites =
           yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
+        const editFile = yield* makeCodeEditor;
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
         const usageLimitSources = yield* UsageLimitSources.UsageLimitSources;
@@ -4650,6 +4654,16 @@ const layerWsRpc = (
                   }),
               ),
             ),
+          [WS_METHODS.projectsEditFile]: (input) =>
+            codeProjectBusy(sql, input.cwd).pipe(
+              Effect.flatMap((busy) =>
+                busy
+                  ? Effect.fail(
+                      new ProjectEditFileError({ message: "Project is busy with a conversation." }),
+                    )
+                  : editFile(input),
+              ),
+            ),
           [WS_METHODS.projectsWriteFile]: (input) =>
             workspaceFileSystem.writeFile(input).pipe(
               Effect.mapError(
@@ -4661,6 +4675,21 @@ const layerWsRpc = (
                     cause,
                   }),
               ),
+              (write) =>
+                codeProjectBusy(sql, input.cwd).pipe(
+                  Effect.flatMap((busy) =>
+                    busy
+                      ? Effect.fail(
+                          new ProjectWriteFileError({
+                            cwd: input.cwd,
+                            relativePath: input.relativePath,
+                            failure: "operation_failed",
+                            cause: "Project is busy with a conversation.",
+                          }),
+                        )
+                      : write,
+                  ),
+                ),
             ),
           [WS_METHODS.projectsMutate]: (mutation) =>
             startup.enqueueCommand(mutateProject(mutation)).pipe(

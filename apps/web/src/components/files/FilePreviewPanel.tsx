@@ -114,6 +114,11 @@ import { BrowserDocumentFrame, isPdfPreviewFile } from "./BrowserDocumentFrame";
 import { DelimitedTablePreview } from "./DelimitedTablePreview";
 import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
+import { CodeEditBar } from "./CodeEditBar";
+import { CodeBufferActions } from "./CodeBufferActions";
+import { updateCodeBuffer, useCodeBuffers } from "./codeBuffers";
+import { editKey } from "./codeEditDraft";
+import { isCodeProjectLocked, useCodeProjectLocked } from "./codeProjectLock";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
@@ -176,6 +181,7 @@ import {
 const NO_FILE_REVISION_ATOM = Atom.make(null);
 
 interface FilePreviewPanelProps {
+  headerActionsHost?: HTMLDivElement | null | undefined;
   externalExplorer?: boolean;
   environmentId: EnvironmentId;
   cwd: string;
@@ -956,6 +962,7 @@ function WorkspaceSourcePreview({
 }
 
 interface EditableFileSurfaceProps {
+  code?: { host: HTMLDivElement | null; toggleWrap: () => void } | undefined;
   environmentId: EnvironmentId;
   projectId?: ProjectId | undefined;
   cwd: string;
@@ -975,20 +982,33 @@ interface FileSelectionOverride {
   range: SelectedLineRange | null;
 }
 
-function EditableFileSurface({
+function EditableFileSurface(props: EditableFileSurfaceProps) {
+  return props.code ? <FileBuffer {...props} /> : <AutosavingFile {...props} />;
+}
+
+function AutosavingFile(props: EditableFileSurfaceProps) {
+  useFileSaveSession(props, props.onPendingChange);
+  return <FileBuffer {...props} />;
+}
+
+function FileBuffer({
+  code,
   environmentId,
   projectId,
   cwd,
   relativePath,
   composerDraftTarget,
-  contents,
+  contents: diskContents,
   resolvedTheme,
   revealRequestId,
   wordWrap,
   onPostRender,
-  onPendingChange,
   onEditorChange,
 }: EditableFileSurfaceProps) {
+  const saveTarget = { environmentId, cwd, relativePath };
+  const key = editKey(saveTarget);
+  const buffer = useCodeBuffers((state) => (code ? state[key] : undefined));
+  const contents = buffer?.text ?? diskContents;
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const gt = useGT();
   const messages = useMessages();
@@ -1016,8 +1036,6 @@ function EditableFileSurface({
     setScrollContainer(node?.querySelector<HTMLElement>(".file-preview-virtualizer") ?? null);
   };
   const selectionFrameRef = useRef<number | null>(null);
-  const saveTarget = { environmentId, cwd, relativePath };
-  useFileSaveSession(saveTarget, onPendingChange);
   // Retain file identity for echoed editor changes; only external changes replace the editor's draft.
   const [externalFile, setExternalFile] = useState(() =>
     editableFileContents(environmentId, cwd, relativePath, contents),
@@ -1043,13 +1061,35 @@ function EditableFileSurface({
   const { ready: editable, onPostRender: onEditablePostRender } =
     useEditableAfterHighlight(externalFile);
   const editorRef = useRef<FileEditor | null>(null);
+  const [attached, setAttached] = useState(false);
+  const readBuffer = useStableCallback(() => editorRef.current?.getText() ?? null);
+  const applyBuffer = useStableCallback((expected: string, next: string) => {
+    const editor = editorRef.current;
+    const doc = editor?.getEditState()?.document;
+    if (
+      !editor ||
+      !doc ||
+      editor.getText() !== expected ||
+      !surfaceRef.current?.isConnected ||
+      isCodeProjectLocked(environmentId, cwd)
+    )
+      return false;
+    if (next === expected) return true;
+    editor.applyEdits([
+      { range: { start: doc.positionAt(0), end: doc.positionAt(expected.length) }, newText: next },
+    ]);
+    editor.focus();
+    return true;
+  });
   const editorOptions: EditorOptions<"file", FileCommentAnnotationGroup, undefined> = {
     onAttach: (editor) => {
       editorRef.current = editor;
+      if (code) setAttached(true);
       onEditorChange(editor);
     },
     onComplete: () => {
       editorRef.current = null;
+      if (code) setAttached(false);
       onEditorChange(null);
     },
   };
@@ -1069,10 +1109,14 @@ function EditableFileSurface({
       editor.getEditState()?.document?.clearHistory();
       return;
     }
-    if (file.contents === getProjectFileContents(environmentId, cwd, relativePath)) return;
+    if (!code && file.contents === getProjectFileContents(environmentId, cwd, relativePath)) return;
     setEditedContents(file.contents);
-    setProjectFileQueryData(environmentId, cwd, relativePath, file.contents);
-    changeFileSaveSession(saveTarget, file.contents);
+    if (code) {
+      updateCodeBuffer(saveTarget, diskContents, file.contents);
+    } else {
+      setProjectFileQueryData(environmentId, cwd, relativePath, file.contents);
+      changeFileSaveSession(saveTarget, file.contents);
+    }
     if (!nextLineAnnotations) return;
     const remapped = remapFileCommentAnnotations(nextLineAnnotations);
     // The editor hands back the array it was given until an edit moves an annotation.
@@ -1303,9 +1347,16 @@ function EditableFileSurface({
 
   return (
     <EditProvider createEditor={createFileEditor}>
-      <div ref={setSurfaceElement} className="flex min-h-0 flex-1">
+      {code && <CodeBufferActions {...saveTarget} {...code} wordWrap={wordWrap} />}
+      <div
+        ref={setSurfaceElement}
+        className={cn("flex min-h-0 flex-1", code && "relative [--code-background:transparent]")}
+      >
         <Virtualizer
-          className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
+          className={cn(
+            "file-preview-virtualizer min-h-0 flex-1 overflow-auto",
+            code && "pb-(--edit-inset) scroll-pb-(--edit-inset)",
+          )}
           config={{
             overscrollSize: 600,
             intersectionObserverMargin: 1200,
@@ -1313,13 +1364,14 @@ function EditableFileSurface({
         >
           <File<FileCommentAnnotationGroup>
             file={externalFile}
+            {...(code ? { editStateKey: key } : {})}
             edit={editable}
             editorOptions={editorOptions}
             onEditChange={handleEditChange}
             options={{
               disableFileHeader: true,
-              enableGutterUtility: !hasOpenCommentForm,
-              enableLineSelection: !hasOpenCommentForm,
+              enableGutterUtility: !code && !hasOpenCommentForm,
+              enableLineSelection: !code && !hasOpenCommentForm,
               onGutterUtilityClick: setSelectedRange,
               onLineSelectionChange: setSelectedRange,
               onLineSelectionEnd: handleLineSelectionEnd,
@@ -1378,16 +1430,21 @@ function EditableFileSurface({
             className="min-h-full"
           />
         </Virtualizer>
-        <FileSelectionToolbar
-          container={scrollContainer}
-          disabled={hasOpenCommentForm}
-          resetKey={`${externalFile.cacheKey}:${selectionDismissRevision}`}
-          watchKeyboard
-          toolbarElementRef={toolbarElementRef}
-          resolveSelection={resolveEditorSelection}
-          onQuote={quoteSelectedRange}
-          onComment={commentSelectedRange}
-        />
+        {!code && (
+          <FileSelectionToolbar
+            container={scrollContainer}
+            disabled={hasOpenCommentForm}
+            resetKey={`${externalFile.cacheKey}:${selectionDismissRevision}`}
+            watchKeyboard
+            toolbarElementRef={toolbarElementRef}
+            resolveSelection={resolveEditorSelection}
+            onQuote={quoteSelectedRange}
+            onComment={commentSelectedRange}
+          />
+        )}
+        {code && attached && (
+          <CodeEditBar {...saveTarget} readBuffer={readBuffer} applyBuffer={applyBuffer} />
+        )}
       </div>
     </EditProvider>
   );
@@ -1481,6 +1538,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
 }
 
 function FilePreviewPanelContent({
+  headerActionsHost,
   environmentId,
   cwd,
   projectName,
@@ -1564,6 +1622,12 @@ function FilePreviewPanelContent({
   const fileAccess = useFilesystemReadAccess(environmentId, m);
   const { canReadFiles } = fileAccess;
   const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
+  const projectLocked = useCodeProjectLocked(environmentId, cwd);
+  const lockedContents = useCodeBuffers((state) =>
+    projectLocked && relativePath && !isHostFile
+      ? state[editKey({ environmentId, cwd, relativePath })]?.text
+      : undefined,
+  );
   const file = useProjectFileQuery(
     environmentId,
     cwd,
@@ -1635,10 +1699,13 @@ function FilePreviewPanelContent({
     revealLine === null ||
     (handledReveal?.path === relativePath && handledReveal.requestId === revealRequestId);
   const markdownRenderable = isMarkdown && (file.data?.byteLength ?? 0) <= FULL_TEXT_MAX_BYTES;
-  const renderMarkdown = markdownRenderable && renderMarkdownPreferred && revealHandled;
-  const renderMermaid = isMermaid && renderMermaidPreferred && revealHandled;
-  const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
-  const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
+  const renderMarkdown =
+    !externalExplorer && markdownRenderable && renderMarkdownPreferred && revealHandled;
+  const renderMermaid = !externalExplorer && isMermaid && renderMermaidPreferred && revealHandled;
+  const renderBrowserFile =
+    isPdf || (!externalExplorer && isHtml && renderBrowserFilePreferred && revealHandled);
+  const renderTable =
+    !externalExplorer && tableDelimiter !== null && renderTablePreferred && revealHandled;
   const renderedMode = isMermaid
     ? ("mermaid" as const)
     : isMarkdown
@@ -1668,6 +1735,7 @@ function FilePreviewPanelContent({
     !renderBrowserFile &&
     !isDocument;
   const mayOpenEditor =
+    !projectLocked &&
     previewPath !== null &&
     !isHostFile &&
     canWriteFiles &&
@@ -1895,9 +1963,17 @@ function FilePreviewPanelContent({
     );
   }
 
-  const showsHeader = breadcrumbPath !== null && breadcrumbTrail !== null;
+  const showsHeader =
+    breadcrumbPath !== null &&
+    breadcrumbTrail !== null &&
+    !(externalExplorer && (mayOpenEditor || showsRawText));
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 flex-col overflow-hidden",
+        externalExplorer ? "[--code-background:transparent]" : "bg-background",
+      )}
+    >
       {showsHeader ? (
         <div className={FILE_SURFACE_SUBHEADER_CLASS} data-surface-subheader>
           <ScrollArea
@@ -2199,7 +2275,11 @@ function FilePreviewPanelContent({
                 // A refresh re-mints embedded images too; their cached URLs keep the old bytes.
                 workspaceMutationId={withRefreshRevision(workspaceMutationId, fileRefreshRevision)}
                 readOnly={
-                  file.data.truncated || file.data.readOnly === true || isHostFile || !canWriteFiles
+                  file.data.truncated ||
+                  file.data.readOnly === true ||
+                  isHostFile ||
+                  !canWriteFiles ||
+                  projectLocked
                 }
                 onPendingChange={handlePendingChange}
               />
@@ -2214,12 +2294,13 @@ function FilePreviewPanelContent({
             ) : file.data.truncated ||
               file.data.readOnly === true ||
               isHostFile ||
-              !canWriteFiles ? (
+              !canWriteFiles ||
+              projectLocked ? (
               <WorkspaceSourcePreview
                 key={`${threadRef.threadId}:${relativePath}`}
                 cwd={cwd}
                 name={relativePath}
-                text={file.data.contents}
+                text={lockedContents ?? file.data.contents}
                 onPostRender={fileLineReveal("codeView")}
                 wordWrap={wordWrap}
                 onQuoteSelection={(selection) => quoteReadOnlySelection(relativePath, selection)}
@@ -2227,7 +2308,21 @@ function FilePreviewPanelContent({
             ) : (
               <DiffWorkerPoolProvider>
                 <EditableFileSurface
-                  key={`${threadRef.threadId}:${relativePath}:${resolvedTheme}`}
+                  code={
+                    externalExplorer
+                      ? {
+                          host: headerActionsHost ?? null,
+                          toggleWrap: () => setWordWrapOverride(!wordWrap),
+                        }
+                      : undefined
+                  }
+                  key={JSON.stringify([
+                    environmentId,
+                    cwd,
+                    threadRef.threadId,
+                    relativePath,
+                    resolvedTheme,
+                  ])}
                   environmentId={environmentId}
                   projectId={projectId}
                   cwd={cwd}

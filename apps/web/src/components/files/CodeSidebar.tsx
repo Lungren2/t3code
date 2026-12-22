@@ -2,53 +2,81 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { useRouter } from "@tanstack/react-router";
 import { useGT } from "gt-react";
 import { useRef } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { spring } from "~/lib/springs";
+import { CheckIcon, ChevronsUpDownIcon, LockKeyholeIcon } from "lucide-react";
+import { useCodeProjectLocked } from "./codeProjectLock";
+import { Menu, MenuTrigger, MenuPopup, MenuItem } from "../ui/menu";
 import { useHandleNewThread } from "~/hooks/useHandleNewThread";
 import { useProjects, useVisibleThreadShells } from "~/state/entities";
 import { mountExplorer } from "./codeWorkspace";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { Button } from "../ui/button";
-import { ScrollArea } from "../ui/scroll-area";
+
+type Project = ReturnType<typeof useProjects>[number];
+
+function ProjectLabel({ project, cwd }: { project: Project; cwd: string }) {
+  const gt = useGT();
+  const locked = useCodeProjectLocked(project.environmentId, cwd);
+  return (
+    <>
+      <SharedTooltipTrigger
+        label={cwd}
+        render={<span className="min-w-0 flex-1 truncate text-left" />}
+      >
+        {project.title}
+      </SharedTooltipTrigger>
+      {locked && (
+        <SharedTooltipTrigger
+          label={gt`Read-only while an agent is working`}
+          render={
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground" />
+          }
+        >
+          <LockKeyholeIcon className="size-3.5" />
+          <span className="sr-only">{gt`Read-only while an agent is working`}</span>
+          <span aria-hidden>{gt`Read-only`}</span>
+        </SharedTooltipTrigger>
+      )}
+    </>
+  );
+}
 
 export function CodeSidebar() {
   const gt = useGT();
-  const reduced = useReducedMotion();
   const router = useRouter();
   const { activeThread, activeDraftThread, handleNewThread } = useHandleNewThread();
   const active = activeThread ?? activeDraftThread;
   const projects = useProjects().filter((project) => project.archivedAt == null);
+  const selected = projects.find(
+    (p) => p.environmentId === active?.environmentId && p.id === active.projectId,
+  );
   const threads = useVisibleThreadShells();
   const visited = useRef(new Map<string, string>());
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <motion.div
-        className="shrink-0 overflow-hidden"
-        initial={reduced ? false : { height: 0, opacity: 0 }}
-        animate={{ height: "auto", opacity: 1 }}
-        transition={spring.moderate}
-      >
-        <ScrollArea hideScrollbars>
-          <nav className="flex w-max gap-1 px-3 pb-1" aria-label={gt`Projects`}>
+      <div className="px-2 pb-1">
+        <Menu>
+          <MenuTrigger
+            render={<Button variant="ghost" size="sm" className="w-full min-w-0 justify-start" />}
+          >
+            {selected ? (
+              <ProjectLabel
+                project={selected}
+                cwd={active?.worktreePath ?? selected.workspaceRoot}
+              />
+            ) : (
+              gt`Projects`
+            )}
+            <ChevronsUpDownIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+          </MenuTrigger>
+          <MenuPopup align="start" aria-label={gt`Projects`} className="min-w-(--anchor-width)">
             {projects.map((project) => {
               const { environmentId, id } = project;
               const current = environmentId === active?.environmentId && id === active.projectId;
               const key = JSON.stringify([environmentId, id]);
               return (
-                <Button
+                <MenuItem
                   key={key}
-                  ref={
-                    current
-                      ? (node) => {
-                          node?.scrollIntoView({ block: "nearest", inline: "nearest" });
-                        }
-                      : undefined
-                  }
-                  variant={current ? "default" : "ghost"}
-                  size="xs"
-                  aria-pressed={current}
-                  title={
-                    current ? (active.worktreePath ?? project.workspaceRoot) : project.workspaceRoot
-                  }
+                  aria-current={current ? "true" : undefined}
                   onClick={() => {
                     if (current) return;
                     if (active)
@@ -82,13 +110,21 @@ export function CodeSidebar() {
                     else void handleNewThread(scopeProjectRef(environmentId, id));
                   }}
                 >
-                  <span className="max-w-36 truncate">{project.title}</span>
-                </Button>
+                  <ProjectLabel
+                    project={project}
+                    cwd={
+                      current
+                        ? (active.worktreePath ?? project.workspaceRoot)
+                        : project.workspaceRoot
+                    }
+                  />
+                  {current && <CheckIcon />}
+                </MenuItem>
               );
             })}
-          </nav>
-        </ScrollArea>
-      </motion.div>
+          </MenuPopup>
+        </Menu>
+      </div>
       <div className="flex min-h-0 flex-1 flex-col" ref={mountExplorer} />
     </div>
   );

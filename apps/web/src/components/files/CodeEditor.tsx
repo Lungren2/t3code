@@ -1,14 +1,14 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { FileCode2Icon, FolderIcon, SquarePenIcon, XIcon } from "lucide-react";
-import { openCommandPalette } from "../../commandPaletteBus";
-import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { FileCode2Icon, XIcon } from "lucide-react";
 import { lazy, Suspense, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
+import { observeResize } from "~/lib/observeResize";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { useSidebarMobile, useSidebar } from "../ui/sidebar";
 import { Button } from "../ui/button";
+import { useCodeBuffers } from "./codeBuffers";
+import { editKey } from "./codeEditDraft";
 import { useCodeTabs, useCodeWorkspace } from "./codeWorkspace";
 
 const FilePreviewPanel = lazy(() => import("./FilePreviewPanel"));
@@ -17,70 +17,121 @@ const CodeSearch = lazy(() =>
   import("./CodeSearch").then((module) => ({ default: module.CodeSearch })),
 );
 
+function FileTab({
+  environmentId,
+  cwd,
+  path,
+  active,
+  duplicate,
+  open,
+  close,
+}: {
+  environmentId: EnvironmentId;
+  cwd: string;
+  path: string;
+  active: boolean;
+  duplicate: boolean;
+  open: (path: string) => void;
+  close: (path: string) => void;
+}) {
+  const gt = useGT();
+  const key = editKey({ environmentId, cwd, relativePath: path });
+  const dirty = useCodeBuffers((state) => !!state[key]);
+  const name = path.split("/").pop();
+  return (
+    <div
+      className={`flex max-w-full shrink-0 items-center rounded-lg [-webkit-app-region:no-drag] ${active ? "bg-foreground/10" : "text-muted-foreground"}`}
+      onMouseDown={(event) => {
+        if (event.button === 1) {
+          event.preventDefault();
+          if (!dirty) close(path);
+        }
+      }}
+    >
+      <Button
+        type="button"
+        size="xs"
+        variant="ghost"
+        title={path}
+        aria-pressed={active}
+        aria-label={dirty ? gt`${{ path }} · Unsaved changes` : path}
+        className="min-w-0 shrink"
+        ref={
+          active
+            ? (el) => {
+                if (!el) return;
+                const reveal = () =>
+                  el.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
+                reveal();
+                const viewport = el.parentElement?.parentElement;
+                if (!viewport) return;
+                return observeResize(viewport, reveal);
+              }
+            : undefined
+        }
+        onClick={() => open(path)}
+      >
+        <FileCode2Icon />
+        <span className="max-w-44 truncate">{duplicate ? path : name}</span>
+      </Button>
+      {dirty ? (
+        <span aria-hidden className="grid size-6 shrink-0 place-items-center">
+          <span className="size-2 rounded-full bg-current" />
+        </span>
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={gt`Close ${{ path }}`}
+          onClick={() => close(path)}
+        >
+          <XIcon />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function CodeTabs({
   environmentId,
   cwd,
   panelOpen,
+  actionsRef,
 }: {
   environmentId: EnvironmentId;
   cwd: string;
   panelOpen: boolean;
+  actionsRef: (node: HTMLDivElement | null) => void;
 }) {
   const tabs = useCodeTabs(environmentId, cwd);
   const gt = useGT();
   return (
-    <div className={panelOpen ? "min-w-0 flex-1 pr-10" : "min-w-0 flex-1 pr-24"}>
+    <div className={`flex h-full min-w-0 flex-1 items-center ${panelOpen ? "pr-10" : "pr-24"}`}>
       <div
-        className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none]"
+        className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
         aria-label={gt`Open files`}
       >
-        {tabs.paths.length === 0 && (
-          <span className="truncate text-sm font-medium">{gt`Code`}</span>
-        )}
-        {tabs.paths.map((path) => {
-          const name = path.split("/").pop();
-          const duplicate = tabs.paths.some((p) => p !== path && p.split("/").pop() === name);
-          const active = path === tabs.active;
-          return (
-            <div
-              key={path}
-              className={`flex shrink-0 items-center rounded-lg [-webkit-app-region:no-drag] ${active ? "bg-foreground/10" : "text-muted-foreground"}`}
-              onMouseDown={(e) => {
-                if (e.button === 1) {
-                  e.preventDefault();
-                  tabs.close(path);
-                }
-              }}
-            >
-              <Button
-                variant="ghost"
-                size="xs"
-                title={path}
-                aria-pressed={active}
-                ref={
-                  active
-                    ? (el) => {
-                        el?.scrollIntoView({ block: "nearest", inline: "nearest" });
-                      }
-                    : undefined
-                }
-                onClick={() => tabs.open(path)}
-              >
-                <FileCode2Icon />
-                <span className="max-w-44 truncate">{duplicate ? path : name}</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={gt`Close ${{ path }}`}
-                onClick={() => tabs.close(path)}
-              >
-                <XIcon />
-              </Button>
-            </div>
-          );
-        })}
+        {!tabs.paths.length && <span className="truncate text-sm font-medium">{gt`Code`}</span>}
+        {tabs.paths.map((path) => (
+          <FileTab
+            key={path}
+            environmentId={environmentId}
+            cwd={cwd}
+            path={path}
+            active={path === tabs.active}
+            duplicate={tabs.paths.some(
+              (p) => p !== path && p.split("/").pop() === path.split("/").pop(),
+            )}
+            open={tabs.open}
+            close={tabs.close}
+          />
+        ))}
       </div>
+      <div aria-hidden className="min-w-5 flex-1 sm:min-w-12" />
+      <div
+        ref={actionsRef}
+        className="flex shrink-0 items-center gap-1 empty:hidden [-webkit-app-region:no-drag]"
+      />
     </div>
   );
 }
@@ -96,6 +147,7 @@ type Props = Pick<
   | "keybindings"
   | "availableEditors"
   | "workspaceMutationId"
+  | "headerActionsHost"
   | "onAttachFile"
 >;
 
@@ -111,7 +163,6 @@ function Workspace(props: Props) {
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const { toggleSidebar, open } = useSidebar();
   const [search, setSearch] = useState<string | null>(null);
-  const newThread = useNewThreadHandler();
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
   const onPendingChange = useStableCallback((path: string, value: boolean) =>
     setPending((previous) => {
@@ -148,37 +199,6 @@ function Workspace(props: Props) {
                 selectedPathRevealId={tabs.revision}
                 onOpenFile={(path) => openFile(path)}
                 onSearchContents={setSearch}
-                sidebarActions={
-                  <>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      title={gt`Add project`}
-                      aria-label={gt`Add project`}
-                      onClick={() => {
-                        if (isMobile) setOpenMobile(false);
-                        openCommandPalette({ open: "add-project" });
-                      }}
-                    >
-                      <FolderIcon />
-                    </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      title={gt`New thread`}
-                      aria-label={gt`New thread`}
-                      disabled={!props.projectId}
-                      onClick={() => {
-                        if (!props.projectId) return;
-                        if (isMobile) setOpenMobile(false);
-                        useCodeWorkspace.setState({ returnTo: null });
-                        void newThread(scopeProjectRef(environmentId, props.projectId));
-                      }}
-                    >
-                      <SquarePenIcon />
-                    </Button>
-                  </>
-                }
                 workspaceMutationId={workspaceMutationId}
               />
             )}

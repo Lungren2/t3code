@@ -15,6 +15,7 @@ import { isMacPlatform } from "~/lib/utils";
 import { createWorkspaceFocusController, workspaceAreaProps } from "~/lib/workspaceFocus";
 
 const state = vi.hoisted(() => ({
+  projectLocked: false,
   file: null as ProjectReadFileResult | null,
   readError: null as ProjectReadFileError | null,
   fileRefresh: vi.fn(),
@@ -40,6 +41,11 @@ vi.mock(import("~/state/session"), async (original) => ({
   ...(await original()),
   readEnvironmentScope: () => true,
   useEnvironmentScope: () => true,
+}));
+vi.mock(import("./codeProjectLock"), async (original) => ({
+  ...(await original()),
+  useCodeProjectLocked: () => state.projectLocked,
+  isCodeProjectLocked: () => state.projectLocked,
 }));
 vi.mock(import("~/state/filesystem"), async (original) => ({
   ...(await original()),
@@ -193,6 +199,7 @@ import FilePreviewPanel from "./FilePreviewPanel";
 const environmentId = EnvironmentId.make("markdown-preview-test");
 const threadRef = { environmentId, threadId: ThreadId.make("thread") };
 function setup() {
+  state.projectLocked = false;
   const keys = ["t3code.fileExplorerOpen", "t3code.renderMarkdown"];
   const previous = keys.map((key) => localStorage.getItem(key));
   localStorage.setItem(keys[0]!, "false");
@@ -281,6 +288,29 @@ function deepActiveElement() {
 }
 
 describe("source file focus", () => {
+  it("keeps the source visible but removes the editor when the project locks", async () => {
+    using _settings = setup();
+    await preloadHighlighter({ themes: Object.values(DEFAULT_THEMES), langs: ["typescript"] });
+    const contents = "const server = 1;";
+    state.file = {
+      relativePath: "server.ts",
+      contents,
+      byteLength: contents.length,
+      truncated: false,
+    };
+    await using screen = await render(filePreview("server.ts"));
+    const content = () => screen.container.querySelector("diffs-container")?.shadowRoot;
+    const editable = () => content()?.querySelector('[data-content][contenteditable="true"]');
+    await vi.waitFor(() => expect(editable()).toBeTruthy());
+    state.projectLocked = true;
+    await screen.rerender(filePreview("server.ts"));
+    await vi.waitFor(() => {
+      expect(content()?.textContent).toContain(contents);
+      expect(editable()).toBeFalsy();
+    });
+    expect(state.writeFile).not.toHaveBeenCalled();
+  });
+
   it("hands panel focus to the file's editor, which owns mod+f", async () => {
     using _settings = setup();
     const style = document.createElement("style");

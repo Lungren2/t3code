@@ -567,6 +567,27 @@ export class ProjectReadFileError extends Schema.TaggedError<ProjectReadFileErro
   }
 }
 
+export const ProjectEditFileInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),
+  contents: Schema.String,
+  instruction: NonBlankString,
+  // Half-open UTF-16 offsets into the supplied editor buffer, not the saved file.
+  start: NonNegativeInt,
+  end: NonNegativeInt,
+});
+export type ProjectEditFileInput = typeof ProjectEditFileInput.Type;
+
+export const ProjectEditFileResult = Schema.Struct({
+  replacement: Schema.String,
+});
+export type ProjectEditFileResult = typeof ProjectEditFileResult.Type;
+
+export class ProjectEditFileError extends Schema.TaggedError<ProjectEditFileError>()(
+  "ProjectEditFileError",
+  { message: Schema.String, reason: Schema.optional(Schema.Literal("context")) },
+) {}
+
 export const ProjectWriteFileInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PROJECT_FILE_PATH_MAX_LENGTH)),

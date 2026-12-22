@@ -16,6 +16,9 @@ import { projectContentSearch, projectEnvironment } from "~/state/projects";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 import { checkedReplacement, groupCodeMatches } from "./codeReplacement";
+import { useCodeBuffers } from "./codeBuffers";
+import { editKey } from "./codeEditDraft";
+import { isCodeProjectLocked, useCodeProjectLocked } from "./codeProjectLock";
 import { getUnsavedProjectFileQueryData } from "./projectFilesQueryState";
 
 interface Props {
@@ -33,7 +36,8 @@ export function CodeSearch(props: Props) {
 function ProjectSearch({ environmentId, cwd, onOpen, onClose, initialQuery }: Props) {
   const gt = useGT();
   const canRead = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
-  const canWrite = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
+  const locked = useCodeProjectLocked(environmentId, cwd);
+  const canWrite = useEnvironmentScope(environmentId, AuthFilesystemWriteScope) && !locked;
   const search = useAtomQueryRunner(projectContentSearch, { refresh: true, reportFailure: false });
   const read = useAtomQueryRunner(projectEnvironment.readFile, {
     refresh: true,
@@ -45,9 +49,14 @@ function ProjectSearch({ environmentId, cwd, onOpen, onClose, initialQuery }: Pr
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const active = useRef<AbortController | null>(null);
+  if (confirming && locked) setConfirming(false);
+  const active = useRef<{ controller: AbortController; replace: boolean } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Stop pending host reads and remaining writes when leaving the project.
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => active.current?.controller.abort(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A conversation can take the workspace between writes. Never resume an interrupted batch on unlock.
+  useEffect(() => {
+    if (locked && active.current?.replace) active.current.controller.abort();
+  }, [locked]);
 
   const rows = canRead ? (result?.matches ?? []) : [];
   const groups = groupCodeMatches(rows);
@@ -62,7 +71,7 @@ function ProjectSearch({ environmentId, cwd, onOpen, onClose, initialQuery }: Pr
   const run = async (replace: boolean) => {
     if (active.current || !query || !canRead || (replace && (!allowed || !confirming))) return;
     const controller = new AbortController();
-    active.current = controller;
+    active.current = { controller, replace };
     const { signal } = controller;
     setBusy(true);
     setConfirming(false);
@@ -71,7 +80,10 @@ function ProjectSearch({ environmentId, cwd, onOpen, onClose, initialQuery }: Pr
     let path = "";
     try {
       const fresh = await search(target, { signal });
-      if (signal.aborted) return;
+      if (signal.aborted) {
+        if (replace) setResult(null);
+        return;
+      }
       if (fresh._tag !== "Success") {
         setResult(null);
         setNotice(gt`Search failed. Try again.`);
@@ -85,8 +97,10 @@ function ProjectSearch({ environmentId, cwd, onOpen, onClose, initialQuery }: Pr
       }
       const writable = (relativePath: string) =>
         !signal.aborted &&
+        !isCodeProjectLocked(environmentId, cwd) &&
         readEnvironmentScope(environmentId, AuthFilesystemWriteScope) &&
         readEnvironmentScope(environmentId, AuthFilesystemReadScope) &&
+        !useCodeBuffers.getState()[editKey({ environmentId, cwd, relativePath })] &&
         !getUnsavedProjectFileQueryData(environmentId, cwd, relativePath);
       const load = async (relativePath: string) => {
         if (!writable(relativePath)) return null;
@@ -98,6 +112,13 @@ function ProjectSearch({ environmentId, cwd, onOpen, onClose, initialQuery }: Pr
         path = relativePath;
         const file = await load(path);
         if (!file || checkedReplacement(file, matches, query, replacement) === null) {
+          if (signal.aborted || isCodeProjectLocked(environmentId, cwd)) {
+            setResult(null);
+            setNotice(
+              gt`Operation interrupted. Confirmed writes: ${{ written }}. Search again before retrying.`,
+            );
+            return;
+          }
           setNotice(
             gt`Nothing changed. Check for unsaved edits, incomplete or changed content, or read-only files: ${{ path }}`,
           );
@@ -225,6 +246,9 @@ function ProjectSearch({ environmentId, cwd, onOpen, onClose, initialQuery }: Pr
           >{gt`Replace all`}</Button>
         )}
         <div role="status" className="text-muted-foreground wrap-anywhere">
+          {locked && canRead && (
+            <p>{gt`Replace is unavailable while a conversation is running in this project.`}</p>
+          )}
           {!canRead
             ? gt`This connection cannot search host files.`
             : busy

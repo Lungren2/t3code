@@ -1,5 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { create } from "zustand";
+import { clearCodeEdit, editKey } from "./codeEditDraft";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 
@@ -79,6 +80,7 @@ export function useCodeTabs(environmentId: EnvironmentId, cwd: string) {
       }));
     },
     close(path: string) {
+      clearCodeEdit(editKey({ environmentId, cwd, relativePath: path }));
       update((current) => {
         const paths = current.paths.filter((item) => item !== path);
         if (current.active !== path) return { ...current, paths };
