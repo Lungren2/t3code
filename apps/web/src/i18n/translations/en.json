@@ -23744,5 +23744,28 @@
   "5c016467edca99c9": "Could not create. Check the name and whether it already exists.",
   "c7c78ecd33de03b6": "Permission limit",
   "06415c2ac8b8c3f3": "Already notified on this turn",
-  "7f3b75e8a49e8536": "Delivery failed"
+  "7f3b75e8a49e8536": "Delivery failed",
+  "f0442730c48e31c1": "Organise threads",
+  "89d31c7af66ae3e7": "Organise threads · Right-click for instructions",
+  "2d0569dd902d70aa": "Could not propose changes. Check Thread groups and the project text generation model.",
+  "c11c965c0bb9baa2": [
+    "Stopped after ",
+    ["completed"],
+    " changes. Close and review the current sidebar before trying again."
+  ],
+  "c83302e59dd9c71f": "Settle",
+  "6e877b0f8c1cf78e": "Ungrouped",
+  "8e4718c779c60cce": "Settled",
+  "0475363ab0dea4b0": "New",
+  "d13f57589034e89d": "This group will disappear from the active sidebar.",
+  "ccf307ea85d4bf88": "Members can message one another",
+  "e5114f4ee29bd1d8": "Joining gives access to group history",
+  "eb7ef182211e4c33": "Create new threads in",
+  "8ae7cfddfe89270e": "Organise existing work or describe a new team…",
+  "e6a81d63fe3574de": "Organising…",
+  "e0b6f35b68da10c7": "Suggest",
+  "8da2cb2319c96a81": "Discard",
+  "3b27a6a490c52fa4": "Apply",
+  "ffd04233cf73a0ed": "Threads changed. Refresh the proposal before applying.",
+  "a80f52243007cba2": "No changes suggested."
 }

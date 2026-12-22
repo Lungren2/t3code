@@ -24105,5 +24105,28 @@
   "5c016467edca99c9": "Erstellen fehlgeschlagen. Prüfe den Namen und ob er bereits existiert.",
   "c7c78ecd33de03b6": "Berechtigung eingeschränkt",
   "06415c2ac8b8c3f3": "In diesem Durchgang bereits benachrichtigt",
-  "7f3b75e8a49e8536": "Zustellung fehlgeschlagen"
+  "7f3b75e8a49e8536": "Zustellung fehlgeschlagen",
+  "f0442730c48e31c1": "Threads organisieren",
+  "89d31c7af66ae3e7": "Threads organisieren · Rechtsklick für Anweisungen",
+  "2d0569dd902d70aa": "Vorschlag fehlgeschlagen. Thread-Gruppen und Textgenerierungsmodell prüfen.",
+  "c11c965c0bb9baa2": [
+    "Nach ",
+    ["completed"],
+    " Änderungen gestoppt. Vor dem nächsten Versuch die Seitenleiste prüfen."
+  ],
+  "c83302e59dd9c71f": "Abschließen",
+  "6e877b0f8c1cf78e": "Ohne Gruppe",
+  "8e4718c779c60cce": "Abgeschlossen",
+  "0475363ab0dea4b0": "Neu",
+  "d13f57589034e89d": "Diese Gruppe verschwindet aus der aktiven Seitenleiste.",
+  "ccf307ea85d4bf88": "Mitglieder können einander schreiben",
+  "e5114f4ee29bd1d8": "Beitritt gewährt Zugriff auf den Gruppenverlauf",
+  "eb7ef182211e4c33": "Neue Threads erstellen in",
+  "8ae7cfddfe89270e": "Arbeit ordnen oder ein neues Team beschreiben…",
+  "e6a81d63fe3574de": "Organisieren…",
+  "e0b6f35b68da10c7": "Vorschlagen",
+  "8da2cb2319c96a81": "Verwerfen",
+  "3b27a6a490c52fa4": "Anwenden",
+  "ffd04233cf73a0ed": "Threads geändert. Vorschlag vor dem Anwenden aktualisieren.",
+  "a80f52243007cba2": "Keine Änderungen vorgeschlagen."
 }

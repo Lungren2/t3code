@@ -1,7 +1,14 @@
 import { type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { type SensorProps } from "@dnd-kit/core";
+import { type AutoScrollOptions, type SensorProps } from "@dnd-kit/core";
 import { getOwnerDocument, getWindow } from "@dnd-kit/utilities";
+
+export const SIDEBAR_DRAG_DISTANCE = 6;
+// The default edge zone runs the list away when the pointer rests near the bottom.
+export const SIDEBAR_AUTO_SCROLL: AutoScrollOptions = {
+  threshold: { x: 0, y: 0.05 },
+  acceleration: 3,
+};
 
 type Options = {
   distance: number;

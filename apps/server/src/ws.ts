@@ -254,6 +254,7 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
+import { makeOrganiser } from "./organiser.ts";
 import { makeCodeEditor } from "./CodeEditor.ts";
 import { codeProjectBusy } from "./CodeProjectLock.ts";
 import * as ServerSettings from "./serverSettings.ts";
@@ -3457,6 +3458,7 @@ const layerWsRpc = (
         const taskFolders = yield* TaskFolders.TaskFolders;
         const layoutCommandApprovalWrites =
           yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
+        const organise = yield* makeOrganiser;
         const editFile = yield* makeCodeEditor;
         const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
         const writeProjectFile = (input: Parameters<typeof workspaceFileSystem.writeFile>[0]) =>
@@ -4681,6 +4683,7 @@ const layerWsRpc = (
                   }),
               ),
             ),
+          [WS_METHODS.projectsOrganise]: (input) => organise(input),
           [WS_METHODS.projectsEditFile]: (input) =>
             codeProjectBusy(sql, input.cwd).pipe(
               Effect.flatMap((busy) =>

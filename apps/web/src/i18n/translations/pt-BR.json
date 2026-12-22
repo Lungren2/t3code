@@ -24055,5 +24055,28 @@
   "5c016467edca99c9": "Não foi possível criar. Verifique o nome e se já existe.",
   "c7c78ecd33de03b6": "Permissão insuficiente",
   "06415c2ac8b8c3f3": "Já recebeu aviso neste turno",
-  "7f3b75e8a49e8536": "Falha na entrega"
+  "7f3b75e8a49e8536": "Falha na entrega",
+  "f0442730c48e31c1": "Organizar conversas",
+  "89d31c7af66ae3e7": "Organizar conversas · Clique com o botão direito para dar instruções",
+  "2d0569dd902d70aa": "Não foi possível sugerir mudanças. Confira os grupos e o modelo de texto do projeto.",
+  "c11c965c0bb9baa2": [
+    "Interrompido após ",
+    ["completed"],
+    " mudanças. Feche e confira a barra lateral antes de tentar novamente."
+  ],
+  "c83302e59dd9c71f": "Concluir",
+  "6e877b0f8c1cf78e": "Sem grupo",
+  "8e4718c779c60cce": "Concluídas",
+  "0475363ab0dea4b0": "Novo",
+  "d13f57589034e89d": "Este grupo sairá da barra lateral ativa.",
+  "ccf307ea85d4bf88": "Membros podem trocar mensagens",
+  "e5114f4ee29bd1d8": "Entrar dá acesso ao histórico do grupo",
+  "eb7ef182211e4c33": "Criar novas conversas em",
+  "8ae7cfddfe89270e": "Organize o trabalho ou descreva uma nova equipe…",
+  "e6a81d63fe3574de": "Organizando…",
+  "e0b6f35b68da10c7": "Sugerir",
+  "8da2cb2319c96a81": "Descartar",
+  "3b27a6a490c52fa4": "Aplicar",
+  "ffd04233cf73a0ed": "As conversas mudaram. Atualize a proposta antes de aplicar.",
+  "a80f52243007cba2": "Nenhuma mudança sugerida."
 }

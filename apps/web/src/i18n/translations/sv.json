@@ -23880,5 +23880,28 @@
   "5c016467edca99c9": "Det gick inte att skapa. Kontrollera namnet och om det redan finns.",
   "c7c78ecd33de03b6": "Otillräcklig behörighet",
   "06415c2ac8b8c3f3": "Redan aviserad under den här turen",
-  "7f3b75e8a49e8536": "Leveransen misslyckades"
+  "7f3b75e8a49e8536": "Leveransen misslyckades",
+  "f0442730c48e31c1": "Ordna trådar",
+  "89d31c7af66ae3e7": "Ordna trådar · Högerklicka för instruktioner",
+  "2d0569dd902d70aa": "Kunde inte föreslå ändringar. Kontrollera trådgrupper och projektets textmodell.",
+  "c11c965c0bb9baa2": [
+    "Stoppade efter ",
+    ["completed"],
+    " ändringar. Stäng och kontrollera sidofältet innan du försöker igen."
+  ],
+  "c83302e59dd9c71f": "Avsluta",
+  "6e877b0f8c1cf78e": "Ogrupperade",
+  "8e4718c779c60cce": "Avslutade",
+  "0475363ab0dea4b0": "Ny",
+  "d13f57589034e89d": "Gruppen försvinner från det aktiva sidofältet.",
+  "ccf307ea85d4bf88": "Medlemmar kan skriva till varandra",
+  "e5114f4ee29bd1d8": "Medlemskap ger tillgång till grupphistoriken",
+  "eb7ef182211e4c33": "Skapa nya trådar i",
+  "8ae7cfddfe89270e": "Ordna arbetet eller beskriv ett nytt team…",
+  "e6a81d63fe3574de": "Ordnar…",
+  "e0b6f35b68da10c7": "Föreslå",
+  "8da2cb2319c96a81": "Kasta",
+  "3b27a6a490c52fa4": "Tillämpa",
+  "ffd04233cf73a0ed": "Trådarna ändrades. Uppdatera förslaget först.",
+  "a80f52243007cba2": "Inga föreslagna ändringar."
 }

@@ -20,7 +20,6 @@ import {
   DndContext,
   useSensor,
   useSensors,
-  type AutoScrollOptions,
   type DragEndEvent,
   type DragOverEvent,
   type DragStartEvent,
@@ -237,7 +236,11 @@ import {
   restrictBelowSidebarLabel,
   restrictCarriedRowsToScrollContent,
 } from "./Sidebar.drag";
-import { SidebarPointerSensor } from "./Sidebar.pointer";
+import {
+  SidebarPointerSensor,
+  SIDEBAR_DRAG_DISTANCE,
+  SIDEBAR_AUTO_SCROLL,
+} from "./Sidebar.pointer";
 import { createSidebarListMotion } from "./Sidebar.motion";
 import { SidebarHighlights } from "./sidebar/SidebarHighlights";
 import { createSidebarShiftGuard } from "./Sidebar.shiftGuard";
@@ -254,6 +257,7 @@ import { titleRegenerationToast } from "./threadTitleRegenerationToast";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
+import { SidebarWand, WandButton, type WandRequest } from "./sidebar/SidebarWand";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import {
   joinableGroups,
@@ -1031,11 +1035,6 @@ function checkThreadOperations(
   return false;
 }
 
-const SIDEBAR_DRAG_DISTANCE = 6;
-
-// dnd-kit's 20% edge zone at full speed runs the list away while the pointer rests near the bottom.
-const SIDEBAR_AUTO_SCROLL: AutoScrollOptions = { threshold: { x: 0, y: 0.05 }, acceleration: 3 };
-
 const SIDEBAR_DRAG_LABEL_HEIGHT = 24;
 
 const threadSearchResultId = (index: number) => `sidebar-thread-search-result-${index}`;
@@ -1176,6 +1175,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
+  const [wand, setWand] = useState<WandRequest | null>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
@@ -1342,6 +1342,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  const wandProjects = projects.filter(
+    (p) => scopedProjectKeys === null || scopedProjectKeys.has(`${p.environmentId}:${p.id}`),
+  );
   const searchEnvironmentLabels =
     environmentLabelById.size > 1
       ? Object.fromEntries(
@@ -3754,6 +3757,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         fixedHeader={
           <SidebarGroup className="z-[1]">
             <SidebarThreadHeader
+              wand={
+                wandProjects.length > 0 ? (
+                  <WandButton
+                    disabled={!!wand || isSearchingThreads}
+                    projects={wandProjects}
+                    current={newThreadContext.activeThread ?? newThreadContext.defaultProjectRef}
+                    start={setWand}
+                  />
+                ) : null
+              }
               hasProjects={projectGroups.length > 0}
               projectScope={
                 <SidebarProjectScopeMenu
@@ -3804,7 +3817,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           data-sidebar-dragging={dragState !== null || actionSweep !== null ? "" : undefined}
         >
           <SidebarHighlights />
-          {isSearchingThreads ? (
+          {isSearchingThreads && !wand ? (
             threadSearchResults.length > 0 ? (
               <DndContext
                 sensors={dndSensors}
@@ -3932,7 +3945,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               )}
             </div>
           ) : null}
-          {!isSearchingThreads ? (
+          {!isSearchingThreads || wand ? (
             <DndContext
               sensors={dndSensors}
               autoScroll={isContextDrag ? false : SIDEBAR_AUTO_SCROLL}
@@ -3992,21 +4005,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
-                      const rowVariant = outline
-                        ? "outline"
-                        : folderRow
-                          ? folderRowsMultiline
-                            ? "folder-multiline"
-                            : "folder"
-                          : isCard
-                            ? "card"
-                            : "slim";
+                      const rowVariant =
+                        wand && thread.group
+                          ? "outline"
+                          : outline
+                            ? "outline"
+                            : folderRow
+                              ? folderRowsMultiline
+                                ? "folder-multiline"
+                                : "folder"
+                              : isCard
+                                ? "card"
+                                : "slim";
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
+                          preview={!!wand}
                           sortableId={threadKey}
                           contextDrag={isContextDrag}
                           sortableDisabled={
+                            !!wand ||
                             renamingThreadKey === threadKey ||
                             !draggableThreadKeys.has(threadKey) ||
                             optimisticDrop !== null
@@ -4392,6 +4410,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           break;
                       }
                     }
+                    if (wand)
+                      return (
+                        <li className="flex flex-1 list-none flex-col">
+                          <SidebarWand
+                            request={wand}
+                            key={JSON.stringify(
+                              wandProjects.map((p) => [p.environmentId, p.id]).sort(),
+                            )}
+                            projects={wandProjects}
+                            threads={threads}
+                            settle={settleThread}
+                            close={() => setWand(null)}
+                            renderRow={(thread, settled) =>
+                              renderThreadRow(thread, settled ? "settled" : "active")
+                            }
+                          >
+                            <ul className="flex flex-col gap-0.5">{items}</ul>
+                          </SidebarWand>
+                        </li>
+                      );
                     return items;
                   })()}
                   {settledShelfExpanded && hiddenSettledCount > 0 ? (

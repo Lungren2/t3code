@@ -542,6 +542,7 @@ export const WS_METHODS = {
   projectsReadFile: "projects.readFile",
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
+  projectsOrganise: "projects.organise",
   projectsEditFile: "projects.editFile",
   projectsCreateEntry: "projects.createEntry",
   projectsWriteFile: "projects.writeFile",
@@ -1832,6 +1833,17 @@ const WsProjectsReadFileRpc = Rpc.make(WS_METHODS.projectsReadFile, {
   error: Schema.Union([ProjectReadFileError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsOrganiseRpc = Rpc.make(WS_METHODS.projectsOrganise, {
+  payload: Schema.Struct({
+    projectId: ProjectId,
+    threadIds: Schema.Array(ThreadId),
+    across: Schema.Boolean,
+    instruction: Schema.String,
+  }),
+  success: Schema.Struct({ summary: Schema.String }),
+  error: Schema.Union([GroupChatError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsEditFileRpc = Rpc.make(WS_METHODS.projectsEditFile, {
   payload: ProjectEditFileInput,
   success: ProjectEditFileResult,
@@ -2960,6 +2972,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
+  WsProjectsOrganiseRpc,
   WsProjectsEditFileRpc,
   WsProjectsCreateEntryRpc,
   WsProjectsWriteFileRpc,

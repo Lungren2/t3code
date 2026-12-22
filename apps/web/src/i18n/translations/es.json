@@ -24049,5 +24049,28 @@
   "5c016467edca99c9": "No se pudo crear. Comprueba el nombre y si ya existe.",
   "c7c78ecd33de03b6": "Permisos insuficientes",
   "06415c2ac8b8c3f3": "Ya se notificó en este turno",
-  "7f3b75e8a49e8536": "Error de entrega"
+  "7f3b75e8a49e8536": "Error de entrega",
+  "f0442730c48e31c1": "Organizar hilos",
+  "89d31c7af66ae3e7": "Organizar hilos · Clic derecho para dar instrucciones",
+  "2d0569dd902d70aa": "No se pudo crear la propuesta. Revisa los grupos de hilos y el modelo de texto del proyecto.",
+  "c11c965c0bb9baa2": [
+    "Se detuvo tras ",
+    ["completed"],
+    " cambios. Cierra y revisa la barra lateral antes de reintentar."
+  ],
+  "c83302e59dd9c71f": "Finalizar",
+  "6e877b0f8c1cf78e": "Sin grupo",
+  "8e4718c779c60cce": "Finalizados",
+  "0475363ab0dea4b0": "Nuevo",
+  "d13f57589034e89d": "Este grupo desaparecerá de la barra lateral activa.",
+  "ccf307ea85d4bf88": "Los miembros pueden escribirse",
+  "e5114f4ee29bd1d8": "Unirse da acceso al historial del grupo",
+  "eb7ef182211e4c33": "Crear nuevos hilos en",
+  "8ae7cfddfe89270e": "Organiza el trabajo o describe un nuevo equipo…",
+  "e6a81d63fe3574de": "Organizando…",
+  "e0b6f35b68da10c7": "Sugerir",
+  "8da2cb2319c96a81": "Descartar",
+  "3b27a6a490c52fa4": "Aplicar",
+  "ffd04233cf73a0ed": "Los hilos cambiaron. Actualiza la propuesta antes de aplicarla.",
+  "a80f52243007cba2": "No se sugieren cambios."
 }

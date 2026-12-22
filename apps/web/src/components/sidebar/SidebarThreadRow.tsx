@@ -753,6 +753,11 @@ export function SortableThreadRow(
     contextDrag: boolean;
   },
 ) {
+  if (props.preview) return <SidebarThreadRow {...props} />;
+  return <LiveSortableThreadRow {...props} />;
+}
+
+function LiveSortableThreadRow(props: Parameters<typeof SortableThreadRow>[0]) {
   const { sortableId, sortableDisabled, contextDrag, ...rowProps } = props;
   const canOperateThread = useEnvironmentScope(
     rowProps.thread.environmentId,

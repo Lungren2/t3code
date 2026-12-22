@@ -250,6 +250,15 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: projectScheduler,
       concurrency: { mode: "serial", key: ({ environmentId }) => environmentId },
     }),
+    organise: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:organise",
+      tag: WS_METHODS.projectsOrganise,
+      scheduler: createAtomCommandScheduler(),
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) => [environmentId, input.projectId].join(":"),
+      },
+    }),
     editFile: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:edit-file",
       tag: WS_METHODS.projectsEditFile,

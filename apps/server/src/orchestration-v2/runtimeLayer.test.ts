@@ -3416,6 +3416,66 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     }),
   );
 
+  it.effect(
+    "applies sidebar group moves across projects and creates an empty member without starting a run",
+    () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const settings = yield* ServerSettings.ServerSettingsService;
+        const { threadGroupsEnabled } = yield* settings.getSettings;
+        yield* Effect.addFinalizer(() =>
+          settings.updateSettings({ threadGroupsEnabled }).pipe(Effect.orDie),
+        );
+        yield* settings.updateSettings({ threadGroupsEnabled: true });
+        const target = { id: "editing", name: "Agent Editing" };
+        const projects = [ProjectId.make("editor"), ProjectId.make("runtime")];
+        for (const projectId of projects)
+          yield* seedProject({
+            projectId,
+            title: projectId,
+            workspaceRoot: "/workspace/" + projectId,
+            defaultModelSelection: null,
+            createdAt: "2026-09-07T00:00:00.000Z",
+          });
+        for (const [i, title] of [
+          "Assisted editing",
+          "Model context & behaviour",
+          "Investigate undoing unsafe edits",
+        ].entries()) {
+          const threadId = ThreadId.make("wand-" + i);
+          const group = i === 2 ? target : { id: "before-" + i, name: "Original " + i };
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("wand-create-" + i),
+            threadId,
+            projectId: projects[i % 2]!,
+            title,
+            modelSelection,
+            runtimeMode: "approval-required",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+            group,
+          });
+          if (i !== 2)
+            yield* orchestrator.dispatch({
+              type: "thread.group.set",
+              commandId: CommandId.make("wand-move-" + i),
+              threadId,
+              group: target,
+              expectedGroup: group,
+            });
+          const projection = yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(projection.thread.group?.id, target.id);
+          assert.equal(projection.thread.projectId, projects[i % 2]);
+          assert.isEmpty(projection.messages);
+          assert.isEmpty(projection.runs);
+        }
+      }),
+  );
+
   it.effect("applies lifecycle commands idempotently and emits archive/removal shell deltas", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

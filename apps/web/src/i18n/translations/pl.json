@@ -25747,5 +25747,28 @@
   "5c016467edca99c9": "Nie można utworzyć. Sprawdź nazwę i czy już istnieje.",
   "c7c78ecd33de03b6": "Brak uprawnień",
   "06415c2ac8b8c3f3": "Powiadomienie już wysłano w tej turze",
-  "7f3b75e8a49e8536": "Nie udało się dostarczyć"
+  "7f3b75e8a49e8536": "Nie udało się dostarczyć",
+  "f0442730c48e31c1": "Uporządkuj wątki",
+  "89d31c7af66ae3e7": "Uporządkuj wątki · Kliknij prawym przyciskiem, aby podać instrukcje",
+  "2d0569dd902d70aa": "Nie udało się utworzyć propozycji. Sprawdź grupy wątków i model generowania tekstu projektu.",
+  "c11c965c0bb9baa2": [
+    "Zatrzymano po ",
+    ["completed"],
+    " zmianach. Zamknij i sprawdź pasek boczny przed ponowną próbą."
+  ],
+  "c83302e59dd9c71f": "Zakończ",
+  "6e877b0f8c1cf78e": "Bez grupy",
+  "8e4718c779c60cce": "Zakończone",
+  "0475363ab0dea4b0": "Nowa",
+  "d13f57589034e89d": "Ta grupa zniknie z aktywnego paska bocznego.",
+  "ccf307ea85d4bf88": "Członkowie mogą do siebie pisać",
+  "e5114f4ee29bd1d8": "Dołączenie daje dostęp do historii grupy",
+  "eb7ef182211e4c33": "Utwórz nowe wątki w",
+  "8ae7cfddfe89270e": "Uporządkuj pracę lub opisz nowy zespół…",
+  "e6a81d63fe3574de": "Porządkowanie…",
+  "e0b6f35b68da10c7": "Zaproponuj",
+  "8da2cb2319c96a81": "Odrzuć",
+  "3b27a6a490c52fa4": "Zastosuj",
+  "ffd04233cf73a0ed": "Wątki się zmieniły. Odśwież propozycję przed zastosowaniem.",
+  "a80f52243007cba2": "Brak proponowanych zmian."
 }

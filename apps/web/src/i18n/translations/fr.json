@@ -24154,5 +24154,28 @@
   "5c016467edca99c9": "Création impossible. Vérifiez le nom et s’il existe déjà.",
   "c7c78ecd33de03b6": "Autorisations insuffisantes",
   "06415c2ac8b8c3f3": "Déjà averti pendant ce tour",
-  "7f3b75e8a49e8536": "Échec de la livraison"
+  "7f3b75e8a49e8536": "Échec de la livraison",
+  "f0442730c48e31c1": "Organiser les fils",
+  "89d31c7af66ae3e7": "Organiser les fils · Clic droit pour préciser les consignes",
+  "2d0569dd902d70aa": "Proposition impossible. Vérifiez les groupes de fils et le modèle de texte du projet.",
+  "c11c965c0bb9baa2": [
+    "Arrêt après ",
+    ["completed"],
+    " modifications. Fermez et vérifiez la barre latérale avant de réessayer."
+  ],
+  "c83302e59dd9c71f": "Clore",
+  "6e877b0f8c1cf78e": "Sans groupe",
+  "8e4718c779c60cce": "Clos",
+  "0475363ab0dea4b0": "Nouveau",
+  "d13f57589034e89d": "Ce groupe disparaîtra de la barre latérale active.",
+  "ccf307ea85d4bf88": "Les membres peuvent échanger",
+  "e5114f4ee29bd1d8": "Rejoindre donne accès à l’historique du groupe",
+  "eb7ef182211e4c33": "Créer les fils dans",
+  "8ae7cfddfe89270e": "Organisez le travail ou décrivez une nouvelle équipe…",
+  "e6a81d63fe3574de": "Organisation…",
+  "e0b6f35b68da10c7": "Proposer",
+  "8da2cb2319c96a81": "Annuler",
+  "3b27a6a490c52fa4": "Appliquer",
+  "ffd04233cf73a0ed": "Les fils ont changé. Actualisez la proposition avant de l’appliquer.",
+  "a80f52243007cba2": "Aucun changement proposé."
 }
