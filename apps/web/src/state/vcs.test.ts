@@ -36,10 +36,7 @@ describe("chatGitStatusAtom", () => {
     registry.get(selected);
     notified.length = 0;
 
-    registry.set(
-      source,
-      status({ workingTree: { files: [], insertions: 2, deletions: 0 }, aheadCount: 1 }),
-    );
+    registry.set(source, status({ workingTree: { files: [], insertions: 2, deletions: 0 } }));
     expect(notified).toEqual([]);
 
     registry.set(source, status({ refName: "feature" }));
@@ -63,6 +60,18 @@ describe("chatGitStatusAtom", () => {
     // A new object with the same data, as each remote status refresh sends.
     registry.set(source, status({ ...linked, pr: pr() }));
     expect(notified).toHaveLength(3);
+    // Cove's shared conversation header displays incoming and outgoing commits.
+    registry.set(source, status({ ...linked, pr: pr(), aheadCount: 1 }));
+    registry.set(source, status({ ...linked, pr: pr(), aheadCount: 1, behindCount: 2 }));
+    registry.set(
+      source,
+      status({ ...linked, pr: pr(), aheadCount: 1, behindCount: 2, hasUpstream: false }),
+    );
+    expect(notified.slice(3)).toMatchObject([
+      { aheadCount: 1 },
+      { behindCount: 2 },
+      { hasUpstream: false },
+    ]);
     unsubscribe();
   });
 });
