@@ -1,4 +1,7 @@
 {
+  "29b2c40ea2ba0524": "Luna resume la actividad nueva de las herramientas en hilos privados abiertos cada 20 segundos. Usa tu plan de Codex. Los resúmenes desaparecen al terminar el turno.",
+  "ba90b4d4c700db4c": "Resúmenes de actividad en vivo",
+  "cc1d60c1804536f7": "Luna",
   "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",
   "86e2b95d33827ca8": "Ajustes de voz",
   "fb3692e31c480e22": "Grabar audio",
@@ -12364,7 +12367,6 @@
   "7b05d792ad825483": "Esta carpeta está vacía.",
   "0a698dff05246810": "Esta tabla está vacía.",
   "a52678523d189f7b": "Esta base de datos no tiene tablas legibles.",
-  "94c1f86e6c7bbdd2": "El archivo cambió o no está disponible. Los cambios siguen en esta pestaña.",
   "65cafa70441b6011": ["¿Descartar los cambios sin guardar de ", ["relativePath"], "?"],
   "848822d3afa775b2": "Reducir el tamaño de lectura",
   "5d389cb6fccc8743": "Aumentar el tamaño de lectura",
@@ -12459,6 +12461,10 @@
       }
     },
     ". Revisa la ruta del enlace o busca el archivo en Archivos."
+  ],
+  "f05f9e7ce750bfdf": [
+    ["path"],
+    " cambió en el disco mientras editabas. Vuelve a abrir el archivo para elegir qué versión conservar."
   ],
   "dcb66ca96253d444": "Citar selección en el cuadro de mensaje",
   "d1e9fedec3944e77": "Comentar la selección",
@@ -22355,7 +22361,7 @@
   "a96c8598ac960564": "Descartar cambios",
   "42c8801ba4fec233": "El archivo cambió. Comprueba el intervalo y vuelve a intentarlo.",
   "4646e789b8b11886": "Escribe /lines 12-28 seguido del cambio.",
-  "d6ce970e41a9ee36": "El archivo y sus dependencias superan el contexto del modelo.",
+  "3871f4bf32dd4132": "Esta edición supera la ventana de contexto del modelo.",
   "c397e263ae965256": "Error al editar. Comprueba el modelo de generación de texto y vuelve a intentarlo.",
   "0c03bc558e0e0f29": ["Editar ", ["file"]],
   "5876602eaa0697ee": ["Editar ", ["file"], " o usar /lines 12-28"],
@@ -23787,8 +23793,7 @@
   "931b9236846935db": "La nota de voz y el texto son demasiado largos. Acorta el texto o graba una nota más breve.",
   "b4753e0aba5f5a5c": "Quita la respuesta, las imágenes y las menciones antes de usar /member.",
   "239e02315a53e240": "Message",
-  "a407de05ce1a2f1b": "¿De qué debería encargarse y quién lo necesita?",
-  "edb733375c10f6cc": "¿Quién necesita ayuda y de qué debería encargarse el nuevo miembro?",
+  "7246bdd40ec3a402": "¿Qué debe hacer primero?",
   "4b32bc836dc62d47": "Message · @ to notify",
   "b447af8df86c75de": "Compartir cambio de responsabilidad",
   "0e76aca78e4063c6": "Compartir y añadir miembro",

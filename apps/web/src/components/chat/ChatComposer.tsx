@@ -1,4 +1,5 @@
 import { copySnapshot } from "./copySnapshot";
+import { GroupShortcut } from "../groupChat/GroupShortcut";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
 import { VoiceInputSetup } from "./VoiceInputSetup";
@@ -114,6 +115,7 @@ import {
   expandCollapsedComposerCursor,
   formatAssistantCitationForComposer,
   isPathSuggestionCurrent,
+  isGroupShortcut,
   extendReplacementRangeForTrailingSpace,
   replaceTextRange,
 } from "../../composer-logic";
@@ -2571,6 +2573,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     if (item.type === "slash-command") {
+      if (item.command === "group") {
+        if (trigger.rangeStart !== 0 || isEditingQueuedMessage || answeringPendingQuestion) return;
+        applyPromptReplacement(0, trigger.rangeEnd, "/group:", { focusEditorAfterReplace: false });
+        return;
+      }
       if (item.command === "model") {
         const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
           expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
@@ -5134,7 +5141,31 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Outside the form: React events bubble through portals into the composer's form handlers.
   return (
     <>
-      {composerForm}
+      {activeThreadId &&
+      !answeringPendingQuestion &&
+      !isEditingQueuedMessage &&
+      isGroupShortcut(prompt) &&
+      !backgroundThread ? (
+        <GroupShortcut
+          key={composerDraftTargetKey}
+          environmentId={environmentId}
+          source={composerDraftTargetKey}
+          prompt={prompt}
+          onPrompt={(value) => {
+            if (
+              composerDraftTargetKeyRef.current !== composerDraftTargetKey ||
+              promptRef.current !== prompt
+            )
+              return;
+            promptRef.current = value;
+            setPrompt(value);
+            resetComposerTrigger(null);
+            if (!value) window.requestAnimationFrame(focusComposer);
+          }}
+        />
+      ) : (
+        composerForm
+      )}
       {addProviderRequest ? (
         <Suspense fallback={null}>
           <LazyComposerAddProviderDialog

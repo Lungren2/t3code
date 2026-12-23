@@ -7,6 +7,7 @@ import { expect, it, vi } from "vite-plus/test";
 
 import { fakeTimers, stubGlobal } from "../../test/render";
 import { RELEASED_COMPLETION_GRACE_MS } from "./ThreadNotificationCoordinator.logic";
+import { threadNotifications } from "./ThreadNotificationShelf";
 
 const state = vi.hoisted(() => ({
   mode: "notifications",
@@ -441,6 +442,28 @@ it.each(["hasPendingApprovals", "hasPendingUserInput"] as const)(
     ]);
   },
 );
+
+it("only sends grouped threads to the timed sidebar shelf", async () => {
+  await using app = setup();
+  using shelf = vi.spyOn(threadNotifications, "add").mockReturnValue("shelf");
+  state.inApp = true;
+  focused = true;
+  app.start();
+  const request = toV2ThreadShell({ ...thread, hasPendingUserInput: true });
+  state.shells.set("one", {
+    status: "live",
+    snapshot: Option.some({
+      threads: [{ ...request, group: { id: "workspace", name: "Workspace" } }],
+    }),
+  });
+  state.shells.set("two", shell({ hasPendingUserInput: true }));
+  await vi.waitFor(() => {
+    expect(shelf).toHaveBeenCalledTimes(1);
+    expect(state.toast).toHaveBeenCalledTimes(1);
+  });
+  expect(shelf).toHaveBeenCalledWith(expect.objectContaining({ timeout: 0 }));
+  expect(state.toast.mock.calls[0]?.[0]).not.toHaveProperty("timeout");
+});
 
 it("closes a completion notification once the thread is read on another client", async () => {
   await using app = setup();

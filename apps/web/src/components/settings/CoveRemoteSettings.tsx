@@ -18,6 +18,7 @@ import {
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { CoveExchange } from "./CoveExchange";
+import { selectedCoveShare } from "./coveTranscript";
 import { useCoveScopes, useCoveError } from "./coveSharing";
 import { SettingsSection } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -68,22 +69,25 @@ function Invite({ target, device }: { target: CoveTarget; device: CoveDevice }) 
           setBusy(true);
           setError("");
           try {
+            const share = selectedCoveShare(selected.subjects, messages);
             const { room } = await coveRequest(device, {
               type: "share",
               title: selected.title,
-              subjects: selected.subjects,
+              subjects: share.subjects,
               recipient: login,
               text,
-              messages,
+              messages: share.messages,
             });
             if (!room) throw new Error("incompatible");
             linkCove(
               device,
               room,
-              selected.threads.map((thread, index) => ({
-                scope: JSON.stringify(["thread", thread.environmentId, thread.id]),
-                index,
-              })),
+              share.indexes
+                .map((i) => selected.threads[i]!)
+                .map((thread, index) => ({
+                  scope: JSON.stringify(["thread", thread.environmentId, thread.id]),
+                  index,
+                })),
             );
             if (useCove.getState().target === target) closeCove();
           } catch (e) {

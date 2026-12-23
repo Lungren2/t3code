@@ -585,6 +585,70 @@ it("Escape in the empty composer shows Stop as Stopping, like a click", async ()
     .toBeDisabled();
 });
 
+it("/group routes a selected mention to the room without a thread turn", async () => {
+  await page.viewport(1100, 740);
+  const thread = threadWithHistory("review", 1);
+  const group = { id: "workspace", name: "Workspace" };
+  const peer = { ...threadWithHistory("files", 1), group, dmName: "Finn Gray" };
+  using _environment = installFakeEnvironment(
+    [
+      thread,
+      peer,
+      {
+        ...threadWithHistory("design", 1),
+        dmName: "Sage Park",
+        group: { id: "design", name: "Product Design" },
+      },
+    ],
+    { settings: { threadGroupsEnabled: true } },
+  );
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const posts: unknown[] = [];
+  using _post = answerRpc(ORCHESTRATION_V2_WS_METHODS.groupChat, (input) => {
+    posts.push(input);
+    return Effect.succeed({ messages: [], more: false });
+  });
+  const router = getRouter(
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+  );
+  await router.load();
+  await using _app = await render(<AppRoot router={router} />, { router: false });
+  const editor = page.getByRole("textbox", { name: `Message ${thread.title}`, exact: true });
+  await userEvent.click(editor);
+  await insertText("/grou");
+  await expect.element(page.getByText("/group:", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  const picker = page.getByRole("combobox", { name: "Group name" });
+  await expect.element(picker).toBeVisible();
+  await userEvent.keyboard("Work{Enter}");
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect.element(message).toBeVisible();
+  await userEvent.keyboard("@Fi");
+  await expect.element(page.getByRole("option", { name: /Finn Gray/ })).toBeVisible();
+  await userEvent.keyboard("{Enter}Can you check undo after a tab switch?");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({
+    room: { groupId: group.id },
+    action: {
+      type: "post",
+      mentions: [peer.id],
+      text: "@Finn Gray Can you check undo after a tab switch?",
+    },
+  });
+  await expect.element(editor).toBeVisible();
+  expect(dispatchedCommands().map((sent) => sent.type)).not.toContain("message.dispatch");
+  await userEvent.click(editor);
+  await insertText("/group:Product Design:Check this: blue or green?");
+  await expect.element(message).toHaveTextContent("Check this: blue or green?");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(editor).toBeVisible();
+  expect(posts).toHaveLength(1);
+});
+
 it("/side sends the draft's attachments and context, and keeps them when it does not start", async () => {
   await page.viewport(1400, 900);
   const thread = threadWithHistory("side-attachments", 1);

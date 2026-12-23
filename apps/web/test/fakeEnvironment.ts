@@ -117,7 +117,11 @@ const makeServerConfig = (
   ...decodeServerConfig({
     environment: {
       ...descriptor,
-      capabilities: { ...descriptor.capabilities, issues: supportsIssues },
+      capabilities: {
+        ...descriptor.capabilities,
+        issues: supportsIssues,
+        groupChat: settings.threadGroupsEnabled === true,
+      },
     },
     auth,
     cwd: "/workspace/render",
@@ -233,6 +237,8 @@ function run(
 }
 
 export interface FakeThread {
+  readonly group?: { id: string; name: string };
+  readonly dmName?: string;
   /** Makes this a side chat of that thread. */
   readonly sideChatOf?: ThreadId;
   /** Makes this a subagent the provider started under that thread, which takes no messages. */
@@ -295,6 +301,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     id: thread.id,
     projectId: PROJECT_ID,
     title: thread.title,
+    ...(thread.group && { group: thread.group, dmName: thread.dmName ?? thread.title }),
     providerInstanceId: modelSelection.instanceId,
     modelSelection,
     runtimeMode: "full-access",

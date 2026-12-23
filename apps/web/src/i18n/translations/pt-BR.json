@@ -1,4 +1,7 @@
 {
+  "29b2c40ea2ba0524": "A cada 20 segundos, o Luna resume novas atividades das ferramentas em conversas privadas abertas. Usa seu plano Codex. Os resumos desaparecem no fim do turno.",
+  "ba90b4d4c700db4c": "Resumos de atividade ao vivo",
+  "cc1d60c1804536f7": "Luna",
   "a412efdadf33bfca": "Este modelo aceita áudio. Você pode ativar o áudio original nas configurações de voz.",
   "86e2b95d33827ca8": "Configurações de voz",
   "fb3692e31c480e22": "Gravar áudio",
@@ -12398,7 +12401,6 @@
   "7b05d792ad825483": "Esta pasta está vazia.",
   "0a698dff05246810": "Esta tabela está vazia.",
   "a52678523d189f7b": "Este banco de dados não tem tabelas legíveis.",
-  "94c1f86e6c7bbdd2": "O arquivo mudou ou está indisponível. Suas alterações continuam nesta aba.",
   "65cafa70441b6011": ["Descartar alterações não salvas em ", ["relativePath"], "?"],
   "848822d3afa775b2": "Diminuir tamanho de leitura",
   "5d389cb6fccc8743": "Aumentar tamanho de leitura",
@@ -12501,6 +12503,10 @@
       }
     },
     ". Verifique o caminho do link ou localize o arquivo em Arquivos."
+  ],
+  "f05f9e7ce750bfdf": [
+    ["path"],
+    " mudou no disco durante a edição. Reabra o arquivo para escolher qual versão manter."
   ],
   "dcb66ca96253d444": "Citar seleção no editor de mensagens",
   "d1e9fedec3944e77": "Comentar seleção",
@@ -22380,7 +22386,7 @@
   "a96c8598ac960564": "Descartar alterações",
   "42c8801ba4fec233": "O arquivo mudou. Confira o intervalo e tente novamente.",
   "4646e789b8b11886": "Use /lines 12-28 seguido da alteração.",
-  "d6ce970e41a9ee36": "O arquivo e suas dependências excedem a janela de contexto do modelo.",
+  "3871f4bf32dd4132": "Esta edição excede a janela de contexto do modelo.",
   "c397e263ae965256": "Falha ao editar. Verifique o modelo de geração de texto e tente novamente.",
   "0c03bc558e0e0f29": ["Editar ", ["file"]],
   "5876602eaa0697ee": ["Editar ", ["file"], " ou usar /lines 12-28"],
@@ -23796,8 +23802,7 @@
   "931b9236846935db": "A mensagem de voz e a legenda estão longas demais. Encurte a legenda ou grave uma mensagem mais curta.",
   "b4753e0aba5f5a5c": "Remova a resposta, as imagens e as menções antes de usar /member.",
   "239e02315a53e240": "Message",
-  "a407de05ce1a2f1b": "O que esse membro deve assumir e quem precisa disso?",
-  "edb733375c10f6cc": "Quem precisa de ajuda e o que o novo membro deve assumir?",
+  "7246bdd40ec3a402": "O que deve fazer primeiro?",
   "4b32bc836dc62d47": "Message · @ to notify",
   "b447af8df86c75de": "Compartilhar mudança de responsabilidade",
   "0e76aca78e4063c6": "Compartilhar e adicionar membro",

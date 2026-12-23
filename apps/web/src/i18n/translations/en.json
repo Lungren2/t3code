@@ -1,4 +1,7 @@
 {
+  "29b2c40ea2ba0524": "Let Luna summarize new tool activity in open private threads every 20 seconds. Uses your Codex plan. Summaries disappear when the turn ends.",
+  "ba90b4d4c700db4c": "Live activity summaries",
+  "cc1d60c1804536f7": "Luna",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
   "86e2b95d33827ca8": "Voice settings",
   "fb3692e31c480e22": "Record audio",
@@ -12171,7 +12174,6 @@
   "7b05d792ad825483": "This folder is empty.",
   "0a698dff05246810": "This table is empty.",
   "a52678523d189f7b": "This database has no readable tables.",
-  "94c1f86e6c7bbdd2": "The file changed or is unavailable. Your edits are still in this tab.",
   "65cafa70441b6011": ["Discard unsaved changes to ", ["relativePath"], "?"],
   "848822d3afa775b2": "Decrease reading size",
   "5d389cb6fccc8743": "Increase reading size",
@@ -12266,6 +12268,10 @@
       }
     },
     ". Check the link's path or locate the file in Files."
+  ],
+  "f05f9e7ce750bfdf": [
+    ["path"],
+    " changed on disk while you were editing. Open it again to choose which version to keep."
   ],
   "dcb66ca96253d444": "Quote selection in composer",
   "d1e9fedec3944e77": "Comment on selection",
@@ -22084,7 +22090,7 @@
   "a96c8598ac960564": "Discard changes",
   "42c8801ba4fec233": "File changed. Check the range and retry.",
   "4646e789b8b11886": "Use /lines 12-28 followed by an edit.",
-  "d6ce970e41a9ee36": "This file and its dependencies exceed the model's context window.",
+  "3871f4bf32dd4132": "This edit exceeds the model's context window.",
   "c397e263ae965256": "Edit failed. Check the text generation model and retry.",
   "0c03bc558e0e0f29": ["Edit ", ["file"]],
   "5876602eaa0697ee": ["Edit ", ["file"], " or use /lines 12-28"],
@@ -23486,8 +23492,7 @@
   "931b9236846935db": "The voice note and caption are too long. Shorten the caption or record a shorter note.",
   "b4753e0aba5f5a5c": "Clear the reply, images and mentions before using /member.",
   "239e02315a53e240": "Message",
-  "a407de05ce1a2f1b": "What should they take over, and who needs it?",
-  "edb733375c10f6cc": "Who needs help, and what should someone own?",
+  "7246bdd40ec3a402": "What should they do first?",
   "4b32bc836dc62d47": "Message · @ to notify",
   "b447af8df86c75de": "Share responsibility change",
   "0e76aca78e4063c6": "Share and add member",

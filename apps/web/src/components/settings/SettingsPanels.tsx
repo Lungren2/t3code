@@ -1922,6 +1922,29 @@ export function DiffsSettingsPanel() {
   );
 }
 
+function LiveActivitySummariesRow() {
+  const setting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const gt = useGT();
+  return (
+    <SettingsRow
+      serverScoped
+      {...setting("live-activity-summaries")}
+      settingKeys={["liveActivitySummaries"]}
+      description={gt`Let Luna summarize new tool activity in open private threads every 20 seconds. Uses your Codex plan. Summaries disappear when the turn ends.`}
+      control={
+        <ScopedSwitch
+          settingKeys={["liveActivitySummaries"]}
+          checked={settings.liveActivitySummaries}
+          onCheckedChange={(checked) => updateSettings({ liveActivitySummaries: checked })}
+          aria-label={gt`Live activity summaries`}
+        />
+      }
+    />
+  );
+}
+
 function PromptSuggestionsRow() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -2413,6 +2436,7 @@ export function ThreadsSettingsPanel() {
           }
         />
         <PromptSuggestionsRow />
+        <LiveActivitySummariesRow />
         <AdvancedSettings
           targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}
         >

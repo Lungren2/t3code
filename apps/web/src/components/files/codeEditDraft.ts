@@ -28,10 +28,12 @@ export type EditFile = { environmentId: EnvironmentId; cwd: string; relativePath
 export const editKey = ({ environmentId, cwd, relativePath }: EditFile) =>
   JSON.stringify([environmentId, cwd, relativePath]);
 
+export type CodeEdit = { start: number; end: number; replacement: string };
+
 type Draft = {
   text: string;
   request?: AbortController;
-  ready?: { expected: string; next: string };
+  ready?: { expected: string; edit: CodeEdit };
   error?: string;
 };
 
@@ -46,16 +48,16 @@ export async function startCodeEdit(
   key: string,
   text: string,
   expected: string,
-  generate: (signal: AbortSignal) => Promise<string>,
+  generate: (signal: AbortSignal) => Promise<CodeEdit>,
   failure: string | ((cause: unknown) => string),
 ) {
   if (useCodeEdits.getState()[key]?.request) return;
   const request = new AbortController();
   useCodeEdits.setState({ [key]: { text, request } });
   try {
-    const next = await generate(request.signal);
+    const edit = await generate(request.signal);
     if (useCodeEdits.getState()[key]?.request === request)
-      useCodeEdits.setState({ [key]: { text, ready: { expected, next } } });
+      useCodeEdits.setState({ [key]: { text, ready: { expected, edit } } });
   } catch (cause) {
     if (useCodeEdits.getState()[key]?.request === request)
       useCodeEdits.setState({

@@ -73,6 +73,7 @@ export function CoveContinue({
     store.applyStickyState(reserved);
   }, [key, env, id, linked, draft]);
   const [include, setInclude] = useState(true);
+  const [approvedNote, setApprovedNote] = useState<string | null>(null);
   const timeline = <CoveTimeline posts={posts} index={index} roomId={room.id} />;
   const target = linked
     ? { kind: "server" as const, threadRef: scopeThreadRef(linked.environmentId, linked.id) }
@@ -122,6 +123,16 @@ export function CoveContinue({
       )
     : posts;
   const incoming = received.some((p) => p.messages?.some((m) => m.subject === index));
+  // A note belongs to the room, not to every project's model. Consent is per destination and handoff.
+  const latest = received.at(-1);
+  const note =
+    latest &&
+    latest.author !== device.login &&
+    latest.text.trim() &&
+    (!latest.messages?.length || latest.messages.some((m) => m.subject === index))
+      ? latest
+      : undefined;
+  const noteKey = JSON.stringify([room.id, room.revision, index, destination]);
   return (
     <CoveComposerContext
       value={{
@@ -132,6 +143,9 @@ export function CoveContinue({
         destination,
         projectId: linked?.projectId ?? draft!.projectId,
         include: include && incoming,
+        note,
+        includeNote: !!note && approvedNote === noteKey,
+        setIncludeNote: (next) => setApprovedNote(next ? noteKey : null),
         received,
         pass,
         setInclude,

@@ -64,6 +64,7 @@ import {
 import {
   type ComposerSubmissionIntent,
   collapseExpandedComposerCursor,
+  isGroupShortcut,
 } from "../../composer-logic";
 import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
 import { recordPromptSent } from "../GitHubStarPrompt";
@@ -485,6 +486,8 @@ export function useComposerSend(input: ComposerSendInput & { shared?: CoveCompos
     // What the user pressed send on; uploads below can take a while, and a redirect must not
     // decline approvals for a draft that changed meanwhile.
     let promptAtSend = detachedOverride ? detachedOverride.prompt : promptRef.current;
+    // Never let a group draft fall through to a provider via a global send shortcut.
+    if (!directAnnotation && !queuedRunEdit.isEditing && isGroupShortcut(promptAtSend)) return;
     if (
       usageLimitsOffered &&
       usageLimitsKey !== null &&
@@ -1041,7 +1044,7 @@ export function useComposerSend(input: ComposerSendInput & { shared?: CoveCompos
       return;
     }
     const threadIdForSend = activeThread.id;
-    const incoming = shared?.include ? coveFile(shared) : null;
+    const incoming = shared && (shared.include || shared.includeNote) ? coveFile(shared) : null;
     const sendSnapshot = snapshotComposerSend({
       prompt: promptForSend,
       images: composerImages,

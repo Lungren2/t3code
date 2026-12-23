@@ -2,7 +2,18 @@ import { expect, it } from "vite-plus/test";
 import { render } from "../../../test/render";
 import { CoveRemoteSettings } from "./CoveRemoteSettings";
 import { coveDeviceStore } from "../../connection/coveClient";
-import { coveMessages, transcriptFile } from "./coveTranscript";
+import { coveMessages, selectedCoveShare, transcriptFile } from "./coveTranscript";
+
+it("omits unchecked thread metadata and keeps local links aligned with shared messages", () => {
+  const subjects = [
+    { title: "Private", repo: "private/secret" },
+    { title: "Maps", repo: "demo/app" },
+  ];
+  const share = selectedCoveShare(subjects, [{ subject: 1, role: "user", text: "Map" }]);
+  expect(share.indexes).toEqual([1]);
+  expect(share.subjects).toEqual([subjects[1]]);
+  expect(share.messages).toEqual([{ subject: 0, role: "user", text: "Map" }]);
+});
 
 it("exports only human conversation and isolates each group's thread in the draft", async () => {
   const ask = {
@@ -41,6 +52,15 @@ it("exports only human conversation and isolates each group's thread in the draf
   const contents = await file.text();
   expect(contents).not.toContain("private");
   expect(contents).toContain("Answer");
+  const noteOnly = transcriptFile({ repo: "demo/app", title: "Maps" }, 1, [], {
+    author: "alice",
+    revision: 2,
+    text: "Continue at commit abc123",
+    messages,
+  });
+  const approved = await noteOnly.text();
+  expect(approved).toContain("Continue at commit abc123");
+  expect(approved).not.toContain("Answer");
 });
 
 it("requires a new pairing code after editing the server address", async () => {

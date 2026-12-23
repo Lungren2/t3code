@@ -58,6 +58,7 @@ import {
   IsoDateTime,
   NonNegativeInt,
   ProjectId,
+  RunId,
   ThreadId,
   TrimmedNonEmptyString,
   TurnItemId,
@@ -542,6 +543,7 @@ export const WS_METHODS = {
   projectsReadFile: "projects.readFile",
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
+  projectsNarrate: "projects.narrate",
   projectsOrganise: "projects.organise",
   projectsEditFile: "projects.editFile",
   projectsCreateEntry: "projects.createEntry",
@@ -1833,6 +1835,12 @@ const WsProjectsReadFileRpc = Rpc.make(WS_METHODS.projectsReadFile, {
   error: Schema.Union([ProjectReadFileError, EnvironmentAuthorizationError]),
 });
 
+const WsProjectsNarrateRpc = Rpc.make(WS_METHODS.projectsNarrate, {
+  payload: Schema.Struct({ threadId: ThreadId, runId: RunId }),
+  success: Schema.NullOr(Schema.String),
+  error: EnvironmentAuthorizationError,
+});
+
 const WsProjectsOrganiseRpc = Rpc.make(WS_METHODS.projectsOrganise, {
   payload: Schema.Struct({
     projectId: ProjectId,
@@ -2972,6 +2980,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,
+  WsProjectsNarrateRpc,
   WsProjectsOrganiseRpc,
   WsProjectsEditFileRpc,
   WsProjectsCreateEntryRpc,

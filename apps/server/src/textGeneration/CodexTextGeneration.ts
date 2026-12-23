@@ -17,6 +17,7 @@ import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import { compareSemverVersions, parseSemver } from "@t3tools/shared/semver";
 
 import { resolveAttachmentPath } from "../attachmentStore.ts";
+import { CurrentNarration } from "../activityUsage.ts";
 import * as ServerConfig from "../config.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
@@ -76,6 +77,7 @@ const CODEX_THREAD_SOURCE = {
   generatePrContent: "pr_content",
   generateBranchName: "branch_name",
   generateReviewGuide: "review_guide",
+  generateCodeEdit: "code_edit",
   generateGroupChatSummary: "group_chat_summary",
   generateTranscriptionPostProcessing: "transcription_post_processing",
 } as const satisfies Record<TextGenerationOperations.Operation, string>;
@@ -285,6 +287,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
     );
 
     const runCodexCommand = Effect.fn("runCodexJson.runCodexCommand")(function* () {
+      const narration = yield* CurrentNarration;
       const resolved = resolveRuntime
         ? yield* resolveRuntime.pipe(
             Effect.mapError(
@@ -308,11 +311,13 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         )?.slug ??
         listed.find((candidate) => codexModelFamily(candidate.slug) === requestedFamily)?.slug;
       const model =
-        matchedModel ??
-        listed.find((candidate) => candidate.isDefault)?.slug ??
-        listed.find((candidate) => !candidate.isLegacy)?.slug ??
-        listed[0]?.slug ??
-        requestedModel;
+        operation === "generateCodeEdit"
+          ? requestedModel
+          : (matchedModel ??
+            listed.find((candidate) => candidate.isDefault)?.slug ??
+            listed.find((candidate) => !candidate.isLegacy)?.slug ??
+            listed[0]?.slug ??
+            requestedModel);
       // The selection's options were chosen for the requested model and may not fit a fallback.
       const fellBack = matchedModel === undefined && model !== requestedModel;
       const launchArgs = resolveCodexLaunchArgs(effectiveConfig.launchArgs, effectiveEnvironment);
@@ -371,6 +376,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           // After launch args, so a launch arg's enabled=true cannot turn a server back on.
           ...codexMcpServerOffFlags(enabledMcpServers),
           "--ephemeral",
+          ...(narration ? ["--json"] : []),
           ...codexThreadSourceArgs(snapshot, operation),
           "--skip-git-repo-check",
           "-s",
@@ -413,6 +419,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
           ),
         );
 
+      if (narration) narration.started = true;
       const [stdout, stderr, exitCode] = yield* Effect.all(
         [
           readStreamAsString(operation, child.stdout),
@@ -426,6 +433,7 @@ export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(func
         { concurrency: "unbounded" },
       );
 
+      narration?.read(stdout);
       if (exitCode !== 0) {
         const stderrDetail = stderr.trim();
         const stdoutDetail = stdout.trim();

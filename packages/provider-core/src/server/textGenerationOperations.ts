@@ -2,7 +2,12 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { type ChatAttachment, type ModelSelection, TextGenerationError } from "@t3tools/contracts";
+import {
+  type ChatAttachment,
+  type ModelSelection,
+  ProjectEditFileResult,
+  TextGenerationError,
+} from "@t3tools/contracts";
 import { formatGeneratedBranchName, sanitizeFeatureBranchName } from "@t3tools/shared/git";
 import { extractJsonObject } from "@t3tools/shared/schemaJson";
 
@@ -220,6 +225,18 @@ export function fromRunner(
     };
   });
 
+  const generateCodeEdit: ProviderTextGeneration["generateCodeEdit"] = Effect.fn(
+    `${name}.generateCodeEdit`,
+  )(function* (input) {
+    return yield* run({
+      operation: "generateCodeEdit",
+      cwd: input.cwd,
+      modelSelection: input.modelSelection,
+      prompt: input.prompt,
+      outputSchema: ProjectEditFileResult,
+    });
+  });
+
   const generateGroupChatSummary: ProviderTextGeneration["generateGroupChatSummary"] = Effect.fn(
     `${name}.generateGroupChatSummary`,
   )(function* (input) {
@@ -263,6 +280,7 @@ export function fromRunner(
     generateBranchName,
     generateThreadTitle,
     generateReviewGuide,
+    generateCodeEdit,
     generateGroupChatSummary,
     generateTranscriptionPostProcessing,
   } satisfies ProviderTextGeneration;

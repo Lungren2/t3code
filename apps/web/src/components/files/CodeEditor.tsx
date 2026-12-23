@@ -8,8 +8,8 @@ import { useStableCallback } from "~/hooks/useStableCallback";
 import { useSidebarMobile, useSidebar } from "../ui/sidebar";
 import { Button } from "../ui/button";
 
-import { useCodeBuffers } from "./codeBuffers";
-import { editKey } from "./codeEditDraft";
+import { useAtomValue } from "@effect/atom-react";
+import { optimisticFileAtom } from "./projectFilesQueryState";
 import { useCodeTabs, useCodeWorkspace } from "./codeWorkspace";
 
 const CodeTabIcon = lazy(() => import("./CodeTabIcon"));
@@ -34,8 +34,7 @@ function FileTab({
   close: (path: string) => void;
 }) {
   const gt = useGT();
-  const key = editKey({ environmentId, cwd, relativePath: path });
-  const dirty = useCodeBuffers((state) => !!state[key]);
+  const dirty = useAtomValue(optimisticFileAtom(environmentId, cwd, path))?.saved === false;
   const name = path.split("/").pop();
   return (
     <div

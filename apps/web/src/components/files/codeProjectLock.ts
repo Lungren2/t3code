@@ -10,8 +10,10 @@ function pathKey(path: string) {
 }
 
 export function lockedRoots(snapshot: OrchestrationV2ShellSnapshot) {
+  // Archiving hides a thread; it doesn't stop an active writer.
+  const threads = [...snapshot.threads, ...snapshot.archivedThreads];
   const busy = new Set(
-    snapshot.threads
+    threads
       .filter((thread) =>
         ["queued", "preparing", "starting", "running", "waiting"].includes(
           thread.activityRunStatus ?? thread.status,
@@ -22,7 +24,7 @@ export function lockedRoots(snapshot: OrchestrationV2ShellSnapshot) {
   const roots = new Set<string>();
   for (const project of snapshot.projects)
     if (busy.has(project.id)) roots.add(pathKey(project.workspaceRoot));
-  for (const thread of snapshot.threads)
+  for (const thread of threads)
     if (thread.worktreePath && busy.has(thread.projectId)) roots.add(pathKey(thread.worktreePath));
   return roots;
 }

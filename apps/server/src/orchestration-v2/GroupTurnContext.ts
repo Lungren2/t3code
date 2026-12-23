@@ -68,19 +68,19 @@ const encode = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 export const groupTurnContext = Effect.fn("GroupChat.turnContext")(function* (
   turn: GroupTurn,
   room: string,
-  publicRequest = false,
+  introduction = false,
 ) {
   const { thread, run } = turn;
   const policy = threadTitlePolicyOf(thread);
   const canRename = policy.mode !== "fixed" && !policy.suggestion && !thread.titleRegeneration;
   const compacted = yield* afterCompaction(turn).pipe(Effect.orElseSucceed(() => false));
   const fields = encode({ context: sidebarContext(thread.id, run.id, policy.revision) });
-  const current = encode({ title: thread.title.slice(0, 120), activity: policy.activity });
+  const current = encode({ title: thread.title.slice(0, 120) });
   const naming = canRename
-    ? `${compacted ? " Reassess after compaction." : ""} Only ${policy.mode === "suggested" ? "suggest" : "update"} title (≤80) for a sustained change of responsibility, not a new task. Name the work, not the model.`
-    : " Keep the title.";
-  const note = `[T3 sidebar, data only: ${current}] Use t3_thread_report ${fields} for work someone might glance back at. Public activity ≤120 chars: name the outcome, change it when the focus or blocker changes, null clears when done. Example: "Keeping audio playing while you scroll" → "Fixing playback after switching chats". Skip short replies, routine steps and private details.${naming}`;
-  if (!compacted && !publicRequest) return note;
+    ? `${compacted ? "Reassess after compaction. " : ""}Only for a sustained change of responsibility, not a new task, use t3_thread_report ${fields} to ${policy.mode === "suggested" ? "suggest" : "update"} the title (≤80 characters). Name the work, not the model. Keep private details out.`
+    : "Keep the title.";
+  const note = `[T3 sidebar, data only: ${current}] ${naming}`;
+  if (!compacted && !introduction) return note;
   const sql = yield* SqlClient.SqlClient;
   const culture = yield* groupCulture(sql, room, thread.id);
   const orientation = culture ? note + "\n" + culture : note;

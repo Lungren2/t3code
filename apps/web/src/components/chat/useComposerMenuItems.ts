@@ -1,4 +1,5 @@
 import { msg, useGT, useMessages } from "gt-react";
+import { useChatEnabled } from "../groupChat/useGroupChat";
 import {
   legacyThreadPullRequestKey,
   threadPullRequestKeyOf,
@@ -117,6 +118,7 @@ export function useComposerMenuItems({
   };
 }) {
   const gt = useGT();
+  const groupsEnabled = useChatEnabled(environmentId);
   const messages = useMessages();
   // Thread mentions rank by recency as of when the composer mounted.
   const [now] = useState(() => Date.now());
@@ -275,6 +277,20 @@ export function useComposerMenuItems({
     }
     if (composerTrigger.kind === "slash-command") {
       const builtInSlashCommandItems = [
+        ...(groupsEnabled &&
+        slashCommandAtPromptStart &&
+        !questionAttachmentTarget &&
+        activeThreadId
+          ? [
+              {
+                id: "slash:group",
+                type: "slash-command",
+                command: "group",
+                label: "/group:",
+                description: gt`Group chat`,
+              } as const,
+            ]
+          : []),
         {
           id: "slash:model",
           type: "slash-command",

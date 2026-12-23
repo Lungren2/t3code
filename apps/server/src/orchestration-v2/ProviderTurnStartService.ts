@@ -72,6 +72,7 @@ import {
 } from "./BackgroundCompaction.ts";
 import * as BackgroundCompactionService from "./BackgroundCompactionService.ts";
 import * as ProviderUsageAnalytics from "../telemetry/ProviderUsageAnalytics.ts";
+import { ActivityUsage } from "../activityUsage.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { canForkBusySourceNatively, isActiveRun } from "./CommandPolicy.ts";
 import { contextBoundaryOrdinal, isScheduledFreshRun } from "./contextBoundary.ts";
@@ -480,6 +481,7 @@ export const layer: Layer.Layer<
     const launches = yield* DelegateLaunches.DelegateLaunches;
     const eventSink = yield* EventSink.EventSinkV2;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
+    const activityUsage = yield* ActivityUsage;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -754,6 +756,7 @@ export const layer: Layer.Layer<
         if (!written.committed) return "stopped" as const;
         if (status === "starting") return "switched" as const;
         yield* launches.finish(attempt.id, false);
+        if (activityUsage) yield* activityUsage.finish(runId);
         yield* turnAnalytics.runSettled({
           runId,
           status,

@@ -10,70 +10,34 @@ const input = {
   end: 5,
   instruction: "Use the exported value",
 };
-const graph = {
-  root: { path: "a.ts", imports: ["./b"] },
-  follow: (from: string, specifier: string) =>
-    Effect.succeed(
-      from === "a.ts" && specifier === "./b"
-        ? { path: "b.ts", imports: [], contents: "export const value = 42;" }
-        : null,
-    ),
-};
 
-it.effect(
-  "exposes only the buffer until an import is requested and preserves replacement whitespace",
-  () =>
-    Effect.gen(function* () {
-      const prompts: string[] = [];
-      const result = yield* requestEdit(input, graph, (prompt) => {
-        prompts.push(prompt);
-        return Effect.succeed(
-          prompts.length === 1
-            ? '{"from":"a.ts","specifier":"./b"}'
-            : '{"replacement":"  value\\r\\n"}',
-        );
-      });
-      expect(prompts[0]).toContain('"selected":"old"');
-      expect(prompts[0]).not.toContain("value = 42");
-      expect(prompts[1]).toContain("value = 42");
-      expect(prompts.join("")).not.toContain(input.cwd);
-      expect(result).toEqual({ replacement: "  value\r\n" });
-    }),
-);
-
-it.effect("allows an answer without a listed but unavailable import", () =>
+it.effect("sends only the requested range in one call and preserves whitespace", () =>
   Effect.gen(function* () {
-    const result = yield* requestEdit(
-      input,
-      { ...graph, follow: () => Effect.succeed(null) },
-      (prompt) =>
-        Effect.succeed(
-          prompt.includes('"unavailable":[{"from":"a.ts","specifier":"./b"}]')
-            ? '{"replacement":"local"}'
-            : '{"from":"a.ts","specifier":"./b"}',
-        ),
-    );
-    expect(result.replacement).toBe("local");
+    const prompts: string[] = [];
+    const result = yield* requestEdit(input, (prompt) => {
+      prompts.push(prompt);
+      return Effect.succeed({ replacement: "  value\r\n" });
+    });
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('"selected":"old"');
+    expect(prompts[0]).not.toContain("🌊");
+    expect(prompts[0]).not.toContain(input.cwd);
+    expect(result).toEqual({ replacement: "  value\r\n" });
   }),
 );
 
-it.effect(
-  "rejects split characters before generation and never treats a failed answer as deletion",
-  () =>
-    Effect.gen(function* () {
+it.effect("rejects invalid boundaries and malformed replacements but allows deletion", () =>
+  Effect.gen(function* () {
+    for (const start of [1, input.end + 1]) {
       yield* Effect.flip(
-        requestEdit({ ...input, start: 1 }, graph, () => Effect.die("unexpected generation")),
+        requestEdit({ ...input, start }, () => Effect.die("unexpected generation")),
       );
-      for (const answer of [
-        "",
-        "no edit",
-        '{"replacement":"","start":0}',
-        '{"from":"a.ts","specifier":"./other"}',
-      ]) {
-        yield* Effect.flip(requestEdit(input, graph, () => Effect.succeed(answer)));
-      }
-      expect(yield* requestEdit(input, graph, () => Effect.succeed('{"replacement":""}'))).toEqual({
-        replacement: "",
-      });
-    }),
+    }
+    for (const replacement of ["\0", "\ud800"]) {
+      yield* Effect.flip(requestEdit(input, () => Effect.succeed({ replacement })));
+    }
+    expect(yield* requestEdit(input, () => Effect.succeed({ replacement: "" }))).toEqual({
+      replacement: "",
+    });
+  }),
 );

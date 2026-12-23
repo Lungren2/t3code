@@ -1,4 +1,7 @@
 {
+  "29b2c40ea2ba0524": "Luna sammanfattar ny verktygsaktivitet i öppna privata trådar var 20:e sekund. Använder din Codex-plan. Sammanfattningen försvinner när turen är slut.",
+  "ba90b4d4c700db4c": "Aktivitetssammanfattningar i realtid",
+  "cc1d60c1804536f7": "Luna",
   "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",
   "86e2b95d33827ca8": "Röstinställningar",
   "fb3692e31c480e22": "Spela in ljud",
@@ -12310,7 +12313,6 @@
   "7b05d792ad825483": "Den här mappen är tom.",
   "0a698dff05246810": "Den här tabellen är tom.",
   "a52678523d189f7b": "Den här databasen har inga läsbara tabeller.",
-  "94c1f86e6c7bbdd2": "Filen har ändrats eller är inte tillgänglig. Dina ändringar finns kvar på fliken.",
   "65cafa70441b6011": ["Kasta osparade ändringar i ", ["relativePath"], "?"],
   "848822d3afa775b2": "Minska textstorleken för läsning",
   "5d389cb6fccc8743": "Öka textstorleken för läsning",
@@ -12413,6 +12415,10 @@
       }
     },
     ". Kontrollera länkens sökväg eller leta upp filen i Filer."
+  ],
+  "f05f9e7ce750bfdf": [
+    ["path"],
+    " ändrades på disken medan du redigerade. Öppna filen igen och välj vilken version du vill behålla."
   ],
   "dcb66ca96253d444": "Citera markering i inmatningsfältet",
   "d1e9fedec3944e77": "Kommentera markering",
@@ -22212,7 +22218,7 @@
   "a96c8598ac960564": "Kasta ändringar",
   "42c8801ba4fec233": "Filen har ändrats. Kontrollera intervallet och försök igen.",
   "4646e789b8b11886": "Skriv /lines 12-28 följt av ändringen.",
-  "d6ce970e41a9ee36": "Filen och dess beroenden överskrider modellens kontextfönster.",
+  "3871f4bf32dd4132": "Ändringen överskrider modellens kontextfönster.",
   "c397e263ae965256": "Redigeringen misslyckades. Kontrollera textgenereringsmodellen och försök igen.",
   "0c03bc558e0e0f29": ["Redigera ", ["file"]],
   "5876602eaa0697ee": ["Redigera ", ["file"], " eller använd /lines 12-28"],
@@ -23621,8 +23627,7 @@
   "931b9236846935db": "Röstmeddelandet och den tillhörande texten är för långa. Korta ned texten eller spela in ett kortare meddelande.",
   "b4753e0aba5f5a5c": "Ta bort svaret, bilderna och omnämnandena innan du använder /member.",
   "239e02315a53e240": "Message",
-  "a407de05ce1a2f1b": "Vad ska medlemmen ta över och vem behöver det?",
-  "edb733375c10f6cc": "Vem behöver hjälp och vad ska den nya medlemmen ansvara för?",
+  "7246bdd40ec3a402": "Vad ska medlemmen göra först?",
   "4b32bc836dc62d47": "Message · @ to notify",
   "b447af8df86c75de": "Dela ändrat ansvarsområde",
   "0e76aca78e4063c6": "Dela och lägg till medlem",

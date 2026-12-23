@@ -13,6 +13,7 @@ import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { type MessageResolver } from "~/i18n/messages";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
 import {
   type AssetResource,
@@ -116,8 +117,7 @@ import { PreviewImage } from "./PreviewImage";
 import FileBrowserPanel from "./FileBrowserPanel";
 import { CodeEditBar } from "./CodeEditBar";
 import { CodeBufferActions } from "./CodeBufferActions";
-import { updateCodeBuffer, useCodeBuffers } from "./codeBuffers";
-import { editKey } from "./codeEditDraft";
+import { clearCodeEdit, editKey } from "./codeEditDraft";
 import { isCodeProjectLocked, useCodeProjectLocked } from "./codeProjectLock";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
@@ -168,7 +168,12 @@ import {
   workspaceAssetResource,
 } from "./filePreviewMode";
 import { setMarkdownTaskChecked } from "@t3tools/shared/markdownTaskEdits";
-import { changeFileSaveSession, useFileSaveSession } from "./fileSaveSessions";
+import {
+  changeFileSaveSession,
+  dropFileDraft,
+  saveOverChangedFile,
+  useFileSaveSession,
+} from "./fileSaveSessions";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import {
   getOptimisticProjectFileQueryData,
@@ -983,10 +988,6 @@ interface FileSelectionOverride {
 }
 
 function EditableFileSurface(props: EditableFileSurfaceProps) {
-  return props.code ? <FileBuffer {...props} /> : <AutosavingFile {...props} />;
-}
-
-function AutosavingFile(props: EditableFileSurfaceProps) {
   useFileSaveSession(props, props.onPendingChange);
   return <FileBuffer {...props} />;
 }
@@ -998,7 +999,7 @@ function FileBuffer({
   cwd,
   relativePath,
   composerDraftTarget,
-  contents: diskContents,
+  contents,
   resolvedTheme,
   revealRequestId,
   wordWrap,
@@ -1007,8 +1008,6 @@ function FileBuffer({
 }: EditableFileSurfaceProps) {
   const saveTarget = { environmentId, cwd, relativePath };
   const key = editKey(saveTarget);
-  const buffer = useCodeBuffers((state) => (code ? state[key] : undefined));
-  const contents = buffer?.text ?? diskContents;
   const diffThemeName = useDiffThemeName(resolvedTheme);
   const gt = useGT();
   const messages = useMessages();
@@ -1063,24 +1062,30 @@ function FileBuffer({
   const editorRef = useRef<FileEditor | null>(null);
   const [attached, setAttached] = useState(false);
   const readBuffer = useStableCallback(() => editorRef.current?.getText() ?? null);
-  const applyBuffer = useStableCallback((expected: string, next: string) => {
-    const editor = editorRef.current;
-    const doc = editor?.getEditState()?.document;
-    if (
-      !editor ||
-      !doc ||
-      editor.getText() !== expected ||
-      !surfaceRef.current?.isConnected ||
-      isCodeProjectLocked(environmentId, cwd)
-    )
-      return false;
-    if (next === expected) return true;
-    editor.applyEdits([
-      { range: { start: doc.positionAt(0), end: doc.positionAt(expected.length) }, newText: next },
-    ]);
-    editor.focus();
-    return true;
-  });
+  const applyBuffer = useStableCallback(
+    (expected: string, { start, end, replacement }: import("./codeEditDraft").CodeEdit) => {
+      const editor = editorRef.current;
+      const doc = editor?.getEditState()?.document;
+      if (
+        !editor ||
+        !doc ||
+        editor.getText() !== expected ||
+        !surfaceRef.current?.isConnected ||
+        isCodeProjectLocked(environmentId, cwd)
+      )
+        return false;
+      // Pierre exposes CRLF in getText(), but positionAt counts internal LF offsets.
+      const position = (offset: number) =>
+        doc.positionAt(
+          doc.eol === "\r\n" ? normalizeLineBreaks(expected.slice(0, offset)).length : offset,
+        );
+      const range = { start: position(start), end: position(end) };
+      if (doc.getText(range) !== expected.slice(start, end)) return false;
+      editor.applyEdits([{ range, newText: replacement }]);
+      editor.focus();
+      return true;
+    },
+  );
   const editorOptions: EditorOptions<"file", FileCommentAnnotationGroup, undefined> = {
     onAttach: (editor) => {
       editorRef.current = editor;
@@ -1109,14 +1114,10 @@ function FileBuffer({
       editor.getEditState()?.document?.clearHistory();
       return;
     }
-    if (!code && file.contents === getProjectFileContents(environmentId, cwd, relativePath)) return;
+    if (file.contents === getProjectFileContents(environmentId, cwd, relativePath)) return;
     setEditedContents(file.contents);
-    if (code) {
-      updateCodeBuffer(saveTarget, diskContents, file.contents);
-    } else {
-      setProjectFileQueryData(environmentId, cwd, relativePath, file.contents);
-      changeFileSaveSession(saveTarget, file.contents);
-    }
+    setProjectFileQueryData(environmentId, cwd, relativePath, file.contents, contents);
+    changeFileSaveSession(saveTarget, file.contents);
     if (!nextLineAnnotations) return;
     const remapped = remapFileCommentAnnotations(nextLineAnnotations);
     // The editor hands back the array it was given until an edit moves an annotation.
@@ -1483,7 +1484,7 @@ function RenderedMarkdownSurface({
           getOptimisticProjectFileQueryData(environmentId, cwd, relativePath)?.contents ?? contents;
         const nextContents = setMarkdownTaskChecked(currentContents, markerOffset, checked);
         if (nextContents === currentContents) return;
-        setProjectFileQueryData(environmentId, cwd, relativePath, nextContents);
+        setProjectFileQueryData(environmentId, cwd, relativePath, nextContents, currentContents);
         changeFileSaveSession(saveTarget, nextContents);
       };
 
@@ -1623,11 +1624,6 @@ function FilePreviewPanelContent({
   const { canReadFiles } = fileAccess;
   const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
   const projectLocked = useCodeProjectLocked(environmentId, cwd);
-  const lockedContents = useCodeBuffers((state) =>
-    projectLocked && relativePath && !isHostFile
-      ? state[editKey({ environmentId, cwd, relativePath })]?.text
-      : undefined,
-  );
   const file = useProjectFileQuery(
     environmentId,
     cwd,
@@ -2093,6 +2089,39 @@ function FilePreviewPanelContent({
           <T>Read-only connection. Unsaved edits are kept until write access returns.</T>
         </div>
       ) : null}
+      {relativePath && file.changedOnDisk ? (
+        <div
+          role="status"
+          className="flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 text-xs"
+        >
+          <span className="min-w-48 flex-1 text-muted-foreground">
+            <T>The file changed on disk while you were editing. Saving replaces that change.</T>
+          </span>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={projectLocked || !canWriteFiles || file.isOverwriting}
+            onClick={() =>
+              saveOverChangedFile({ environmentId, cwd, relativePath }, handlePendingChange)
+            }
+          >
+            <T>Save</T>
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={file.isOverwriting}
+            onClick={() => {
+              clearCodeEdit(editKey({ environmentId, cwd, relativePath }));
+              dropFileDraft({ environmentId, cwd, relativePath });
+              handlePendingChange(relativePath, false);
+              file.refresh();
+            }}
+          >
+            <T>Load the file and drop my changes</T>
+          </Button>
+        </div>
+      ) : null}
       {previewPath &&
       attachment === undefined &&
       !isMedia &&
@@ -2300,7 +2329,7 @@ function FilePreviewPanelContent({
                 key={`${threadRef.threadId}:${relativePath}`}
                 cwd={cwd}
                 name={relativePath}
-                text={lockedContents ?? file.data.contents}
+                text={file.data.contents}
                 onPostRender={fileLineReveal("codeView")}
                 wordWrap={wordWrap}
                 onQuoteSelection={(selection) => quoteReadOnlySelection(relativePath, selection)}

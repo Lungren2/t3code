@@ -254,6 +254,7 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
+import { makeActivityNarrator } from "./activityNarrator.ts";
 import { makeOrganiser } from "./organiser.ts";
 import { makeCodeEditor } from "./CodeEditor.ts";
 import { codeProjectBusy } from "./CodeProjectLock.ts";
@@ -1180,6 +1181,7 @@ function filesystemBrowseFailureContext(error: WorkspaceEntries.WorkspaceEntries
 function projectFileFailureContext(
   error:
     | WorkspaceFileSystem.WorkspaceFileSystemError
+    | WorkspaceFileSystem.WorkspaceFileChangedError
     | WorkspacePaths.WorkspacePathOutsideRootError
     | KnownWorkspaces.UnknownWorkspaceError,
 ): {
@@ -1210,6 +1212,8 @@ function projectFileFailureContext(
       return { failure: "path_not_file", resolvedPath: error.resolvedPath };
     case "WorkspaceBinaryFileError":
       return { failure: "binary_file", resolvedPath: error.resolvedPath };
+    case "WorkspaceFileChangedError":
+      return { failure: "changed_on_disk", resolvedPath: error.resolvedPath };
     default:
       return unexpectedCompatibilityError(error);
   }
@@ -3330,6 +3334,7 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
 const layerWsRpc = (
   briefing: GroupBriefingReader,
   explainTurn: TurnWriter,
+  narrate: Effect.Success<typeof makeActivityNarrator>,
   currentSession: EnvironmentAuth.AuthenticatedSession,
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
@@ -4683,6 +4688,7 @@ const layerWsRpc = (
                   }),
               ),
             ),
+          [WS_METHODS.projectsNarrate]: (input) => narrate(input),
           [WS_METHODS.projectsOrganise]: (input) => organise(input),
           [WS_METHODS.projectsEditFile]: (input) =>
             codeProjectBusy(sql, input.cwd).pipe(
@@ -5226,6 +5232,7 @@ export const layer = Layer.unwrap(
     const sql = yield* SqlClient.SqlClient;
     const briefing = yield* makeGroupBriefing;
     const explainTurn = yield* makeTurnWriter;
+    const narrate = yield* makeActivityNarrator;
     return makeWsRoute((connection) =>
       RpcServer.make(ServerWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
         Effect.provide(
@@ -5236,6 +5243,7 @@ export const layer = Layer.unwrap(
                 layerWsRpc(
                   briefing,
                   explainTurn,
+                  narrate,
                   connection.session,
                   connection.clientAnalyticsProps,
                   serverBrowser,

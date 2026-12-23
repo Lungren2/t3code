@@ -25,6 +25,7 @@ export function slashCommandItemsForPromptPosition(
       item.type === "skill" ||
       (item.type === "slash-command" &&
         item.command !== "side" &&
+        item.command !== "group" &&
         item.command !== "btw" &&
         item.command !== "clear"),
   );

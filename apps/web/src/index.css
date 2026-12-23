@@ -3242,3 +3242,18 @@ code {
 .messages-timeline-scroll:focus-visible {
   outline: none;
 }
+@utility thread-notice-countdown {
+  animation: thread-notice-countdown linear forwards;
+  button:is(:hover, :focus-visible) > & {
+    animation-play-state: paused;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation-timing-function: steps(1);
+  }
+}
+
+@keyframes thread-notice-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}

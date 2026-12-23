@@ -189,8 +189,9 @@ type Props = {
   groupId: string;
   options: ReportOptions;
   last: number;
+  hasThreadWork: boolean;
 };
-export function GroupStory({ host, groupId, options, last }: Props) {
+export function GroupStory({ host, groupId, options, last, hasThreadWork }: Props) {
   const { since, preferences, today, yesterday, automatic } = options;
   const run = useChatCommand(host);
   const [snapshot, setSnapshot] = useState<GroupChatResult | null>();
@@ -286,7 +287,7 @@ export function GroupStory({ host, groupId, options, last }: Props) {
       </InlineButton>
     );
   if (!eligible && !sections && snapshot.briefingSupported)
-    return (
+    return hasThreadWork ? null : (
       <p>
         <T>No new results in this window.</T>
       </p>

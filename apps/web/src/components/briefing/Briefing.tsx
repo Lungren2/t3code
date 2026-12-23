@@ -27,11 +27,13 @@ function Section({
   rows,
   labels,
   limit = 5,
+  inGroup = false,
 }: {
   title: string;
   rows: Story[];
   labels: Map<string, string>;
   limit?: number;
+  inGroup?: boolean;
 }) {
   const gt = useGT();
   const [all, setAll] = useState(false);
@@ -44,6 +46,7 @@ function Section({
           <StoryLink
             key={threadKey(row.thread)}
             story={row}
+            inGroup={inGroup}
             project={labels.get(projectKey(row.thread)) ?? gt`Project`}
           />
         ))}
@@ -159,7 +162,21 @@ export function Briefing({
               <div className="space-y-12">
                 <Section title={gt`Needs your attention`} rows={attention} labels={labels} />
                 {recaps.map((recap, index) => (
-                  <GroupCatchUp key={recap.key} recap={recap} options={options} index={index} />
+                  <GroupCatchUp key={recap.key} recap={recap} options={options} index={index}>
+                    <Section
+                      inGroup
+                      title={gt`Recent results`}
+                      rows={recap.rows.filter((r) => r.kind === "completed")}
+                      labels={labels}
+                    />
+                    <Section
+                      inGroup
+                      title={gt`In progress`}
+                      rows={recap.rows.filter((r) => r.kind === "working" || r.kind === "waiting")}
+                      labels={labels}
+                      limit={3}
+                    />
+                  </GroupCatchUp>
                 ))}
                 <Section
                   title={gt`Recent results`}

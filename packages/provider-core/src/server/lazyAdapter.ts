@@ -224,6 +224,8 @@ export const makeLazyProviderTextGeneration = Effect.fn("ProviderTextGeneration.
         Effect.flatMap(resolve("generateBranchName"), (service) =>
           service.generateBranchName(input),
         ),
+      generateCodeEdit: (input) =>
+        Effect.flatMap(resolve("generateCodeEdit"), (service) => service.generateCodeEdit(input)),
       generateGroupChatSummary: (input) =>
         Effect.flatMap(resolve("generateGroupChatSummary"), (service) =>
           service.generateGroupChatSummary(input),

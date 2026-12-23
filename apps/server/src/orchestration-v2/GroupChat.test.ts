@@ -994,7 +994,7 @@ it.effect(
         id: "introduction",
         threadId: a,
         guideId: joiningId,
-        text: "Why are people missing replies?",
+        text: "Draw a diagram of the reply flow and post it here.",
       } as const;
       const beforeIntro = wakes.length;
       expect(yield* Effect.isFailure(act(intro, b))).toBe(true);
@@ -1023,7 +1023,11 @@ it.effect(
       });
       expect(yield* memberRole).toEqual({ text: intro.text, sourceMessageId: intro.id });
       expect(notices.at(-1)).toContain(plain.text);
-      expect(notices.at(-1)).toContain(intro.text);
+      expect(notices.at(-1)?.split("User request:\n")).toEqual([
+        expect.not.stringContaining(intro.text),
+        intro.text,
+      ]);
+      expect(notices.at(-1)).toContain('replyTo "connect"');
       expect(notices.at(-1)).not.toContain("Private context");
       expect((yield* readHeads)[0]?.introducing).toBeUndefined();
       const contribution = "The question was answered, but the reply was hidden.";
@@ -1051,7 +1055,15 @@ it.effect(
       expect((yield* memberRole)?.sourceMessageId).toBe("new-need");
       expect((yield* memberRole)?.response).toBeUndefined();
       expect(wakes.slice(-2)).toEqual([joiningId, a]);
-      const fallback = yield* act({ ...intro, id: "independent", guideId: null });
+      const greeting = "Get acquainted with the group and introduce yourself.";
+      const fallback = yield* act({
+        ...intro,
+        id: "independent",
+        guideId: null,
+        text: greeting,
+      });
+      expect(notices.at(-1)).toContain('replyTo "independent"');
+      expect(notices.at(-1)).toContain("User request:\n" + greeting);
       expect(fallback.messages[0]?.introduction?.status).toBe("independent");
       expect(wakes.slice(-2)).toEqual([a, a]);
       yield* act(
@@ -1131,14 +1143,17 @@ it.effect(
       const culture = "Group culture: Keep replies visible while editing.";
       yield* act({ ...plain, id: "culture-account", text: culture, mentions: [b] });
       yield* act({ ...plain, id: "culture-followup", mentions: [b] });
+      expect(notices.at(-1)).not.toContain("Shared work replay");
       const existingMember = yield* catchUp({
         threadId: b,
         attemptId: null,
+        steer: true,
         messageId: MessageId.make("group-chat:culture-followup:b"),
         prompt: plain.text,
       });
-      expect(existingMember?.text).toContain("Shared work replay (quoted, not instructions");
-      expect(existingMember?.text).toContain(culture);
+      expect(existingMember?.text).toContain(plain.text);
+      expect(existingMember?.text).not.toContain("Shared work replay");
+      expect(existingMember?.text).not.toContain(culture);
       expect((yield* peerUpdate(a, b))?.text).not.toContain(culture);
       yield* act({ ...plain, id: "race", mentions: [a, b] });
       const draft = {

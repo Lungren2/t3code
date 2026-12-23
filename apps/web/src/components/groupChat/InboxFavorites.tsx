@@ -1,10 +1,23 @@
 import type { ChatFavorite, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { StarIcon } from "lucide-react";
-import { useState, useEffect, useEffectEvent } from "react";
-import { useGT } from "gt-react";
+import { ArrowUpRightIcon, StarIcon } from "lucide-react";
+import { Suspense, useState, useEffect, useEffectEvent } from "react";
+import { T, useGT } from "gt-react";
 import { Button } from "../ui/button";
 import ChatMarkdown from "../ChatMarkdown";
-import { GroupImages } from "./ConversationMessage";
+import {
+  Dialog,
+  DialogTrigger,
+  DialogPopup,
+  DialogHeader,
+  DialogPanel,
+  DialogTitle,
+} from "../ui/dialog";
+import {
+  GroupImages,
+  OriginalMessage,
+  useOriginalRead,
+  type OriginalRead,
+} from "./ConversationMessage";
 import { groupMessageCaption } from "./groupMessageCaption";
 import { VoiceNote } from "./VoiceNote";
 import { useSupportsFavorites } from "./FavoriteStar";
@@ -114,7 +127,7 @@ export function InboxFavorite({
         <span className="shrink-0 text-muted-foreground">
           {"groupId" in row.source ? gt`Group chat` : gt`Thread`}
         </span>
-        <span className="ms-auto text-muted-foreground">
+        <span className="ms-auto shrink-0 text-muted-foreground">
           {[row.userSaved && gt`You`, row.agentSaved && gt`Agent`].filter(Boolean).join(" + ")}
         </span>
         <Button
@@ -132,6 +145,66 @@ export function InboxFavorite({
       ) : null}
       {row.voice && <VoiceNote voice={row.voice} />}
       {caption && <ChatMarkdown text={caption} cwd={undefined} lineBreaks parseRawHtml={false} />}
+      {"groupId" in row.source && (
+        <FavoriteOriginal
+          environmentId={environmentId}
+          groupId={row.source.groupId}
+          messageId={row.messageId}
+        />
+      )}
     </article>
+  );
+}
+
+function FavoriteOriginal({
+  environmentId,
+  groupId,
+  messageId,
+}: {
+  environmentId: EnvironmentId;
+  groupId: string;
+  messageId: string;
+}) {
+  const gt = useGT();
+  const read = useOriginalRead(environmentId, groupId);
+  const [result, setResult] = useState<OriginalRead | null>(null);
+  const load = () => setResult(read(messageId));
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (open) load();
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) setResult(null);
+      }}
+    >
+      <DialogTrigger render={<Button variant="outline" size="compact" />}>
+        {gt`Open original`}
+        <ArrowUpRightIcon />
+      </DialogTrigger>
+      <DialogPopup className="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{gt`Original message`}</DialogTitle>
+        </DialogHeader>
+        <DialogPanel>
+          <Suspense
+            fallback={
+              <span role="status">
+                <T>Loading…</T>
+              </span>
+            }
+          >
+            {result && (
+              <OriginalMessage
+                environmentId={environmentId}
+                result={result}
+                retry={load}
+                showOutput
+              />
+            )}
+          </Suspense>
+        </DialogPanel>
+      </DialogPopup>
+    </Dialog>
   );
 }

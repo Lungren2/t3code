@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
@@ -118,10 +119,12 @@ export function useGroupRecaps(
 }
 
 export function GroupCatchUp({
+  children,
   index,
   recap,
   options,
 }: {
+  children: ReactNode;
   index: number;
   options: ReportOptions;
   recap: ReturnType<typeof useGroupRecaps>[number];
@@ -146,7 +149,11 @@ export function GroupCatchUp({
           {String(index + 1).padStart(2, "0")}
         </span>
       </h2>
+      {children}
       <GroupStory
+        hasThreadWork={recap.rows.some(
+          ({ kind }) => kind === "completed" || kind === "working" || kind === "waiting",
+        )}
         key={JSON.stringify([recap.rewindSeq, options])}
         host={recap.host}
         groupId={recap.group.id}

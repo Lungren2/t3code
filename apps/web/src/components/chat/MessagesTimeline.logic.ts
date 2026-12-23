@@ -1938,6 +1938,7 @@ function timelineRowEntries(
   input: Pick<
     MessagesTimelineRowsInput,
     | "timelineEntries"
+    | "conversationOnly"
     | "toolCallVisibility"
     | "revealedMessageId"
     | "isWorking"
@@ -1959,11 +1960,36 @@ function timelineRowEntries(
     const steerAnswerIds = deriveInFlightSteerAnswerIds(entries);
     const retainedReplyIds = retainedAssistantReplyEntryIds(entries);
     const foldRetainedIds = deriveFoldRetainedAssistantEntryIds(entries);
+    let pendingSteer: RunId | null = null;
     shown = entries.filter((entry, index) => {
       if (entry.kind !== "message") {
         return workShownAsFinalAnswerOnly(entry, input.pendingApprovalRequestIds);
       }
       const { message } = entry;
+      if (input.conversationOnly) {
+        if (message.role === "user") {
+          pendingSteer =
+            timelineEntryIsSteer(entry) &&
+            message.createdBy === "user" &&
+            !message.id.startsWith("group-chat:") &&
+            !message.id.startsWith("group-activity:")
+              ? message.runId
+              : null;
+        }
+        const item = entry.projectedItem?.item;
+        if (
+          message.role === "assistant" &&
+          !(item?.type === "assistant_message" && item.delivery === "async")
+        ) {
+          // An answer to a mid-turn question can be commentary followed by more tools.
+          if (pendingSteer !== null && message.runId === pendingSteer) {
+            pendingSteer = null;
+            return true;
+          }
+          if (item?.type === "assistant_message" && item.phase === "commentary")
+            return message.id === input.revealedMessageId;
+        }
+      }
       return (
         message.role !== "assistant" ||
         message.id === input.revealedMessageId ||
@@ -2046,6 +2072,7 @@ export function deriveMessagesTimelineRows(
     historyGaps?: ReadonlyArray<ThreadHistoryGapSeam> | undefined;
     availableRevertTurnCounts?: ReadonlyMap<RunId | null, number> | undefined;
     worktreeSetup?: WorktreeSetupSnapshot | null;
+    conversationOnly?: boolean;
     toolCallVisibility?: ToolCallVisibility;
     revealedMessageId?: MessageId | null;
   },

@@ -12,7 +12,8 @@ import * as Scope from "effect/Scope";
 import { createModelSelection } from "@t3tools/shared/model";
 import { expect } from "vite-plus/test";
 
-import { CodexSettings, ProviderInstanceId } from "@t3tools/contracts";
+import { CodexSettings, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import { CurrentNarration, NarrationCall } from "../activityUsage.ts";
 
 import * as ServerConfig from "../config.ts";
 import { makeProcessProbe, processProbeSource } from "../testUtils/processProbe.ts";
@@ -137,6 +138,7 @@ function makeFakeCodexBinary(dir: string, input: FakeCodexInput) {
         '  fail("forbidden arg: " + check.forbidArg, 9);',
         "}",
         'if (outputPath !== null) NodeFS.writeFileSync(outputPath, check.output + "\\n");',
+        'if (args.includes("--json")) console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 120, cached_input_tokens: 100, output_tokens: 12, reasoning_output_tokens: 4 } }));',
         "",
       ].join("\n"),
     });
@@ -188,6 +190,25 @@ function withFakeCodexEnv<A, E, R>(
 }
 
 it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
+  it.effect("meters private narration without counting cached or reasoning tokens twice", () =>
+    withFakeCodexEnv({ output: '{"summary":"Running tests"}', requireArg: "--json" }, (generator) =>
+      Effect.gen(function* () {
+        const call = new NarrationCall();
+        const result = yield* generator
+          .generateGroupChatSummary({
+            projectId: ProjectId.make("test"),
+            cwd: process.cwd(),
+            modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+            prompt: "test command: running",
+          })
+          .pipe(Effect.provideService(CurrentNarration, call));
+        expect(result.summary).toBe("Running tests");
+        expect(call.started).toBe(true);
+        expect(call.usage).toEqual({ input: 120, cached: 100, output: 12, reasoning: 4 });
+      }),
+    ),
+  );
+
   it.effect("kills a stalled exec CLI when its request is interrupted", () =>
     Effect.gen(function* () {
       const probe = yield* makeProcessProbe;

@@ -3,6 +3,7 @@ import type {
   ChatAttachment,
   ModelSelection,
   ProjectId,
+  ProjectEditFileResult,
   PullRequestReviewGuide,
   TextGenerationError,
 } from "@t3tools/contracts";
@@ -122,14 +123,22 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
-export interface GroupChatSummaryInput {
+export interface ProjectTextGenerationInput {
   readonly cwd: string;
   readonly prompt: string;
   readonly modelSelection: ModelSelection;
   readonly projectId: ProjectId;
 }
 
+export interface GroupChatSummaryInput extends ProjectTextGenerationInput {
+  readonly exactCodexModel?: boolean;
+}
+
 export interface ProviderTextGeneration {
+  readonly generateCodeEdit: (
+    input: ProjectTextGenerationInput,
+  ) => Effect.Effect<ProjectEditFileResult, TextGenerationError>;
+
   readonly generateGroupChatSummary: (
     input: GroupChatSummaryInput,
   ) => Effect.Effect<{ readonly summary: string }, TextGenerationError>;

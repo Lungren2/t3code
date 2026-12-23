@@ -1,4 +1,7 @@
 {
+  "29b2c40ea2ba0524": "Luna co 20 sekund podsumowuje nowe działania narzędzi w otwartych wątkach prywatnych. Korzysta z Twojego planu Codex. Podsumowania znikają po zakończeniu tury.",
+  "ba90b4d4c700db4c": "Podsumowania aktywności na żywo",
+  "cc1d60c1804536f7": "Luna",
   "a412efdadf33bfca": "Ten model obsługuje dźwięk. W ustawieniach głosu możesz włączyć oryginalne audio.",
   "86e2b95d33827ca8": "Ustawienia głosu",
   "fb3692e31c480e22": "Nagraj dźwięk",
@@ -13449,7 +13452,6 @@
   "7b05d792ad825483": "Ten folder jest pusty.",
   "0a698dff05246810": "Ta tabela jest pusta.",
   "a52678523d189f7b": "Ta baza danych nie ma czytelnych tabel.",
-  "94c1f86e6c7bbdd2": "Plik zmienił się lub jest niedostępny. Zmiany pozostają w tej karcie.",
   "65cafa70441b6011": ["Odrzucić niezapisane zmiany w ", ["relativePath"], "?"],
   "848822d3afa775b2": "Zmniejsz rozmiar czytania",
   "5d389cb6fccc8743": "Zwiększ rozmiar czytania",
@@ -13562,6 +13564,10 @@
       }
     },
     ". Sprawdź ścieżkę linku lub znajdź plik w Plikach."
+  ],
+  "f05f9e7ce750bfdf": [
+    ["path"],
+    " zmienił się na dysku podczas edycji. Otwórz plik ponownie, aby wybrać wersję do zachowania."
   ],
   "dcb66ca96253d444": "Zacytuj zaznaczenie w kompozytorze",
   "d1e9fedec3944e77": "Skomentuj zaznaczenie",
@@ -24033,7 +24039,7 @@
   "a96c8598ac960564": "Odrzuć zmiany",
   "42c8801ba4fec233": "Plik zmieniono. Sprawdź zakres i spróbuj ponownie.",
   "4646e789b8b11886": "Wpisz /lines 12-28 i opisz zmianę.",
-  "d6ce970e41a9ee36": "Plik i jego zależności przekraczają okno kontekstu modelu.",
+  "3871f4bf32dd4132": "Ta zmiana przekracza okno kontekstu modelu.",
   "c397e263ae965256": "Edycja nie powiodła się. Sprawdź model generowania tekstu i spróbuj ponownie.",
   "0c03bc558e0e0f29": ["Edytuj ", ["file"]],
   "5876602eaa0697ee": ["Edytuj ", ["file"], " lub użyj /lines 12-28"],
@@ -25481,8 +25487,7 @@
   "931b9236846935db": "Wiadomość głosowa i podpis są za długie. Skróć podpis lub nagraj krótszą wiadomość.",
   "b4753e0aba5f5a5c": "Przed użyciem /member usuń odpowiedź, obrazy i wzmianki.",
   "239e02315a53e240": "Message",
-  "a407de05ce1a2f1b": "Co ma przejąć ta osoba i kto tego potrzebuje?",
-  "edb733375c10f6cc": "Kto potrzebuje pomocy i czym ma się zająć nowa osoba?",
+  "7246bdd40ec3a402": "Co ma zrobić najpierw?",
   "4b32bc836dc62d47": "Message · @ to notify",
   "b447af8df86c75de": "Udostępnij zmianę zakresu odpowiedzialności",
   "0e76aca78e4063c6": "Udostępnij i dodaj osobę",

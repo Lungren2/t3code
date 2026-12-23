@@ -3,7 +3,9 @@ import { RefreshCwIcon, Undo2Icon, WrapTextIcon } from "lucide-react";
 import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 import { ensureLocalApi } from "~/localApi";
-import { discardCodeBuffer, flushCodeBuffer, useCodeBuffers } from "./codeBuffers";
+import { useAtomValue } from "@effect/atom-react";
+import { flushFileSaveSession, dropFileDraft } from "./fileSaveSessions";
+import { optimisticFileAtom, getUnsavedProjectFile } from "./projectFilesQueryState";
 import { clearCodeEdit, editKey, type EditFile } from "./codeEditDraft";
 import { FileSurfaceAction } from "./fileSurfaceChrome";
 export function CodeBufferActions(
@@ -16,20 +18,21 @@ export function CodeBufferActions(
   const gt = useGT();
   const { relativePath, host, wordWrap } = props;
   const key = editKey(props);
-  const buffer = useCodeBuffers((state) => state[key]);
+  const draft = useAtomValue(optimisticFileAtom(props.environmentId, props.cwd, relativePath));
+  const buffer = draft?.saved === false ? draft : null;
   const discard = async () => {
-    if (!buffer || buffer.saving) return;
+    if (!buffer?.failed) return;
     if (
       (await ensureLocalApi().dialogs.confirm(
         gt`Discard unsaved changes to ${{ relativePath }}?`,
       )) &&
-      useCodeBuffers.getState()[key] === buffer
+      getUnsavedProjectFile(props.environmentId, props.cwd, relativePath) === buffer
     ) {
       clearCodeEdit(key);
-      discardCodeBuffer(key);
+      dropFileDraft(props);
     }
   };
-  const onSave = useEffectEvent(() => flushCodeBuffer(key));
+  const onSave = useEffectEvent(() => flushFileSaveSession(props));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- intercept the window save shortcut only while this Code file is mounted.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -61,7 +64,7 @@ export function CodeBufferActions(
       {buffer?.failed && (
         <FileSurfaceAction
           label={gt`Discard changes`}
-          disabled={buffer.saving}
+
           onPress={() => void discard()}
         >
           <Undo2Icon className="size-3.5" />
@@ -70,8 +73,8 @@ export function CodeBufferActions(
       {buffer?.failed && (
         <FileSurfaceAction
           label={gt`Retry`}
-          disabled={buffer.saving}
-          onPress={() => flushCodeBuffer(key)}
+
+          onPress={() => flushFileSaveSession(props)}
         >
           <RefreshCwIcon className="size-3.5" />
         </FileSurfaceAction>

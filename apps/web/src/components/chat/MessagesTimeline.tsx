@@ -178,6 +178,7 @@ import {
   type TimelineViewport,
 } from "./timelineViewport";
 import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
+import { PrivatePresence } from "./PrivatePresence";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { revealConversation } from "../conversationMotion";
@@ -831,6 +832,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
   );
   const rawRows = useIncrementalTimelineRows(`${listIdentityKey}\0${workspaceRoot ?? ""}`, {
     timelineEntries,
+    conversationOnly,
     pendingApprovalRequestIds,
     latestRun,
     runningRunId,
@@ -851,7 +853,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     revealedMessageId,
   });
   const stableRows = useStableRows(
-    conversationOnly ? rawRows.filter((row) => conversationRow(row, revealedMessageId)) : rawRows,
+    conversationOnly ? rawRows.filter(conversationRow) : rawRows,
     listIdentityKey,
   );
   const [openUpdates, setOpenUpdates] = useState<ReadonlySet<string>>(() => new Set());
@@ -1967,6 +1969,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
       status={footerStatus}
     >
       {gapControls(null)}
+      {conversationOnly &&
+      !renderSharedMessage &&
+      citationThreadRef &&
+      isWorking &&
+      !syncing &&
+      !awaitingUser &&
+      !isCompacting &&
+      latestRun?.status === "running" &&
+      !latestRun.turnEnded &&
+      !rows.findLast((row) => row.kind === "message")?.message.streaming ? (
+        <PrivatePresence key={latestRun.runId} thread={citationThreadRef} runId={latestRun.runId} />
+      ) : null}
       {footer}
       {unmatchedPendingApprovals.length > 0 ? (
         <TimelineRowCtx value={sharedState}>
@@ -2204,7 +2218,7 @@ function TimelineHistoryDivider({
   );
 }
 
-function conversationRow(row: MessagesTimelineRow, revealedMessageId: string | null) {
+function conversationRow(row: MessagesTimelineRow) {
   switch (row.kind) {
     case "work-live":
     case "work-toggle":
@@ -2227,16 +2241,6 @@ function conversationRow(row: MessagesTimelineRow, revealedMessageId: string | n
           entry.sourceActivityKind === "runtime.error" ||
           !!entry.questionAnswer,
       );
-    case "message":
-    case "assistant-meta": {
-      if (row.message.id === revealedMessageId) return true;
-      const item = row.projectedItem?.item;
-      return (
-        item?.type !== "assistant_message" ||
-        item.delivery === "async" ||
-        item.phase !== "commentary"
-      );
-    }
     default:
       return true;
   }

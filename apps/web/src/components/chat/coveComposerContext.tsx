@@ -19,6 +19,9 @@ export interface CoveComposer {
   projectId: ProjectId;
   pass: ReactNode;
   include: boolean;
+  note: CovePost | undefined;
+  includeNote: boolean;
+  setIncludeNote: (v: boolean) => void;
   incoming: boolean;
   setInclude: (v: boolean) => void;
   onStarted: (ref: ScopedThreadRef) => void;
@@ -34,7 +37,12 @@ export async function stillMyTurn(c: CoveComposer) {
   );
 }
 export function coveFile(c: CoveComposer): ComposerFileAttachment {
-  const file = transcriptFile(c.room.subjects[c.index]!, c.index, c.received);
+  const file = transcriptFile(
+    c.room.subjects[c.index]!,
+    c.index,
+    c.include ? c.received : [],
+    c.includeNote ? c.note : undefined,
+  );
   return {
     id: randomUUID(),
     type: "file",
@@ -66,6 +74,18 @@ export function CoveComposerLine({ value: c }: { value: CoveComposer }) {
               <MessageSquareTextIcon />@{peer} ·{" "}
               {c.received.filter((p) => p.author === peer).length}{" "}
               {c.include ? <XIcon /> : <PlusIcon />}
+            </Button>
+          )}
+          {c.note && (
+            <Button
+              size="sm"
+              variant={c.includeNote ? "outline" : "ghost"}
+              aria-pressed={c.includeNote}
+              title={c.note.text}
+              onClick={() => c.setIncludeNote(!c.includeNote)}
+            >
+              <T>Handoff note</T>
+              {c.includeNote ? <XIcon /> : <PlusIcon />}
             </Button>
           )}
           {c.pass}

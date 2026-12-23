@@ -17,14 +17,15 @@ it("uses UTF-16 buffer offsets without consuming the next newline", () => {
 });
 
 it("only delivers to the original tab and ignores cancelled responses after reopen", async () => {
-  const old = Promise.withResolvers<string>();
+  const edit = { start: 0, end: 3, replacement: "edited" };
+  const old = Promise.withResolvers<typeof edit>();
   const run = startCodeEdit("a", "first", "old", () => old.promise, "error");
   useCodeEdits.setState({ b: { text: "unrelated" } });
   clearCodeEdit("a");
-  await startCodeEdit("a", "second", "new", async () => "edited", "error");
-  old.resolve("late");
+  await startCodeEdit("a", "second", "new", async () => edit, "error");
+  old.resolve({ ...edit, replacement: "late" });
   await run;
-  expect(useCodeEdits.getState().a?.ready).toEqual({ expected: "new", next: "edited" });
+  expect(useCodeEdits.getState().a?.ready).toEqual({ expected: "new", edit });
   expect(useCodeEdits.getState().b).toEqual({ text: "unrelated" });
   clearCodeEdit("a");
   clearCodeEdit("b");

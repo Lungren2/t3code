@@ -76,7 +76,7 @@ export function conversationPresence(members: Members, responses: readonly Respo
   return active;
 }
 
-function ResponseDots() {
+export function ResponseDots() {
   return (
     <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
       {[0, 1, 2].map((i) => (
@@ -136,7 +136,7 @@ function ResponderAvatar({ responder }: { responder: Presence }) {
   return (
     <motion.span
       layout="position"
-      className="relative flex"
+      className="relative flex rounded-full ring-2 ring-background transition-transform hover:z-10 hover:-translate-y-1 focus-within:z-10 focus-within:-translate-y-1"
       initial={{ opacity: 0, scale: 0.8 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={spring.moderate}
@@ -150,8 +150,11 @@ function ResponderAvatar({ responder }: { responder: Presence }) {
       }}
     >
       <Tooltip>
-        <TooltipTrigger render={<span />} className="relative flex">
-          <GroupAvatar id={responder.threadId} compact />
+        <TooltipTrigger
+          render={<span tabIndex={0} />}
+          className="relative flex rounded-full focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <GroupAvatar id={responder.threadId} portrait />
           <StatusBadge status={status} />
         </TooltipTrigger>
         <TooltipPopup side="bottom">
@@ -220,17 +223,18 @@ export function ConversationPresence({
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={spring.moderate}
-          aria-hidden="true"
-          className="mt-auto flex w-fit max-w-full items-center gap-3 self-start rounded-3xl rounded-ss-lg bg-group-incoming p-1.5 pe-4 text-group-ink shadow-sm"
+          className="@container/message mt-auto flex w-full items-start gap-3 self-start"
         >
-          <div className="flex -space-x-2">
+          <div className="flex shrink-0 -space-x-4 hover:-space-x-1 focus-within:-space-x-1 motion-safe:[&>*]:transition-[margin,translate]">
             <AnimatePresence initial={false} custom={members}>
               {ordered.slice(0, 3).map((responder) => (
                 <ResponderAvatar key={responder.runId} responder={responder} />
               ))}
             </AnimatePresence>
           </div>
-          <TypingSummary working={ordered} />
+          <div className="conversation-bubble flex min-h-8 min-w-0 items-center rounded-2xl rounded-ss-none bg-group-incoming px-3 py-1.5 text-group-ink shadow-sm @lg/message:min-h-9">
+            <TypingSummary working={ordered} />
+          </div>
         </motion.div>
       )}
     </>

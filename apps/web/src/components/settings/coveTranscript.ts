@@ -75,7 +75,26 @@ export function coveMessages(
   return rows;
 }
 
-export function transcriptFile(subject: CoveSubject, index: number, posts: readonly CovePost[]) {
+// A new room's immutable subject indexes must match both the wire messages and local links.
+export function selectedCoveShare(
+  subjects: readonly CoveSubject[],
+  messages: readonly CoveMessage[],
+) {
+  const included = new Set(messages.map((m) => m.subject));
+  const indexes = subjects.flatMap((_, i) => (included.has(i) ? [i] : []));
+  return {
+    indexes,
+    subjects: indexes.map((i) => subjects[i]!),
+    messages: messages.map((m) => ({ ...m, subject: indexes.indexOf(m.subject) })),
+  };
+}
+
+export function transcriptFile(
+  subject: CoveSubject,
+  index: number,
+  posts: readonly CovePost[],
+  note?: CovePost,
+) {
   const rows = posts.flatMap((post) =>
     (post.messages ?? [])
       .filter((m) => m.subject === index)
@@ -83,6 +102,15 @@ export function transcriptFile(subject: CoveSubject, index: number, posts: reado
         JSON.stringify({ sharedBy: post.author, revision: post.revision, role, text }),
       ),
   );
+  if (note)
+    rows.push(
+      JSON.stringify({
+        sharedBy: note.author,
+        revision: note.revision,
+        kind: "handoff note",
+        text: note.text,
+      }),
+    );
   return new File(
     [
       JSON.stringify({

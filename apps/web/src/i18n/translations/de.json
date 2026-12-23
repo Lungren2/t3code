@@ -1,4 +1,7 @@
 {
+  "29b2c40ea2ba0524": "Luna fasst neue Werkzeugaktivitäten in offenen privaten Threads alle 20 Sekunden zusammen. Nutzt dein Codex-Kontingent. Die Zusammenfassung verschwindet am Ende der Antwort.",
+  "ba90b4d4c700db4c": "Live-Aktivitätsübersichten",
+  "cc1d60c1804536f7": "Luna",
   "a412efdadf33bfca": "Dieses Modell unterstützt Audio. Du kannst Originalaudio in den Spracheinstellungen aktivieren.",
   "86e2b95d33827ca8": "Spracheinstellungen",
   "fb3692e31c480e22": "Audio aufnehmen",
@@ -12487,7 +12490,6 @@
   "7b05d792ad825483": "Dieser Ordner ist leer.",
   "0a698dff05246810": "Diese Tabelle ist leer.",
   "a52678523d189f7b": "Diese Datenbank hat keine lesbaren Tabellen.",
-  "94c1f86e6c7bbdd2": "Die Datei wurde geändert oder ist nicht verfügbar. Deine Änderungen bleiben in diesem Tab.",
   "65cafa70441b6011": ["Ungespeicherte Änderungen an ", ["relativePath"], " verwerfen?"],
   "848822d3afa775b2": "Lesegröße verringern",
   "5d389cb6fccc8743": "Lesegröße erhöhen",
@@ -12590,6 +12592,10 @@
       }
     },
     ". Prüfe den Pfad des Links oder suche die Datei unter Dateien."
+  ],
+  "f05f9e7ce750bfdf": [
+    ["path"],
+    " wurde während der Bearbeitung auf dem Datenträger geändert. Öffne die Datei erneut und wähle, welche Version du behalten möchtest."
   ],
   "dcb66ca96253d444": "Auswahl im Eingabefeld zitieren",
   "d1e9fedec3944e77": "Auswahl kommentieren",
@@ -22437,7 +22443,7 @@
   "a96c8598ac960564": "Änderungen verwerfen",
   "42c8801ba4fec233": "Datei geändert. Bereich prüfen und erneut versuchen.",
   "4646e789b8b11886": "Nach /lines 12-28 die Änderung eingeben.",
-  "d6ce970e41a9ee36": "Diese Datei und ihre Abhängigkeiten überschreiten das Kontextfenster des Modells.",
+  "3871f4bf32dd4132": "Diese Änderung überschreitet das Kontextfenster des Modells.",
   "c397e263ae965256": "Bearbeitung fehlgeschlagen. Textgenerierungsmodell prüfen und erneut versuchen.",
   "0c03bc558e0e0f29": [["file"], " bearbeiten"],
   "5876602eaa0697ee": [["file"], " bearbeiten oder /lines 12-28 verwenden"],
@@ -23847,8 +23853,7 @@
   "931b9236846935db": "Die Sprachnachricht und der Begleittext sind zusammen zu lang. Kürze den Text oder nimm eine kürzere Nachricht auf.",
   "b4753e0aba5f5a5c": "Entferne Antwort, Bilder und Erwähnungen, bevor du /member verwendest.",
   "239e02315a53e240": "Message",
-  "a407de05ce1a2f1b": "Was soll das Mitglied übernehmen und für wen?",
-  "edb733375c10f6cc": "Wer braucht Hilfe und was soll jemand übernehmen?",
+  "7246bdd40ec3a402": "Was soll das Mitglied zuerst tun?",
   "4b32bc836dc62d47": "Message · @ to notify",
   "b447af8df86c75de": "Neue Zuständigkeit teilen",
   "0e76aca78e4063c6": "Teilen und Mitglied hinzufügen",

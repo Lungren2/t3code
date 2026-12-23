@@ -169,13 +169,14 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
       }
     }
     const userMention = mentionId && target?.room === group && target.fromUser === 1;
+    const introduction = Boolean(userMention && target?.joining);
     let context: string | undefined;
     if (member.groupId && (!mentionId || userMention)) {
       if (!request.steer && request.ordinaryTurn && request.naturalGroup === member.groupId) {
         context = yield* groupTurnContext(
           request.ordinaryTurn,
           groupChatKey({ groupId: member.groupId }),
-          Boolean(userMention),
+          introduction,
         ).pipe(Effect.provideService(SqlClient.SqlClient, sql));
       }
     }
@@ -197,7 +198,7 @@ export const makeGroupChatCatchUp = Effect.gen(function* () {
       const history = yield* introductionContext(sql, room, threadId, undefined, { handoff: true });
       const culture = yield* groupCulture(sql, room, threadId);
       context = [history?.text, culture].filter(Boolean).join("\n");
-    } else if (userMention && !context) {
+    } else if (introduction && !context) {
       context = yield* groupCulture(sql, room, threadId);
     }
     const source = room === group ? yield* linkedRequest(sql, target) : undefined;

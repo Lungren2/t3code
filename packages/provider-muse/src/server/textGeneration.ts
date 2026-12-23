@@ -3,6 +3,7 @@ import {
   MUSE_DEFAULT_MODEL,
   type ModelSelection,
   type ServerProviderModel,
+  ProjectEditFileResult,
   TextGenerationError,
 } from "@t3tools/contracts";
 import type { MuseSettings } from "../settings.ts";
@@ -387,6 +388,16 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     });
     return { title: yield* generatedThreadTitle(generated.title) };
   });
+  const generateCodeEdit: ProviderTextGeneration["generateCodeEdit"] = Effect.fn(
+    "MuseTextGeneration.generateCodeEdit",
+  )(function* (input) {
+    return yield* runMuseJson({
+      operation: "generateCodeEdit",
+      prompt: input.prompt,
+      outputSchema: ProjectEditFileResult,
+      modelSelection: input.modelSelection,
+    });
+  });
   const generateGroupChatSummary: ProviderTextGeneration["generateGroupChatSummary"] = Effect.fn(
     "MuseTextGeneration.generateGroupChatSummary",
   )(function* (input) {
@@ -414,6 +425,7 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
     generateBranchName,
     generateThreadTitle,
     generateReviewGuide,
+    generateCodeEdit,
     generateGroupChatSummary,
     generateTranscriptionPostProcessing,
   } satisfies ProviderTextGeneration;

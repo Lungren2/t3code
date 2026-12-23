@@ -530,7 +530,10 @@ it.effect.each(["sqlite"] as const)(
         ),
       );
       const ordinaryTurn = {
-        thread,
+        thread: {
+          ...thread,
+          titlePolicy: { mode: "automatic" as const, revision: 1, activity: "Shipping build 42" },
+        },
         run: { ...run, providerThreadId, ordinal: 3 },
         contextBoundary: 0,
       };
@@ -547,8 +550,8 @@ it.effect.each(["sqlite"] as const)(
       assert.include(initial!.text, "t3_thread_report");
       assert.include(initial!.text, 't3_thread_report {"context":');
       assert.notInclude(initial!.text, "expectedRevision");
-      assert.include(initial!.text, "null clears when done");
-      assert.include(initial!.text, "Keeping audio playing while you scroll");
+      assert.notInclude(initial!.text, "Shipping build 42");
+      assert.notInclude(initial!.text, "activity");
       assert.notInclude(initial!.text, "t3_group_work");
       assert.notInclude(initial!.text, "after compaction");
       const post = {
@@ -610,6 +613,7 @@ it.effect.each(["sqlite"] as const)(
         ordinaryTurn: { ...ordinaryTurn, thread: { ...thread, titleRenamed: true } },
       });
       assert.include(fixed!.text, "Keep the title");
+      assert.notInclude(fixed!.text, "t3_thread_report");
       assert.include(fixed!.text, need.text);
       assert.include(fixed!.text, intro.text);
       assert.include(fixed!.text, response.text);

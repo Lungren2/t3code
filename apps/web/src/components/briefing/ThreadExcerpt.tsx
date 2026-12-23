@@ -43,17 +43,17 @@ function decision(
 function excerpt(thread: EnvironmentThreadShell) {
   if (thread.source.latestRunQuiet || thread.source.pendingRuntimeRequest) return null;
   const run = thread.latestRun;
-  if (thread.source.activeRunId) return thread.titlePolicy?.activity;
-  if (run?.status !== "completed") return null;
+  const active = thread.source.activeRunId;
+  if (!active && run?.status !== "completed") return null;
   const projection = cachedProjection(thread);
   const answer = projection?.visibleTurnItems.findLast(
     ({ item, sourceThreadId }) =>
       sourceThreadId === thread.id &&
-      item.runId === run.runId &&
+      item.runId === (active ?? run?.runId) &&
       item.type === "assistant_message" &&
       !item.streaming &&
-      !item.delivery &&
-      (!item.phase || item.phase === "final_answer"),
+      (active != null || !item.delivery) &&
+      (active != null || !item.phase || item.phase === "final_answer"),
   )?.item;
   if (answer?.type === "assistant_message") {
     const text =
@@ -63,6 +63,7 @@ function excerpt(thread: EnvironmentThreadShell) {
       )?.text;
     if (text?.trim()) return text;
   }
+  if (active || !run) return null;
   const visible = thread.source.latestVisibleMessage;
   return visible?.role === "assistant" && run.assistantMessageId === visible.id
     ? visible.text

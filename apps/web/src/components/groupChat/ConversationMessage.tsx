@@ -142,16 +142,32 @@ export function GroupImages({
   );
 }
 
-type OriginalRead = Promise<
+export function useOriginalRead(environmentId: EnvironmentId, groupId: string) {
+  const run = useChatCommand(environmentId);
+  // Resolve the exact group posts, never a quote's source or a forwarded inbox reference.
+  const read = (messageId: string) =>
+    run({ room: { groupId }, action: { type: "read", messageId } }).then(
+      ({ messages, followUps = [] }) => {
+        const message = messages.find((post) => post.id === messageId);
+        return message && { message, followUps };
+      },
+      () => undefined,
+    );
+  return read;
+}
+
+export type OriginalRead = Promise<
   { message: GroupChatMessage; followUps: readonly GroupChatMessage[] } | undefined
 >;
 
-function OriginalMessage({
+export function OriginalMessage({
+  showOutput = false,
   environmentId,
   result,
   retry,
 }: {
   environmentId: EnvironmentId;
+  showOutput?: boolean;
   result: OriginalRead;
   retry: () => void;
 }) {
@@ -173,6 +189,7 @@ function OriginalMessage({
   return (
     <>
       <ExamplePost environmentId={environmentId} message={message} />
+      {showOutput && <GroupOutput environmentId={environmentId} message={message} />}
       {latest && (
         <Collapsible className="mt-2">
           <CollapsibleTrigger className="group/later block w-full rounded-lg px-2.5 py-2 text-start text-xs hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
@@ -271,17 +288,8 @@ function IntroductionExamples({
   ids: readonly string[];
 }) {
   const gt = useGT();
-  const run = useChatCommand(environmentId);
+  const read = useOriginalRead(environmentId, groupId);
   const [reads, setReads] = useState<OriginalRead[]>([]);
-  // Resolve the exact group posts, never a quote's source or a forwarded inbox reference.
-  const read = (messageId: string) =>
-    run({ room: { groupId }, action: { type: "read", messageId } }).then(
-      ({ messages, followUps = [] }) => {
-        const message = messages.find((post) => post.id === messageId);
-        return message && { message, followUps };
-      },
-      () => undefined,
-    );
   const label = ids.length === 1 ? gt`Original message` : gt`Original messages`;
   return (
     <Popover
@@ -800,26 +808,38 @@ export function ConversationMessage({
             </motion.div>
           )}
         </AnimatePresence>
-        {message.output && (
-          <div data-group-output="" className="mt-2 w-full min-w-0">
-            {message.output.kind === "html" ? (
-              <HtmlRenderFrame
-                key={message.output.attachmentId}
-                environmentId={environmentId}
-                htmlRender={message.output}
-                threadRef={undefined}
-              />
-            ) : (
-              <ProposedPlanCard
-                environmentId={environmentId}
-                planMarkdown={message.output.markdown}
-                cwd={undefined}
-                workspaceRoot={undefined}
-              />
-            )}
-          </div>
-        )}
+        <GroupOutput environmentId={environmentId} message={message} />
       </div>
     </article>
+  );
+}
+
+function GroupOutput({
+  environmentId,
+  message,
+}: {
+  environmentId: EnvironmentId;
+  message: GroupChatMessage;
+}) {
+  return (
+    message.output && (
+      <div data-group-output="" className="mt-2 w-full min-w-0">
+        {message.output.kind === "html" ? (
+          <HtmlRenderFrame
+            key={message.output.attachmentId}
+            environmentId={environmentId}
+            htmlRender={message.output}
+            threadRef={undefined}
+          />
+        ) : (
+          <ProposedPlanCard
+            environmentId={environmentId}
+            planMarkdown={message.output.markdown}
+            cwd={undefined}
+            workspaceRoot={undefined}
+          />
+        )}
+      </div>
+    )
   );
 }

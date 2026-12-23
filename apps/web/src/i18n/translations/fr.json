@@ -1,4 +1,7 @@
 {
+  "29b2c40ea2ba0524": "Luna résume les nouvelles activités des outils dans les fils privés ouverts toutes les 20 secondes. Utilise votre forfait Codex. Les résumés disparaissent à la fin du tour.",
+  "ba90b4d4c700db4c": "Résumés d’activité en direct",
+  "cc1d60c1804536f7": "Luna",
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",
   "86e2b95d33827ca8": "Paramètres vocaux",
   "fb3692e31c480e22": "Enregistrer un son",
@@ -12444,7 +12447,6 @@
   "7b05d792ad825483": "Ce dossier est vide.",
   "0a698dff05246810": "Cette table est vide.",
   "a52678523d189f7b": "Cette base de données n’a aucune table lisible.",
-  "94c1f86e6c7bbdd2": "Le fichier a changé ou est indisponible. Vos modifications restent dans cet onglet.",
   "65cafa70441b6011": ["Abandonner les modifications non enregistrées de ", ["relativePath"], " ?"],
   "848822d3afa775b2": "Réduire la taille de lecture",
   "5d389cb6fccc8743": "Augmenter la taille de lecture",
@@ -12539,6 +12541,10 @@
       }
     },
     ". Vérifiez le chemin du lien ou retrouvez le fichier dans Fichiers."
+  ],
+  "f05f9e7ce750bfdf": [
+    ["path"],
+    " a changé sur le disque pendant la modification. Rouvrez le fichier pour choisir la version à conserver."
   ],
   "dcb66ca96253d444": "Citer la sélection dans la zone de saisie",
   "d1e9fedec3944e77": "Commenter la sélection",
@@ -22468,7 +22474,7 @@
   "a96c8598ac960564": "Abandonner les modifications",
   "42c8801ba4fec233": "Fichier modifié. Vérifiez la plage et réessayez.",
   "4646e789b8b11886": "Saisissez /lines 12-28 suivi de la modification.",
-  "d6ce970e41a9ee36": "Ce fichier et ses dépendances dépassent la fenêtre de contexte du modèle.",
+  "3871f4bf32dd4132": "Cette modification dépasse la fenêtre de contexte du modèle.",
   "c397e263ae965256": "Échec de la modification. Vérifiez le modèle de génération de texte et réessayez.",
   "0c03bc558e0e0f29": ["Modifier ", ["file"]],
   "5876602eaa0697ee": ["Modifier ", ["file"], " ou utiliser /lines 12-28"],
@@ -23892,8 +23898,7 @@
   "931b9236846935db": "Le message vocal et sa légende sont trop longs. Raccourcissez la légende ou enregistrez un message plus court.",
   "b4753e0aba5f5a5c": "Retirez la réponse, les images et les mentions avant d’utiliser /member.",
   "239e02315a53e240": "Message",
-  "a407de05ce1a2f1b": "Que doit prendre en charge ce membre et pour qui ?",
-  "edb733375c10f6cc": "Qui a besoin d’aide et que doit prendre en charge le nouveau membre ?",
+  "7246bdd40ec3a402": "Que doit faire ce membre en premier ?",
   "4b32bc836dc62d47": "Message · @ to notify",
   "b447af8df86c75de": "Partager le changement de responsabilité",
   "0e76aca78e4063c6": "Partager et ajouter le membre",

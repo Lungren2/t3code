@@ -1100,6 +1100,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles source control content default provider")],
   },
   {
+    id: "live-activity-summaries",
+    title: msg("Live activity summaries"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("Luna")],
+  },
+  {
     id: "prompt-suggestions",
     title: msg("Suggest next prompt"),
     to: "/settings/threads",

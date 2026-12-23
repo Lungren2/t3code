@@ -297,6 +297,7 @@ it.effect(
             generatePrContent: () => unsupported("generatePrContent"),
             generateBranchName: () => unsupported("generateBranchName"),
             generateThreadTitle: () => Effect.succeed({ title: `title:${dep.label}` }),
+            generateCodeEdit: () => unsupported("generateCodeEdit"),
             generateGroupChatSummary: () => unsupported("generateGroupChatSummary"),
             generateReviewGuide: () => unsupported("generateReviewGuide"),
             generateTranscriptionPostProcessing: () =>

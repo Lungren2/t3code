@@ -17,7 +17,10 @@ import {
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isInsideMarkdownCode } from "@t3tools/shared/composerContextReferences";
 import { T, useGT, useMessages } from "gt-react";
-import { SquarePenIcon } from "lucide-react";
+import { SquarePenIcon, XIcon } from "lucide-react";
+import { Button } from "../ui/button";
+import { readLocalApi } from "../../localApi";
+import { GroupPicture } from "./GroupPicture";
 import { AnimatePresence, motion } from "motion/react";
 import { spring } from "~/lib/springs";
 import { useEffect, useId, useState, type ClipboardEvent, type RefObject } from "react";
@@ -185,6 +188,7 @@ export function replyIn(environmentId: EnvironmentId, room: GroupChatRoom, reply
 }
 
 export function GroupComposer({
+  shortcut,
   environmentId,
   room,
   names,
@@ -196,6 +200,7 @@ export function GroupComposer({
   pinned,
   editorRef,
 }: {
+  shortcut?: { source: string; initialText: string; close: () => void };
   environmentId: EnvironmentId;
   room: GroupChatRoom;
   names: ReadonlyMap<ThreadId, string>;
@@ -215,9 +220,16 @@ export function GroupComposer({
   const richText = useClientSettings((s) => s.composerRichTextEnabled);
   const hasSoftwareKeyboard = useHasSoftwareKeyboard();
   const isSoftwareKeyboardOpen = useSoftwareKeyboardOpen();
-  const inEdit = useEditingGroupMessage(environmentId, room);
-  const key = inEdit ? editKey(environmentId, room) : draftKey(environmentId, room);
-  const draft = useGroupDrafts((s) => s[key] ?? blank);
+  const editingRoom = useEditingGroupMessage(environmentId, room);
+  const fromThread = !!shortcut;
+  const inEdit = !shortcut && editingRoom;
+  const key = shortcut
+    ? JSON.stringify(["shortcut", shortcut.source, draftKey(environmentId, room)])
+    : inEdit
+      ? editKey(environmentId, room)
+      : draftKey(environmentId, room);
+  const [initial] = useState(() => (shortcut ? { ...blank, text: shortcut.initialText } : blank));
+  const draft = useGroupDrafts((s) => s[key] ?? initial);
   const { reply, text, targets, member, images, preparing, editing, retained = [] } = draft;
   const retainedUrls = useAssetUrls(
     environmentId,
@@ -229,8 +241,8 @@ export function GroupComposer({
   } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Move focus from the message menu to the newly loaded editor after Tiptap switches drafts.
   useEffect(() => {
-    if (inEdit) editorRef.current?.focusAtEnd();
-  }, [inEdit, editorRef]);
+    if (inEdit || fromThread) editorRef.current?.focusAtEnd();
+  }, [inEdit, editorRef, fromThread]);
   const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
   const hasImages = images.length + preparing.length > 0;
   const uploaded = useAttachmentUploadStore(({ uploadsByImageId }) =>
@@ -280,7 +292,14 @@ export function GroupComposer({
         ? gt`${{ name: template.dmName ?? template.title }} is unavailable. Wait or choose someone else.`
         : null;
   const canCreate =
-    !!group && !editing && !member && !reply && !hasMentions && !hasImages && !recording;
+    !shortcut &&
+    !!group &&
+    !editing &&
+    !member &&
+    !reply &&
+    !hasMentions &&
+    !hasImages &&
+    !recording;
   const listId = useId();
   const position = Math.min(cursor ?? text.length, text.length);
   const lengthWarning = getComposerLengthWarning(post.text.length, GROUP_CHAT_MESSAGE_MAX_CHARS, m);
@@ -375,7 +394,7 @@ export function GroupComposer({
     setSelected(null);
     setDismissed(false);
     setError(null);
-    useGroupDrafts.setState((state) => ({ [key]: { ...(state[key] ?? blank), ...change } }));
+    useGroupDrafts.setState((state) => ({ [key]: { ...(state[key] ?? initial), ...change } }));
   };
   const paste = (event: ClipboardEvent<HTMLElement>) => {
     const current = useGroupDrafts.getState()[key] ?? blank;
@@ -531,7 +550,7 @@ export function GroupComposer({
       select(active);
       return;
     }
-    if (!editing && !member && group && /^\/member(?:\s|$)/iu.test(text)) {
+    if (!shortcut && !editing && !member && group && /^\/member(?:\s|$)/iu.test(text)) {
       if (canCreate) beginMember(text.slice(7).trimStart(), "");
       else setError(gt`Clear the reply, images and mentions before using /member.`);
       return;
@@ -539,6 +558,16 @@ export function GroupComposer({
     setBusy(true);
     setError(null);
     try {
+      if (shortcut && group && post.all) {
+        const api = readLocalApi();
+        if (
+          !api ||
+          !(await api.dialogs.confirm(
+            group.name + " · " + gt`Notify everyone (${{ count: broadcastCount }})` + "?",
+          ))
+        )
+          return;
+      }
       if (member) {
         if (!template || !group) return;
         await send({
@@ -630,6 +659,10 @@ export function GroupComposer({
     }
     if (member && key === "Escape") {
       cancelMember();
+      return true;
+    }
+    if (shortcut && key === "Escape" && !busy) {
+      shortcut.close();
       return true;
     }
     if (editing && key === "Escape") {
@@ -747,243 +780,271 @@ export function GroupComposer({
         </span>
       </ComposerControl>
     ) : null;
-  return (
+  const form = (
+    <ComposerSurface.Form
+      id={shortcut ? undefined : "group-message"}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <ComposerBanner.Dock>
+        <ComposerBanner.Column>
+          <ComposerBanner.Drawer>
+            {(reply || member || editing) && (
+              <ComposerBanner.Root variant="info">
+                <ComposerBanner.Row>
+                  {(member || editing) && (
+                    <ComposerBanner.Icon>
+                      <SquarePenIcon />
+                    </ComposerBanner.Icon>
+                  )}
+                  <ComposerBanner.Content>
+                    {editing ? (
+                      <>
+                        <strong>
+                          <T>Edit from here</T>
+                        </strong>
+                        <ComposerBanner.Separator />
+                        <span className="truncate" dir="auto">
+                          {editing.message.voice
+                            ? groupMessageCaption(editing.message) || gt`Voice note`
+                            : editing.message.text}
+                        </span>
+                      </>
+                    ) : member ? (
+                      <span
+                        className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
+                        aria-live="polite"
+                      >
+                        <MemberRecipient
+                          draft={member}
+                          busy={busy}
+                          members={members}
+                          change={changeMember}
+                        />
+                        <span className="min-w-0 whitespace-normal wrap-anywhere">
+                          {group && gt`Visible to ${{ group: group.name }}`}
+                          {!memberError && (
+                            <>
+                              <ComposerBanner.Separator />
+                              {guide
+                                ? gt`Ask ${{ name: guide.dmName ?? guide.title }} for an introduction`
+                                : gt`Send directly`}
+                            </>
+                          )}
+                        </span>
+                      </span>
+                    ) : (
+                      reply && (
+                        <span data-reply-preview="">
+                          <ReplyPreview
+                            message={reply.message}
+                            names={names}
+                            image={reply.message.attachments?.[0]}
+                            environmentId={environmentId}
+                          />
+                        </span>
+                      )
+                    )}
+                  </ComposerBanner.Content>
+                  <ComposerBanner.Actions>
+                    <ComposerBanner.Dismiss
+                      type="button"
+                      aria-label={member || editing ? gt`Cancel` : gt`Cancel reply`}
+                      disabled={busy}
+                      onClick={
+                        editing
+                          ? cancelEdit
+                          : member
+                            ? cancelMember
+                            : () => edit({ reply: undefined })
+                      }
+                    />
+                  </ComposerBanner.Actions>
+                </ComposerBanner.Row>
+              </ComposerBanner.Root>
+            )}
+          </ComposerBanner.Drawer>
+        </ComposerBanner.Column>
+      </ComposerBanner.Dock>
+      <ComposerSurface.Frame>
+        <ComposerSurface.Panel>
+          <ComposerSurface.Body ref={setAnchor}>
+            <AnimatePresence initial={false}>
+              {retained.length > 0 && (
+                <div key="existing" inert={busy}>
+                  <ComposerQueuedAttachmentRow
+                    environmentId={environmentId}
+                    onOpen={() => {}}
+                    attachments={retained.map((attachment, index) => ({
+                      attachment,
+                      url: retainedUrls[index] ?? null,
+                    }))}
+                    onRemove={(id) =>
+                      edit({ retained: retained.filter((image) => image.id !== id) })
+                    }
+                  />
+                </div>
+              )}
+              {hasImages && (
+                <div key="media" inert={busy}>
+                  <ComposerAttachmentMediaRow
+                    images={images}
+                    preparingImages={preparing}
+                    supportsAttachmentUploads
+                    environmentId={environmentId}
+                    canOperateThread={!busy}
+                    onExpandImage={setPreview}
+                    onRemoveImage={removeImage}
+                  />
+                </div>
+              )}
+            </AnimatePresence>
+            <DeferredComposerCommandMenuLayer open={items.length > 0} anchor={anchor}>
+              <ComposerCommandMenu
+                listId={listId}
+                listLabel={command || slash ? gt`Commands` : gt`Mention a thread to notify it now`}
+                items={items}
+                resolvedTheme={resolvedTheme}
+                isLoading={false}
+                triggerKind={command || slash ? "slash-command" : null}
+                activeItemId={active?.id ?? null}
+                onHighlightedItemChange={setSelected}
+                onSelect={select}
+              />
+            </DeferredComposerCommandMenuLayer>
+            <ComposerInlineReferences value={inlineReferences}>
+              <ComposerPromptEditorTiptap
+                editorRef={editorRef}
+                draftKey={key}
+                value={text}
+                cursor={collapseExpandedComposerCursor(text, position)}
+                contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
+                skills={[]}
+                richTextEnabled={richText}
+                disabled={busy || recording}
+                ariaLabel={member ? gt`Responsibility` : gt`Message`}
+                placeholder={
+                  member
+                    ? gt`What should they do first?`
+                    : group
+                      ? gt`Message`
+                      : gt`Message · @ to notify`
+                }
+                suggestionListId={listId}
+                activeSuggestionId={
+                  active ? composerSuggestionOptionId(listId, active.id) : undefined
+                }
+                onChange={(value, _cursor, expanded, _adjacent, _ids, changed) => {
+                  if (
+                    changed &&
+                    canCreate &&
+                    !useGroupDrafts.getState()[key]?.preparing.length &&
+                    /^\/member\s/iu.test(value)
+                  ) {
+                    beginMember(value.slice(7).trimStart(), "");
+                    return;
+                  }
+                  const before = value.slice(0, expanded);
+                  if (
+                    changed &&
+                    group &&
+                    match?.[1]?.toLowerCase() === "all" &&
+                    before === prefix + " "
+                  ) {
+                    mention(value, expanded, null);
+                    return;
+                  }
+                  setCursor(expanded);
+                  if (changed) edit({ text: value });
+                }}
+                onCommandKeyDown={commandKey}
+                onPaste={paste}
+              />
+            </ComposerInlineReferences>
+          </ComposerSurface.Body>
+          <ComposerPromptLengthValidation
+            message={lengthWarning ?? error ?? memberError ?? draft.imageError ?? null}
+          />
+          <ComposerSurface.Footer
+            leading={
+              shortcut && group ? (
+                <div className="flex items-center gap-2">
+                  <span className="size-6 shrink-0">
+                    <GroupPicture id={group.id} name={group.name} fill />
+                  </span>
+                  <span className="max-w-[28vw] truncate text-xs font-medium">{group.name}</span>
+                  {memberSource}
+                </div>
+              ) : (
+                memberSource
+              )
+            }
+            controls={
+              <>
+                {controls}
+                {shortcut && (
+                  <Button
+                    type="button"
+                    variant="ghost-muted"
+                    size="icon-xs"
+                    disabled={busy}
+                    aria-label={gt`Cancel`}
+                    onClick={shortcut.close}
+                  >
+                    <XIcon />
+                  </Button>
+                )}
+                {recordingChoice &&
+                  recordingChoice !== "off" &&
+                  recordingChoice.destination.kind === "cloud" &&
+                  recordingChoice.destination.provider === "openai" && (
+                    <span className="shrink-0 text-xs text-muted-foreground">OpenAI</span>
+                  )}
+                {voiceNotes && !editing && !member && !reasoning && !hasImages && (
+                  <GroupVoiceRecorder
+                    disabled={busy || !!lengthWarning}
+                    onActiveChange={setRecording}
+                    onSend={sendVoice}
+                  />
+                )}
+              </>
+            }
+          >
+            {!recording && (
+              <ComposerSendButton
+                label={
+                  editing
+                    ? gt`Edit from here`
+                    : member
+                      ? member.existing
+                        ? gt`Share responsibility change`
+                        : gt`Share and add member`
+                      : gt`Send message`
+                }
+                busy={busy}
+                disabled={!canSend}
+              />
+            )}
+          </ComposerSurface.Footer>
+        </ComposerSurface.Panel>
+      </ComposerSurface.Frame>
+    </ComposerSurface.Form>
+  );
+  const composer = shortcut ? (
+    form
+  ) : (
     <div className="chat-composer-lane w-full shrink-0 pt-2">
       <ComposerSurface.Shell>
-        <ComposerSurface.Host>
-          <ComposerSurface.Form
-            id="group-message"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit();
-            }}
-          >
-            <ComposerBanner.Dock>
-              <ComposerBanner.Column>
-                <ComposerBanner.Drawer>
-                  {(reply || member || editing) && (
-                    <ComposerBanner.Root variant="info">
-                      <ComposerBanner.Row>
-                        {(member || editing) && (
-                          <ComposerBanner.Icon>
-                            <SquarePenIcon />
-                          </ComposerBanner.Icon>
-                        )}
-                        <ComposerBanner.Content>
-                          {editing ? (
-                            <>
-                              <strong>
-                                <T>Edit from here</T>
-                              </strong>
-                              <ComposerBanner.Separator />
-                              <span className="truncate" dir="auto">
-                                {editing.message.voice
-                                  ? groupMessageCaption(editing.message) || gt`Voice note`
-                                  : editing.message.text}
-                              </span>
-                            </>
-                          ) : member ? (
-                            <span
-                              className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
-                              aria-live="polite"
-                            >
-                              <MemberRecipient
-                                draft={member}
-                                busy={busy}
-                                members={members}
-                                change={changeMember}
-                              />
-                              <span className="min-w-0 whitespace-normal wrap-anywhere">
-                                {group && gt`Visible to ${{ group: group.name }}`}
-                                {!memberError && (
-                                  <>
-                                    <ComposerBanner.Separator />
-                                    {guide
-                                      ? gt`Ask ${{ name: guide.dmName ?? guide.title }} for an introduction`
-                                      : gt`Send directly`}
-                                  </>
-                                )}
-                              </span>
-                            </span>
-                          ) : (
-                            reply && (
-                              <span data-reply-preview="">
-                                <ReplyPreview
-                                  message={reply.message}
-                                  names={names}
-                                  image={reply.message.attachments?.[0]}
-                                  environmentId={environmentId}
-                                />
-                              </span>
-                            )
-                          )}
-                        </ComposerBanner.Content>
-                        <ComposerBanner.Actions>
-                          <ComposerBanner.Dismiss
-                            type="button"
-                            aria-label={member || editing ? gt`Cancel` : gt`Cancel reply`}
-                            disabled={busy}
-                            onClick={
-                              editing
-                                ? cancelEdit
-                                : member
-                                  ? cancelMember
-                                  : () => edit({ reply: undefined })
-                            }
-                          />
-                        </ComposerBanner.Actions>
-                      </ComposerBanner.Row>
-                    </ComposerBanner.Root>
-                  )}
-                </ComposerBanner.Drawer>
-              </ComposerBanner.Column>
-            </ComposerBanner.Dock>
-            <ComposerSurface.Frame>
-              <ComposerSurface.Panel>
-                <ComposerSurface.Body ref={setAnchor}>
-                  <AnimatePresence initial={false}>
-                    {retained.length > 0 && (
-                      <div key="existing" inert={busy}>
-                        <ComposerQueuedAttachmentRow
-                          environmentId={environmentId}
-                          onOpen={() => {}}
-                          attachments={retained.map((attachment, index) => ({
-                            attachment,
-                            url: retainedUrls[index] ?? null,
-                          }))}
-                          onRemove={(id) =>
-                            edit({ retained: retained.filter((image) => image.id !== id) })
-                          }
-                        />
-                      </div>
-                    )}
-                    {hasImages && (
-                      <div key="media" inert={busy}>
-                        <ComposerAttachmentMediaRow
-                          images={images}
-                          preparingImages={preparing}
-                          supportsAttachmentUploads
-                          environmentId={environmentId}
-                          canOperateThread={!busy}
-                          onExpandImage={setPreview}
-                          onRemoveImage={removeImage}
-                        />
-                      </div>
-                    )}
-                  </AnimatePresence>
-                  <DeferredComposerCommandMenuLayer open={items.length > 0} anchor={anchor}>
-                    <ComposerCommandMenu
-                      listId={listId}
-                      listLabel={
-                        command || slash ? gt`Commands` : gt`Mention a thread to notify it now`
-                      }
-                      items={items}
-                      resolvedTheme={resolvedTheme}
-                      isLoading={false}
-                      triggerKind={command || slash ? "slash-command" : null}
-                      activeItemId={active?.id ?? null}
-                      onHighlightedItemChange={setSelected}
-                      onSelect={select}
-                    />
-                  </DeferredComposerCommandMenuLayer>
-                  <ComposerInlineReferences value={inlineReferences}>
-                    <ComposerPromptEditorTiptap
-                      editorRef={editorRef}
-                      draftKey={key}
-                      value={text}
-                      cursor={collapseExpandedComposerCursor(text, position)}
-                      contextRecords={EMPTY_COMPOSER_CONTEXT_RECORDS}
-                      skills={[]}
-                      richTextEnabled={richText}
-                      disabled={busy || recording}
-                      ariaLabel={member ? gt`Responsibility` : gt`Message`}
-                      placeholder={
-                        member
-                          ? member.existing
-                            ? gt`What should they take over, and who needs it?`
-                            : gt`Who needs help, and what should someone own?`
-                          : group
-                            ? gt`Message`
-                            : gt`Message · @ to notify`
-                      }
-                      suggestionListId={listId}
-                      activeSuggestionId={
-                        active ? composerSuggestionOptionId(listId, active.id) : undefined
-                      }
-                      onChange={(value, _cursor, expanded, _adjacent, _ids, changed) => {
-                        if (
-                          changed &&
-                          canCreate &&
-                          !useGroupDrafts.getState()[key]?.preparing.length &&
-                          /^\/member\s/iu.test(value)
-                        ) {
-                          beginMember(value.slice(7).trimStart(), "");
-                          return;
-                        }
-                        const before = value.slice(0, expanded);
-                        if (
-                          changed &&
-                          group &&
-                          match?.[1]?.toLowerCase() === "all" &&
-                          before === prefix + " "
-                        ) {
-                          mention(value, expanded, null);
-                          return;
-                        }
-                        setCursor(expanded);
-                        if (changed) edit({ text: value });
-                      }}
-                      onCommandKeyDown={commandKey}
-                      onPaste={paste}
-                    />
-                  </ComposerInlineReferences>
-                </ComposerSurface.Body>
-                <ComposerPromptLengthValidation
-                  message={lengthWarning ?? error ?? memberError ?? draft.imageError ?? null}
-                />
-                <ComposerSurface.Footer
-                  leading={memberSource}
-                  controls={
-                    <>
-                      {controls}
-                      {recordingChoice &&
-                        recordingChoice !== "off" &&
-                        recordingChoice.destination.kind === "cloud" &&
-                        recordingChoice.destination.provider === "openai" && (
-                          <span className="shrink-0 text-xs text-muted-foreground">OpenAI</span>
-                        )}
-                      {voiceNotes && !editing && !member && !reasoning && !hasImages && (
-                        <GroupVoiceRecorder
-                          disabled={busy || !!lengthWarning}
-                          onActiveChange={setRecording}
-                          onSend={sendVoice}
-                        />
-                      )}
-                    </>
-                  }
-                >
-                  {!recording && (
-                    <ComposerSendButton
-                      label={
-                        editing
-                          ? gt`Edit from here`
-                          : member
-                            ? member.existing
-                              ? gt`Share responsibility change`
-                              : gt`Share and add member`
-                            : gt`Send message`
-                      }
-                      busy={busy}
-                      disabled={!canSend}
-                    />
-                  )}
-                </ComposerSurface.Footer>
-              </ComposerSurface.Panel>
-            </ComposerSurface.Frame>
-          </ComposerSurface.Form>
-        </ComposerSurface.Host>
+        <ComposerSurface.Host>{form}</ComposerSurface.Host>
       </ComposerSurface.Shell>
       <ComposerSurface.BottomInset />
+    </div>
+  );
+  return (
+    <>
+      {composer}
       {preview && <ExpandedImageDialog preview={preview} onClose={() => setPreview(null)} />}
       <GroupEditConfirmation
         preview={confirmation?.preview ?? null}
@@ -991,6 +1052,6 @@ export function GroupComposer({
         onCancel={() => setConfirmation(null)}
         onConfirm={() => void confirmEdit()}
       />
-    </div>
+    </>
   );
 }

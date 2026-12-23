@@ -45,6 +45,7 @@ vi.mock(import("~/state/session"), async (original) => ({
 vi.mock(import("./codeProjectLock"), async (original) => ({
   ...(await original()),
   useCodeProjectLocked: () => state.projectLocked,
+  subscribeCodeProjectLock: () => () => {},
   isCodeProjectLocked: () => state.projectLocked,
 }));
 vi.mock(import("~/state/filesystem"), async (original) => ({
@@ -176,10 +177,18 @@ vi.mock(import("./projectFilesQueryState"), async (original) => ({
     readError: state.readError,
     isNotFile: false,
     isFile: true,
+    changedOnDisk: false,
+    isOverwriting: false,
     refresh: state.fileRefresh,
   }),
   getOptimisticProjectFileQueryData: () => state.optimistic,
-  getUnsavedProjectFileQueryData: () => null,
+  getUnsavedProjectFile: () =>
+    state.optimistic && {
+      saved: false,
+      data: state.optimistic,
+      replaces: [],
+      changedOnDisk: false,
+    },
   setProjectFileQueryData: (
     _environmentId: EnvironmentId,
     _cwd: string,
@@ -730,6 +739,7 @@ describe("rendered Markdown task saves", () => {
         cwd: "/workspace",
         relativePath: "tasks.md",
         contents: "- [x] Keep the rest of this file\n",
+        ifRevisions: [],
       },
     });
   });

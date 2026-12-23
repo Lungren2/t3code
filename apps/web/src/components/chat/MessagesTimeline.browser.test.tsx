@@ -1665,6 +1665,37 @@ describe("MessagesTimeline agent messages", () => {
     expect(screen.buttons(/^Continued/)).toHaveLength(before + 1);
   });
 
+  it("keeps the reply to a human steer in chat when work resumes", async () => {
+    setup();
+    const runId = RunId.make("working");
+    const note = (text: string) =>
+      ({
+        ...message(text, { role: "assistant", runId }, text),
+        projectedItem: {
+          item: { type: "assistant_message", phase: "commentary", status: "completed" },
+        },
+      }) as Entry;
+    const tool = (id: string) =>
+      work(id, { runId, itemType: "command_execution", tone: "tool", label: "Ran command" });
+    const entries = [
+      message("Check the change", { runId }, "start"),
+      note("Starting checks"),
+      message("Any news?", { inputIntent: "steer", createdBy: "user", runId }, "question"),
+      tool("check"),
+      note("The test has not reported back yet."),
+      tool("inspect"),
+      note("Reading logs"),
+    ];
+    await using screen = await renderTimeline(entries, {
+      activityInDetails: true,
+      isWorking: true,
+      latestRun: { runId, status: "running", startedAt: CREATED_AT, completedAt: null },
+    });
+    expect(screen.text()).toContain("The test has not reported back yet.");
+    expect(screen.text()).not.toContain("Starting checks");
+    expect(screen.text()).not.toContain("Reading logs");
+  });
+
   it("folds incoming steers together without hiding a user's own steer", async () => {
     setup();
     const incoming = {

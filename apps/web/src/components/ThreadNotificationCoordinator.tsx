@@ -19,6 +19,13 @@ import {
   MessageCircleQuestionIcon,
   ShieldQuestionIcon,
 } from "lucide-react";
+import {
+  CircleAlertFilledIcon,
+  CircleCheckFilledIcon,
+  CircleHelpFilledIcon,
+  ShieldAlertFilledIcon,
+  UserFilledIcon,
+} from "./Icons";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
@@ -45,6 +52,7 @@ import {
   type ThreadNotificationObservation,
 } from "./ThreadNotificationCoordinator.logic";
 import { isThreadPoppedOut, isThreadPopoutFocused, revealThreadPopout } from "../threadPopoutStore";
+import { threadNotifications } from "./ThreadNotificationShelf";
 import { toastManager } from "./ui/toast";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import {
@@ -121,16 +129,16 @@ export function startThreadNotifications(
     setNotificationBadge(pending.size);
   };
   // Toast ids by thread key, so hiding or opening a thread, or removing its environment, closes them.
-  const openToasts = new Map<string, Array<ToastId>>();
+  const openToasts = new Map<string, Array<{ id: ToastId; manager: typeof toastManager }>>();
   const forgetToast = (key: string, toastId: ToastId) => {
-    const remaining = (openToasts.get(key) ?? []).filter((id) => id !== toastId);
+    const remaining = (openToasts.get(key) ?? []).filter(({ id }) => id !== toastId);
     if (remaining.length === 0) openToasts.delete(key);
     else openToasts.set(key, remaining);
   };
   const closeToasts = (shouldClose: (key: string) => boolean) => {
     for (const [key, toastIds] of openToasts) {
       if (!shouldClose(key)) continue;
-      for (const toastId of toastIds) toastManager.close(toastId);
+      for (const { id, manager } of toastIds) manager.close(id);
       openToasts.delete(key);
     }
   };
@@ -222,22 +230,32 @@ export function startThreadNotifications(
         isThreadPoppedOut(threadRef))
     ) {
       const toastKey = threadKey({ environmentId, threadId: thread.id });
-      const toastId: ToastId = toastManager.add({
+      const manager = thread.group ? threadNotifications : toastManager;
+      const DoneIcon = thread.group ? CircleCheckFilledIcon : CircleCheckIcon;
+      const AlertIcon = thread.group ? CircleAlertFilledIcon : CircleAlertIcon;
+      const ApprovalIcon = thread.group ? ShieldAlertFilledIcon : ShieldQuestionIcon;
+      if (thread.group) closeToasts((key) => key === toastKey);
+      const toastId: ToastId = manager.add({
+        ...(thread.group && { timeout: 0 }),
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
-        title,
+        title: thread.group && kind === "completion" ? m(msg("Done")) : title,
         description: thread.title,
         data: {
           hideCopyButton: true,
           leadingIcon:
             kind === "completion" ? (
-              <CircleCheckIcon aria-hidden className="size-4 text-success-foreground" />
+              <DoneIcon aria-hidden className="size-4 text-success-foreground" />
             ) : status === "approval" ? (
-              <ShieldQuestionIcon aria-hidden className="size-4 text-warning-foreground" />
+              <ApprovalIcon aria-hidden className="size-4 text-warning-foreground" />
+            ) : thread.group && status === "request" ? (
+              <UserFilledIcon aria-hidden className="size-4 text-info-foreground" />
             ) : status === "limited" ? (
-              <CircleAlertIcon aria-hidden className="size-4 text-warning-foreground" />
+              <AlertIcon aria-hidden className="size-4 text-warning-foreground" />
             ) : status === "failed" ? (
-              <CircleAlertIcon aria-hidden className="size-4 text-destructive-foreground" />
+              <AlertIcon aria-hidden className="size-4 text-destructive-foreground" />
+            ) : thread.group ? (
+              <CircleHelpFilledIcon aria-hidden className="size-4 text-warning-foreground" />
             ) : (
               <MessageCircleQuestionIcon aria-hidden className="size-4 text-info-foreground" />
             ),
@@ -245,7 +263,7 @@ export function startThreadNotifications(
         actionProps: {
           children: m(msg("Open thread")),
           onClick: () => {
-            toastManager.close(toastId);
+            manager.close(toastId);
             if (revealThreadPopout(threadRef)) return;
             void router.navigate({
               to: "/$environmentId/$threadId",
@@ -254,7 +272,7 @@ export function startThreadNotifications(
           },
         },
       });
-      openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
+      openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), { id: toastId, manager }]);
       return;
     }
     if (

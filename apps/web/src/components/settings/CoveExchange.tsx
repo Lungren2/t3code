@@ -98,7 +98,7 @@ export function CoveExchange({
     void read()
       .then((data) => {
         if (!alive) return;
-        const last = reply ? data.rows.findLastIndex((m) => m.role === "user") : 0;
+        const last = reply ? data.rows.findLastIndex((m) => m.role === "user") : data.rows.length;
         setExcluded(new Set(data.rows.slice(0, Math.max(0, last)).map((_, i) => i)));
         setPreview(data);
       })

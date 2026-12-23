@@ -1,3 +1,4 @@
+import { ThreadNotificationShelf } from "../components/ThreadNotificationShelf";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { interfaceProfile } from "~/interfaceProfile";
 import { type ServerLifecycleWelcomePayload } from "@t3tools/contracts";
@@ -160,6 +161,7 @@ function RootRouteView() {
   // must not unmount when the root switches branches (for example /welcome to the app shell).
   return (
     <ToastProvider>
+      <ThreadNotificationShelf />
       <AnchoredToastProvider>
         {/* One tooltip for every trigger in the app: mounting a tooltip per trigger made opening a
             thread, panel or message pay for tooltips nobody hovers. */}

@@ -47,6 +47,7 @@ type TextGenerationOp =
   | "generateBranchName"
   | "generateThreadTitle"
   | "generateReviewGuide"
+  | "generateCodeEdit"
   | "generateGroupChatSummary"
   | "generateTranscriptionPostProcessing";
 
@@ -134,6 +135,12 @@ export const make = Effect.gen(function* () {
           (selected.status === "error" &&
             (!selected.installed || selected.auth.status === "unauthenticated"))));
     if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
+      if (operation === "generateCodeEdit") {
+        return yield* new TextGenerationError({
+          operation,
+          detail: "The selected code editor model is unavailable.",
+        });
+      }
       // Room history may only go to the selected generator. Do not switch providers on a limit.
       if (exactCodexModel || operation === "generateGroupChatSummary") {
         return yield* new TextGenerationError({
@@ -233,6 +240,14 @@ export const make = Effect.gen(function* () {
         (service, modelSelection) => service.generateReviewGuide({ ...input, modelSelection }),
       );
     }),
+    generateCodeEdit: Effect.fn("TextGeneration.generateCodeEdit")(function (input) {
+      return generate(
+        "generateCodeEdit",
+        input.modelSelection,
+        input.projectId,
+        (service, modelSelection) => service.generateCodeEdit({ ...input, modelSelection }),
+      );
+    }),
     generateGroupChatSummary: Effect.fn("TextGeneration.generateGroupChatSummary")(
       function (input) {
         return generate(
@@ -241,6 +256,7 @@ export const make = Effect.gen(function* () {
           input.projectId,
           (service, modelSelection) =>
             service.generateGroupChatSummary({ ...input, modelSelection }),
+          input.exactCodexModel,
         );
       },
     ),

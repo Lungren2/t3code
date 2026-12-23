@@ -78,9 +78,7 @@ it.effect(
       expect(context?.text).toContain(
         'You are "Silas", joining the group "Field Operations" in project "Depot"',
       );
-      expect(context?.text).toContain(
-        '"author":"Human user","text":"Own the operator experience."',
-      );
+      expect(context?.text).toContain("User request:\nOwn the operator experience.");
       expect(context?.text).toContain('"text":"Try the keyboard.","replyTo":"p2"');
       expect(context?.text).toContain(
         '"author":"Peer: Dee","text":"We tried it on site. It failed."',

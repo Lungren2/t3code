@@ -15,6 +15,7 @@ import { projectEnvironment } from "~/state/projects";
 import { isCodeProjectLocked, useCodeProjectLocked } from "./codeProjectLock";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import {
+  type CodeEdit,
   type EditFile,
   editKey,
   parseCodeEdit,
@@ -46,7 +47,7 @@ function measureOverlay(overlay: HTMLDivElement | null) {
 export function CodeEditBar(
   props: EditFile & {
     readBuffer: () => string | null;
-    applyBuffer: (expected: string, next: string) => boolean;
+    applyBuffer: (expected: string, edit: CodeEdit) => boolean;
   },
 ) {
   const gt = useGT();
@@ -63,8 +64,8 @@ export function CodeEditBar(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- deliver a pending result to the mounted Pierre editor, including after a tab switch
   useEffect(() => {
     if (!draft?.ready || useCodeEdits.getState()[key] !== draft) return;
-    const { expected, next } = draft.ready;
-    if (!allowed || readBuffer() !== expected || !applyBuffer(expected, next)) {
+    const { expected, edit } = draft.ready;
+    if (!allowed || readBuffer() !== expected || !applyBuffer(expected, edit)) {
       useCodeEdits.setState({ [key]: { text, error: conflict } });
     } else clearCodeEdit(key);
   }, [key, draft, allowed, applyBuffer, readBuffer, conflict, text]);
@@ -103,13 +104,11 @@ export function CodeEditBar(
           { signal },
         );
         if (result._tag !== "Success") throw squashAtomCommandFailure(result);
-        return (
-          contents.slice(0, range.start) + result.value.replacement + contents.slice(range.end)
-        );
+        return { start: range.start, end: range.end, replacement: result.value.replacement };
       },
       (cause) =>
         cause && typeof cause === "object" && "reason" in cause && cause.reason === "context"
-          ? gt`This file and its dependencies exceed the model's context window.`
+          ? gt`This edit exceeds the model's context window.`
           : gt`Edit failed. Check the text generation model and retry.`,
     );
   };
