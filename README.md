@@ -4,6 +4,9 @@
 
 # Cove
 
+> [!IMPORTANT]
+> **Cove is experimental and still under active development.** Features and workflows may change between releases.
+
 Cove is a Windows desktop app for working with coding agents across projects. Talk through a decision in a group, open a member’s thread to inspect the work, and come back to the conversation without losing your place.
 
 **[Download Cove for Windows (x64)](https://github.com/Lungren2/t3code/releases/latest)** · [Group chat guide](./docs/user/thread-sidebar.md#thread-groups-beta) · [Usage and pacing](./docs/user/usage.md)
