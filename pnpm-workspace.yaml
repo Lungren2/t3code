@@ -75,7 +75,6 @@ catalog:
   "@tailwindcss/oxide": 4.3.3
   "@tailwindcss/vite": 4.3.3
   "@types/node": 24.12.4
-  "@types/plist": 3.0.5
   "@types/react": ~19.3.0
   "@types/react-dom": ~19.3.0
   "@types/ws": 8.18.2
@@ -89,7 +88,7 @@ catalog:
   pele: ^1.8.0
   # The relay deploy runs Alchemy migrations, whose Postgres executor needs the raw pg driver.
   pg: 8.23.1
-  plist: 3.1.1
+  plist: 5.0.1
   react: 19.3.0
   react-dom: 19.3.0
   tailwindcss: 4.3.3
@@ -97,7 +96,7 @@ catalog:
   undici: 8.12.4
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0
   vite-plus: 1.9.0
-  ws: 8.22.0
+  ws: 8.23.0
   yaml: ^2.9.0
   # Markdown pipeline: the server counts find matches with the same parser the
   # web renders with, so both must resolve to one version.
@@ -117,6 +116,23 @@ catalog:
   unified: 11.0.5
 
 overrides:
+  # These parents pin vulnerable versions even on a fresh resolution.
+  "@tailwindcss/typography>postcss-selector-parser": 6.1.6
+  "app-builder-lib>semver": 7.8.6
+  "electron-updater>semver": 7.8.6
+  "dbus-next>xml2js": 0.6.2
+
+  cross-spawn: 7.1.1
+  css-what: 8.1.0
+  domutils: 4.1.0
+  fast-xml-parser: 5.12.1
+  glob: 14.0.6
+  "katex@0.16": 0.18.2
+  minimatch: 11.0.13
+  parse5: 8.1.1
+  plist: "catalog:"
+  tar: 8.0.2
+
   # Pin every patched package, including transitive dependencies, so lockfile-free
   # release installs cannot drift past the patch. Update these with patchedDependencies.
   react-native-image-viewing: 0.2.2
