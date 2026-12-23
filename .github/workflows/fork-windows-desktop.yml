@@ -21,6 +21,8 @@ jobs:
           cache: false
           run-install: false
       - run: vp install
+      - name: Install the Chromium shell pinned by the web tests
+        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
       - name: Measure advertised MCP context without model calls
         working-directory: evals
         run: vp run mcp-tool-use --context
@@ -29,7 +31,7 @@ jobs:
         run: |
           vp run mcp-tool-use --model gpt-6.3-astra --case codex-grouped-independent-investigations,codex-same-model-subagents-stay-native --samples 1 --dry-run > $null
       - name: Check changed files on the runner
-        run: vp run check:changed HEAD~3 --compact
+        run: vp run check:changed HEAD~3
       - name: Show formatting differences if needed
         if: failure()
         run: |
