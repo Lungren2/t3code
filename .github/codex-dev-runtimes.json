@@ -1,7 +1,7 @@
 {
-  "inputs": "runtime-inputs-9a73806ca2",
+  "inputs": "runtime-inputs-befdf74c31",
   "latest": {
-    "commit": "9a73806ca21e270a692ccf5087a637cb2b0b0c93",
-    "sha256": "5b3817568e06487a5b43744e9a67446c45ee864c0e8f893bb39f14b909ef7432"
+    "commit": "befdf74c31b30d0cdcd306c596412aebaf2c4333",
+    "sha256": "af2aa0096dd10cbaf227b97e4d39597514ed7471505ae9ed7b9a9c9b8195f2ca"
   }
 }
