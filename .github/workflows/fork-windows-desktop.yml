@@ -4,7 +4,7 @@ on:
 permissions:
   contents: read
 jobs:
-  package:
+  verification:
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -65,12 +65,69 @@ jobs:
           evals/mcp-tool-use/run.test.ts
       - name: Verify delegated completion delivery
         run: vp test run apps/server/stories/DelegatedTasks.story.ts
+
+  # An unsigned artifact allows paired diagnostics while the full regression lane runs.
+  # Neither job signs or publishes. Both must pass before promotion.
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - run: vp install
+      - name: Verify pinned Codex CI artifact for the unsigned rehearsal
+        if: startsWith(github.ref_name, 'sync/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $pin = (Get-Content -Raw .github/codex-dev-runtimes.json | ConvertFrom-Json).latest
+          if ($pin.commit -cnotmatch '^[0-9a-f]{40}$' -or $pin.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $pin.artifact -notmatch '^[0-9]+$') { throw "Invalid Codex pin" }
+          $endpoint = "repos/Lungren2/codex/actions/artifacts/$($pin.artifact)"
+          $info = gh api $endpoint | ConvertFrom-Json
+          if ($LASTEXITCODE -or $info.expired -or $info.name -cne "desktop-runtime" -or $info.workflow_run.head_sha -cne $pin.commit -or $info.digest -cne "sha256:$($pin.sha256)") { throw "Codex artifact provenance mismatch" }
+          $zip = Join-Path $env:RUNNER_TEMP "latest.zip"
+          gh api "$endpoint/zip" > $zip
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $zip).Hash -ne $pin.sha256) { throw "Codex archive checksum mismatch" }
+          $files = @('codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe')
+          $bundle = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            if (Compare-Object $files $bundle.Entries.FullName -CaseSensitive) { throw "Unexpected Codex archive contents" }
+          } finally { $bundle.Dispose() }
+          $root = Join-Path $env:RUNNER_TEMP 'desktop-codex'
+          Expand-Archive -LiteralPath $zip -DestinationPath "$root/latest"
+          Set-Content -LiteralPath "$root/latest/revision.txt" -Value $pin.commit -Encoding ascii
+          "CODEX_DEV_RUNTIME_DIR=$root" >> $env:GITHUB_ENV
       - run: vp run dist:desktop:artifact --platform win --target dir --arch x64 --output-dir release
         env:
           T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
       - shell: pwsh
         run: |
           if (!(Test-Path 'release/win-unpacked/Cove.exe')) { throw 'Missing desktop executable' }
+          if ($env:CODEX_DEV_RUNTIME_DIR) {
+            if (Test-Path 'release/win-unpacked/resources/app-update.yml') { throw 'Unsigned preview has an updater feed' }
+            $runtime = 'release/win-unpacked/resources/codex/latest'
+            $pin = (Get-Content -Raw .github/codex-dev-runtimes.json | ConvertFrom-Json).latest
+            if ((Get-Content -Raw "$runtime/revision.txt").Trim() -cne $pin.commit) { throw "Unexpected embedded revision" }
+            foreach ($file in Get-ChildItem "$env:CODEX_DEV_RUNTIME_DIR/latest/*.exe") {
+              $hash = (Get-FileHash -LiteralPath "$runtime/$($file.Name)").Hash
+              if ($hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Runtime mismatch: $file" }
+              "$($file.Name) $hash"
+            }
+          }
           7z a -tzip -mx=1 desktop.zip ./release/win-unpacked/*
       - uses: actions/upload-artifact@v4
         with:
