@@ -387,9 +387,7 @@ export default function FileBrowserPanel({
 
   const loadingDirectoriesRef = useRef(loadingDirectories);
   const revalidateDirectory = useStableCallback(revalidate);
-  const dragMention = createFileTreeDragMentionController(
-    hostFolder ? { mentionPath: (path: string) => joinHostPath(cwd, path) } : {},
-  );
+  const dragMention = createFileTreeDragMentionController({ mentionPath: panelPath });
   const creation = useCodeCreation(environmentId, cwd, (parent, path, kind) => {
     setQuery("");
     createdFolder.current = kind === "directory" ? path + "/" : null;

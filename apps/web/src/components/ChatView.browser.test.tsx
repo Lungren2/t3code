@@ -155,6 +155,16 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
 
 // Null runs the real compression; a test sets it to hold an image in preparation.
 const compression = vi.hoisted(() => ({ gate: null as Promise<void> | null }));
+// The handoff and bootstrap fixtures explicitly supply Claude, hidden in Cove's normal picker.
+vi.mock(import("~/interfaceProfile"), async (original) => {
+  const profile = await original();
+  return {
+    ...profile,
+    isVisibleDriver: (driver: string, config?: unknown) =>
+      driver === "claudeAgent" || profile.isVisibleDriver(driver, config),
+  };
+});
+
 vi.mock(import("~/lib/imageCompression"), async (original) => {
   const actual = await original();
   return {
@@ -1859,7 +1869,7 @@ vi.mock(import("~/components/ChatView.logic"), async (original) => {
   return { ...logic, deriveTimelineWorking: vi.fn(logic.deriveTimelineWorking) };
 });
 
-it("a tool call's start and finish reach the timeline without rendering the chat screen", async () => {
+it("a tool call's start and finish reach Activity without rendering the chat screen", async () => {
   const history = threadWithHistory("tools", 1);
   const run = { ...history.runs[0]!, status: "running" as const, completedAt: null };
   const thread = { ...history, runs: [run] };
@@ -1897,6 +1907,8 @@ it("a tool call's start and finish reach the timeline without rendering the chat
   command("warm-up", 2, "running");
   command("warm-up", 2, "completed");
   await vi.waitFor(() => expect(delivered()).toContainEqual(["warm-up", "completed"]));
+  await page.getByRole("button", { name: "Toggle thread details panel" }).click();
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
   const renders = vi.mocked(deriveTimelineWorking);
   renders.mockClear();
 
@@ -1905,7 +1917,7 @@ it("a tool call's start and finish reach the timeline without rendering the chat
     command(id, index + 3, "completed");
   }
   await vi.waitFor(() => expect(delivered()).toContainEqual(["second", "completed"]));
-  await expect.element(page.getByText("Ran ls")).toBeVisible();
+  await expect.element(page.getByText("Ran ls").last()).toBeVisible();
   expect(renders, "ChatView rendered for a tool status change").not.toHaveBeenCalled();
 });
 

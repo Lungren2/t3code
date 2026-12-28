@@ -1831,6 +1831,7 @@ describe("sidebar thread group rows", () => {
         <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
       </SidebarProvider>,
     );
+    await userEvent.click(screen.getByText("Icon group", { exact: true }));
     const groupedRow = () =>
       screen.container.querySelector<HTMLElement>('[data-testid="sidebar-row-outline"]');
     await expect.poll(groupedRow).not.toBeNull();

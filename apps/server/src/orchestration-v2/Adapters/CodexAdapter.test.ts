@@ -1305,16 +1305,11 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         const turn = yield* thread.startTurn("Read the dashboard in Chrome.", {
           runtimePolicy: { runtimeMode },
         });
-        if (runtimeMode === "full-access") {
+        if (runtimeMode === "full-access" && serverName !== "cua_repl") {
           const terminal = yield* turn.awaitTerminal();
           assert.equal(terminal.status, "completed");
           assert.isEmpty(harness.requests());
-          assert.deepEqual(
-            reply,
-            serverName === "cua_repl"
-              ? { action: "decline" }
-              : { action: "accept", content: { approval: "once" } },
-          );
+          assert.deepEqual(reply, { action: "accept", content: { approval: "once" } });
           return;
         }
         const request = yield* turn.awaitRequest();
@@ -1326,9 +1321,15 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           appName: "Google Chrome",
           prompt: "Allow ChatGPT to use Google Chrome?",
         });
-        yield* turn.respond({ requestId: request.id, decision: "accept" });
+        const decision = serverName === "cua_repl" ? "decline" : "accept";
+        yield* turn.respond({ requestId: request.id, decision });
         assert.equal((yield* turn.awaitTerminal()).status, "completed");
-        assert.deepEqual(reply, { action: "accept", content: { approval: "once" } });
+        assert.deepEqual(
+          reply,
+          decision === "decline"
+            ? { action: "decline" }
+            : { action: "accept", content: { approval: "once" } },
+        );
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

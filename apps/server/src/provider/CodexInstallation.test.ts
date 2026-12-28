@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Layer from "effect/Layer";
 import * as ModelManifest from "./ModelManifest.ts";
-import { expect, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Digest from "effect/crypto/Digest";
 import * as Deferred from "effect/Deferred";
@@ -115,79 +115,84 @@ const terminalState = (installation: CodexInstallation.CodexInstallation["Servic
     Effect.map(Option.getOrThrow),
   );
 
-it.effect.each(["0.156.0"])(
-  "reuses installed Codex %s without downloading or taking ownership of it",
-  (version) =>
-    Effect.gen(function* () {
-      const h = yield* makeHarness({ local: { version } });
-      expect(yield* h.installation.start).toMatchObject({
-        source: "local",
-        phase: "succeeded",
-        installedVersion: version,
-        executablePath: h.localBinaryPath,
-        canRemove: false,
-      });
-      expect(yield* h.installation.resolve()).toMatchObject({
-        source: "local",
-        executablePath: h.localBinaryPath,
-        managedVersionDirectory: null,
-        version,
-      });
-      yield* h.installation.acquire().pipe(Effect.scoped);
-      expect(h.downloads()).toBe(0);
-      expect(yield* h.fs.exists(h.installation.managedDirectory)).toBe(false);
-      expect((yield* h.fs.readFileString(h.probeLog)).trim().split("\n")).toEqual([
-        "--version",
-        "app-server --help",
-      ]);
-      yield* h.installation.remove();
-      expect(yield* h.fs.exists(h.localBinaryPath)).toBe(true);
-      expect((yield* h.installation.state).source).toBe("local");
-    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-);
-it.effect("probes an installed Codex without the server's AppImage runtime", () =>
-  Effect.gen(function* () {
-    const nodeSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const probeEnvs: Array<ChildProcess.CommandOptions["env"]> = [];
-    const spawner = ChildProcessSpawner.make((command) => {
-      if (command._tag === "StandardCommand") probeEnvs.push(command.options.env);
-      return nodeSpawner.spawn(command);
-    });
-    const appDir = "/tmp/.mount_T3-CodXXXX";
-    const h = yield* makeHarness({
-      local: { version: "0.156.1" },
-      spawner,
-      environment: { APPIMAGE: "/home/ada/T3-Code.AppImage", APPDIR: appDir },
-    });
-    expect((yield* h.installation.resolve()).source).toBe("local");
-    expect(probeEnvs).toHaveLength(2);
-    // The spawn extends process.env, so only an explicit undefined keeps these out of the child.
-    for (const env of probeEnvs) {
-      expect(env).toHaveProperty("APPIMAGE", undefined);
-      expect(env).toHaveProperty("APPDIR", undefined);
-    }
-  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-);
-it.effect.each([
-  { version: "0.155.9" },
-  { version: "0.156.1", appServerFails: true },
-  { version: "0.156.1", versionFails: true },
-])("downloads the pinned release when the local CLI is unsupported or broken: %j", (local) =>
-  Effect.gen(function* () {
-    const h = yield* makeHarness({ local });
-    expect((yield* h.installation.state).installedVersion).toBeNull();
-    yield* h.installation.start;
-    const installed = yield* terminalState(h.installation);
-    expect(installed.phase).toBe("succeeded");
-    const executable = yield* h.installation.resolve();
-    expect(executable.source).toBe("managed");
-    expect(installed.executablePath).toBe(executable.executablePath);
-    expect(h.downloads()).toBe(1);
-    expect(yield* h.fs.exists(h.localBinaryPath)).toBe(true);
-  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-);
+// These executable fixtures use /bin/sh, POSIX symlinks and a simulated Darwin host.
+const posixTest = it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32");
 
-it.effect("recognizes an installed Codex after a temporary local probe failure clears", () =>
+describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("local CLI probes", () => {
+  it.effect.each(["0.156.0"])(
+    "reuses installed Codex %s without downloading or taking ownership of it",
+    (version) =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness({ local: { version } });
+        expect(yield* h.installation.start).toMatchObject({
+          source: "local",
+          phase: "succeeded",
+          installedVersion: version,
+          executablePath: h.localBinaryPath,
+          canRemove: false,
+        });
+        expect(yield* h.installation.resolve()).toMatchObject({
+          source: "local",
+          executablePath: h.localBinaryPath,
+          managedVersionDirectory: null,
+          version,
+        });
+        yield* h.installation.acquire().pipe(Effect.scoped);
+        expect(h.downloads()).toBe(0);
+        expect(yield* h.fs.exists(h.installation.managedDirectory)).toBe(false);
+        expect((yield* h.fs.readFileString(h.probeLog)).trim().split("\n")).toEqual([
+          "--version",
+          "app-server --help",
+        ]);
+        yield* h.installation.remove();
+        expect(yield* h.fs.exists(h.localBinaryPath)).toBe(true);
+        expect((yield* h.installation.state).source).toBe("local");
+      }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+  it.effect("probes an installed Codex without the server's AppImage runtime", () =>
+    Effect.gen(function* () {
+      const nodeSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const probeEnvs: Array<ChildProcess.CommandOptions["env"]> = [];
+      const spawner = ChildProcessSpawner.make((command) => {
+        if (command._tag === "StandardCommand") probeEnvs.push(command.options.env);
+        return nodeSpawner.spawn(command);
+      });
+      const appDir = "/tmp/.mount_T3-CodXXXX";
+      const h = yield* makeHarness({
+        local: { version: "0.156.1" },
+        spawner,
+        environment: { APPIMAGE: "/home/ada/T3-Code.AppImage", APPDIR: appDir },
+      });
+      expect((yield* h.installation.resolve()).source).toBe("local");
+      expect(probeEnvs).toHaveLength(2);
+      // The spawn extends process.env, so only an explicit undefined keeps these out of the child.
+      for (const env of probeEnvs) {
+        expect(env).toHaveProperty("APPIMAGE", undefined);
+        expect(env).toHaveProperty("APPDIR", undefined);
+      }
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+  it.effect.each([
+    { version: "0.155.9" },
+    { version: "0.156.1", appServerFails: true },
+    { version: "0.156.1", versionFails: true },
+  ])("downloads the pinned release when the local CLI is unsupported or broken: %j", (local) =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness({ local });
+      expect((yield* h.installation.state).installedVersion).toBeNull();
+      yield* h.installation.start;
+      const installed = yield* terminalState(h.installation);
+      expect(installed.phase).toBe("succeeded");
+      const executable = yield* h.installation.resolve();
+      expect(executable.source).toBe("managed");
+      expect(installed.executablePath).toBe(executable.executablePath);
+      expect(h.downloads()).toBe(1);
+      expect(yield* h.fs.exists(h.localBinaryPath)).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+});
+
+posixTest("recognizes an installed Codex after a temporary local probe failure clears", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-codex-probe-retry-" });
@@ -221,7 +226,7 @@ it.effect("recognizes an installed Codex after a temporary local probe failure c
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("re-probes an npm bin symlink after a restart only when its payload changed", () =>
+posixTest("re-probes an npm bin symlink after a restart only when its payload changed", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-codex-install-test-" });
@@ -253,7 +258,7 @@ it.effect("re-probes an npm bin symlink after a restart only when its payload ch
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("rechecks compatibility after the local executable is replaced", () =>
+posixTest("rechecks compatibility after the local executable is replaced", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness({ local: { version: "0.156.1" } });
     expect((yield* h.installation.resolve()).source).toBe("local");
@@ -268,7 +273,7 @@ it.effect("rechecks compatibility after the local executable is replaced", () =>
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("rechecks a cached local executable when the shared manifest policy changes", () =>
+posixTest("rechecks a cached local executable when the shared manifest policy changes", () =>
   Effect.gen(function* () {
     let manifest = ModelManifest.BUNDLED_MODEL_MANIFEST;
     const h = yield* makeHarness({
@@ -300,7 +305,7 @@ it.effect("rechecks a cached local executable when the shared manifest policy ch
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("preserves the invoked name of launcher symlinks", () =>
+posixTest("preserves the invoked name of launcher symlinks", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness({ local: { version: "0.156.1" } });
     const launcher = `${h.baseDir}/volta-shim`;
@@ -318,7 +323,7 @@ it.effect("preserves the invoked name of launcher symlinks", () =>
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect(
+posixTest(
   "installs the complete verified package in tools/codex/version and survives a restart",
   () =>
     Effect.gen(function* () {
@@ -360,7 +365,7 @@ const restartOnOlderInstall = Effect.fn("test.restartOnOlderInstall")(function* 
   return yield* makeHarness({ baseDir });
 });
 
-it.effect("requires an update before running an older activated managed installation", () =>
+posixTest("requires an update before running an older activated managed installation", () =>
   Effect.gen(function* () {
     const restarted = yield* restartOnOlderInstall("0.155.1");
     expect((yield* Effect.flip(restarted.installation.resolve())).detail).toContain(
@@ -373,7 +378,7 @@ it.effect("requires an update before running an older activated managed installa
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("updates an older supported managed installation to the pinned release on startup", () =>
+posixTest("updates an older supported managed installation to the pinned release on startup", () =>
   Effect.gen(function* () {
     const restarted = yield* restartOnOlderInstall("0.156.0");
     expect((yield* restarted.installation.state).operationId).not.toBeNull();
@@ -416,7 +421,7 @@ it.effect("cancels an in-flight download and cleans the staging directory", () =
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("protects active process leases and removes the runtime after release", () =>
+posixTest("protects active process leases and removes the runtime after release", () =>
   Effect.gen(function* () {
     const { installation, fs } = yield* makeHarness();
     yield* installation.start;
@@ -467,7 +472,7 @@ const upstreamResponses = (checksum: string) => ({
     new Response(upstreamArchive),
 });
 
-it.effect("updates a managed install to OpenAI's newest release and never downgrades it", () =>
+posixTest("updates a managed install to OpenAI's newest release and never downgrades it", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness({ responses: upstreamResponses(yield* upstreamChecksum) });
     yield* h.installation.checkForUpdate;
@@ -509,7 +514,7 @@ it.effect("updates a managed install to OpenAI's newest release and never downgr
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("keeps the managed install when an update fails its published checksum", () =>
+posixTest("keeps the managed install when an update fails its published checksum", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness({ responses: upstreamResponses("f".repeat(64)) });
     yield* h.installation.start;
@@ -525,7 +530,7 @@ it.effect("keeps the managed install when an update fails its published checksum
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("does not install a cached update the manifest has since withdrawn", () =>
+posixTest("does not install a cached update the manifest has since withdrawn", () =>
   Effect.gen(function* () {
     let manifest = ModelManifest.BUNDLED_MODEL_MANIFEST;
     const h = yield* makeHarness({
@@ -549,7 +554,7 @@ it.effect("does not install a cached update the manifest has since withdrawn", (
   }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect("returns a managed install the manifest withdraws to the pinned release", () =>
+posixTest("returns a managed install the manifest withdraws to the pinned release", () =>
   Effect.gen(function* () {
     let manifest = ModelManifest.BUNDLED_MODEL_MANIFEST;
     const h = yield* makeHarness({

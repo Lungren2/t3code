@@ -394,7 +394,7 @@ function AssistantMessageMeta({
           "flex-wrap gap-0.5 transition-opacity spring-fast",
           alwaysVisible
             ? "opacity-100"
-            : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100",
+            : "opacity-0 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/assistant:opacity-100 has-[[aria-describedby]]:opacity-100",
         )}
       >
         {projectedItem && projectedItem.item.status !== "completed" ? (
