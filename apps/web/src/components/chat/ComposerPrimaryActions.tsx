@@ -340,8 +340,6 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const pointerFocusProps = preserveComposerFocusOnPointerDown
     ? { onPointerDown: preventPointerFocus }
     : undefined;
-  const shortcutModifiers = useShortcutModifierState();
-  const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const isMac = isMacPlatform(navigator.platform);
   const key = isMac ? "metaKey" : "ctrlKey";
   const keyboard = useShortcutModifierState()[key];

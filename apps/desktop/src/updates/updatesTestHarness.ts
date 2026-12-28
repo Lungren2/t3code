@@ -298,25 +298,19 @@ export function makeHarness(options: UpdatesHarnessOptions = {}) {
             }),
           ),
     realPath: (path) => Effect.succeed(path.replace(/^\/opt\//, "/srv/opt/")),
-    readFileString: (path) => {
-      const marker = updateMarkerContents.get(path);
-      if (marker !== undefined) return Effect.succeed(marker);
-      const installRecord = isInstallRecord(path)
-        ? (installRecords.get(path) ?? previousInstallRecord)
-        : undefined;
-      if (installRecord !== undefined) return Effect.succeed(installRecord);
-      const contents = packageFiles[path.replaceAll("\\", "/")];
-      return contents !== undefined
-        ? Effect.succeed(contents)
-        : Effect.fail(
-            PlatformError.systemError({
-              module: "FileSystem",
-              method: "readFileString",
-              _tag: "NotFound",
-              pathOrDescriptor: path,
-            }),
-          );
-    },
+    readFileString: Effect.fn("updatesHarness.readFileString")(function* (path: string) {
+      const contents =
+        updateMarkerContents.get(path) ??
+        (isInstallRecord(path) ? (installRecords.get(path) ?? previousInstallRecord) : undefined) ??
+        packageFiles[path.replaceAll("\\", "/")];
+      if (contents !== undefined) return contents;
+      return yield* PlatformError.systemError({
+        module: "FileSystem",
+        method: "readFileString",
+        _tag: "NotFound",
+        pathOrDescriptor: path,
+      });
+    }),
     exists: (path) => Effect.succeed(!deletedFiles.has(path)),
     makeDirectory: () => Effect.void,
     writeFileString: (path, data) =>

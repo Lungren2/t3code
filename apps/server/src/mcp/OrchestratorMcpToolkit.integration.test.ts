@@ -239,6 +239,7 @@ describe("orchestrator MCP toolkit", () => {
         Layer.provide(layerAdapterRegistry),
         Layer.provide(layerProviderRegistry),
         Layer.provideMerge(layerSupport),
+        Layer.provideMerge(DocumentText.layer.pipe(Layer.provide(NodeServices.layer))),
       );
 
       yield* Effect.gen(function* () {
@@ -788,10 +789,7 @@ describe("orchestrator MCP toolkit", () => {
         yield* invoke("t3_thread_organize", { action: "archive" });
         const afterSelfArchive = yield* orchestrator.getThreadProjection(parentThreadId);
         expect(afterSelfArchive.thread.archivedAt).toBeNull();
-      }).pipe(
-        Effect.provide(layerTest),
-        Effect.provide(DocumentText.layer.pipe(Layer.provide(NodeServices.layer))),
-      );
+      }).pipe(Effect.provide(layerTest));
     }),
   );
 });

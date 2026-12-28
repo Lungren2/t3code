@@ -679,6 +679,11 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
         ];
   const compilerFiles = compilerApps.reduce((count, app) => count + app.names.length, 0);
 
+  // Windows limits the argument list and a single timed-out run loses every file's diagnostics.
+  const batchSize = platform === "win32" ? 32 : Math.max(1, vitestTests.length);
+  const testBatches = Array.from({ length: Math.ceil(vitestTests.length / batchSize) }, (_, i) =>
+    vitestTests.slice(i * batchSize, (i + 1) * batchSize),
+  );
   const steps: Array<Step<never>> = [
     ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
     ...(preResults.length === 0 && present.length > 0
@@ -713,19 +718,15 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
       ? [command("astro check", ["run", "--filter", "@t3tools/marketing", "typecheck"])]
       : []),
     // From the repo root, the root vite.config.ts hands each file to its package's config.
-    ...(vitestTests.length > 0
-      ? [
-          {
-            ...command(`test (${vitestTests.length} files)`, [
-              "test",
-              "run",
-              "--passWithNoTests",
-              ...vitestTests,
-            ]),
-            serial: true,
-          },
-        ]
-      : []),
+    ...testBatches.map((batch, index) => ({
+      ...command(`test (${batch.length} files, ${index + 1}/${testBatches.length})`, [
+        "test",
+        "run",
+        "--passWithNoTests",
+        ...batch,
+      ]),
+      serial: true,
+    })),
     ...(nodeTests.length > 0
       ? [
           command(`node --test (${nodeTests.length} files)`, [

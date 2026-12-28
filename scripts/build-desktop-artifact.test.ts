@@ -1071,6 +1071,33 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     );
   });
 
+  it.effect("rehearses the Windows Codex bundle without enabling signing or updates", () =>
+    Effect.gen(function* () {
+      const config = yield* createBuildConfig(
+        "win",
+        "dir",
+        "1.2.4",
+        false,
+        false,
+        undefined,
+        undefined,
+        false,
+        "x64",
+      );
+      assert.isNull(config.publish);
+      assert.notStrictEqual(config.forceCodeSigning, true);
+      assert.includeDeepMembers(config.extraResources as unknown[], [
+        { from: "C:/pinned", to: "codex" },
+      ]);
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { CODEX_DEV_RUNTIME_DIR: "C:/pinned" } }),
+        ),
+      ),
+    ),
+  );
+
   it.effect(
     "requires a signed stable installer and overrides upstream publishing for Codex Dev OTA",
     () =>

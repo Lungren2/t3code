@@ -4,7 +4,6 @@ import {
   type CodexSteerState,
   type CodexSteerUpdate,
 } from "./CodexSteerReceipts.ts";
-import { pipe } from "effect/Function";
 import {
   browserGrant,
   browserTurnAllowed,

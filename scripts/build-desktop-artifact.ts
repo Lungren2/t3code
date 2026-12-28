@@ -3057,13 +3057,6 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     buildConfig.publish = [
       { provider: "github", owner: "Lungren2", repo: "t3code", releaseType: "release" },
     ];
-    const codexBundle = yield* Config.String("CODEX_DEV_RUNTIME_DIR").pipe(Config.option);
-    if (Option.isSome(codexBundle)) {
-      buildConfig.extraResources = [
-        ...(buildConfig.extraResources as readonly unknown[]),
-        { from: codexBundle.value, to: "codex" },
-      ];
-    }
     buildConfig.forceCodeSigning = true;
     buildConfig.artifactName = "Cove-${version}-${arch}.${ext}";
   } else if (platform !== "win" && !isDesktopPreviewVersion(version)) {
@@ -3076,6 +3069,20 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
           provider: "generic",
           url: resolveMockUpdateServerUrl(mockUpdateServerPort),
         },
+      ];
+    }
+  }
+
+  // Rehearse the same pinned payload in an unpacked build without enabling the updater.
+  if (
+    codexOta ||
+    (platform === "win" && arch === "x64" && target === "dir" && !signed && !mockUpdates)
+  ) {
+    const codexBundle = yield* Config.String("CODEX_DEV_RUNTIME_DIR").pipe(Config.option);
+    if (Option.isSome(codexBundle)) {
+      buildConfig.extraResources = [
+        ...(buildConfig.extraResources as readonly unknown[]),
+        { from: codexBundle.value, to: "codex" },
       ];
     }
   }
@@ -3823,7 +3830,7 @@ export const validateWindowsPackagedPayload = Effect.fn(
     }
   }
 
-  // Keep the original desktop budget. Only the exact signed bundle gets an allowance.
+  // Keep the original desktop budget. Only the exact pinned bundle gets an allowance.
   if (input.expectCodexRuntime) {
     const root = path.join(resourcesDir, "codex");
     const expected = [
@@ -4560,8 +4567,11 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       appExecutableName: "Cove.exe",
       targetArch: options.arch,
       expectCodexRuntime:
-        stagePackageJson.name === "codex-dev-desktop" &&
-        Option.isSome(yield* Config.String("CODEX_DEV_RUNTIME_DIR").pipe(Config.option)),
+        Array.isArray(stagePackageJson.build.extraResources) &&
+        stagePackageJson.build.extraResources.some(
+          (entry: unknown) =>
+            typeof entry === "object" && entry !== null && "to" in entry && entry.to === "codex",
+        ),
       expectWslRuntime: bundlesWslRuntime({
         platform: options.platform,
         runtimeArchivePath: options.wslRuntime,

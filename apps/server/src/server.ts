@@ -332,6 +332,12 @@ const layerProviderEventLoggers = Layer.effect(
 
 const layerPtyAdapter = NodePtyAdapter.layer;
 
+const telemetryOff = Effect.succeed({
+  configuredTier: "off",
+  effectiveTier: "off",
+  lockedBy: "environment",
+} as const);
+
 const layerServerSettings = ServerSettings.layer.pipe(
   Layer.provide(ServerSecretStore.layer),
   Layer.provideMerge(ManagedPolicy.layer),
@@ -1018,20 +1024,11 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
               Layer.provide(ServerSecretStore.layer),
             )
           : Layer.succeed(AnalyticsService.AnalyticsService, {
-              status: Effect.succeed({
-                configuredTier: "off",
-                effectiveTier: "off",
-                lockedBy: "environment",
-              } as const),
+              status: telemetryOff,
               statusChanges: Stream.empty,
               recordError: Function.constant(Effect.succeed(false)),
-              setTier: () =>
-                Effect.succeed({
-                  configuredTier: "off",
-                  effectiveTier: "off",
-                  lockedBy: "environment",
-                } as const),
-              watchOwners: () => Effect.void,
+              setTier: Function.constant(telemetryOff),
+              watchOwners: Function.constant(Effect.void),
               record: Function.constant(Effect.succeed(false)),
               recordOwners: Function.constant(Effect.void),
               flush: Effect.void,

@@ -6,11 +6,11 @@ permissions:
 jobs:
   package:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          fetch-depth: 5
+          fetch-depth: 32
           sparse-checkout: |
             /*
             !/.repos/
@@ -41,8 +41,13 @@ jobs:
       - name: Check changed files on the runner
         run: |
           # An upstream merge can exceed Windows' argument limit. Check the fork against its upstream parent.
-          $base = if ($env:GITHUB_REF_NAME -like 'sync/*' -and (git show -s --format=%P HEAD).Split(' ').Count -eq 2) { 'HEAD^2' } else { 'HEAD~4' }
-          $base = git rev-parse $base
+          $base = git rev-parse HEAD~4
+          if ($env:GITHUB_REF_NAME -like 'sync/*') {
+            $merge = git rev-list --merges --first-parent -1 HEAD
+            if (!$merge) { throw 'Missing upstream merge in checkout' }
+            $base = git rev-parse "$merge^2"
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "CHECK_BASE=$base" >> $env:GITHUB_ENV
           vp run check:changed $base
       - name: Show formatting differences if needed

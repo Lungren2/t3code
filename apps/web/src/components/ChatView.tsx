@@ -419,7 +419,6 @@ import {
   WorkspaceTitlebarControls,
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
-import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
 import { ThreadActivity } from "./chat/ThreadActivity";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {

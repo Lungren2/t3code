@@ -1765,12 +1765,12 @@ const UserMessageBody = memo(function UserMessageBody(props: {
     <ConversationMarkdown
       surface="thread"
       user
-      text={props.text}
+      text={text}
       cwd={props.markdownCwd}
       threadRef={ctx.threadRef ?? undefined}
       skills={props.skills}
       lineBreaks
-      renderContextReference={props.renderContextReference}
+      renderContextReference={renderReference}
     />
   );
 });

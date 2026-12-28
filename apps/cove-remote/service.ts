@@ -1,4 +1,4 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch, effecttsgo/extends-native-error -- Standalone Cove runs directly on Node without the T3 Effect runtime.
+// oxlint-disable effecttsgo/global-fetch, effecttsgo/extends-native-error -- Standalone Cove runs directly on Node without the T3 Effect runtime.
 import * as NodeCrypto from "node:crypto";
 import * as NodeSqlite from "node:sqlite";
 import {

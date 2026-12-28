@@ -9,6 +9,7 @@ Desktop and the web app start in Chat. Restarting or reloading won’t generate 
 Use **Customize briefing** to set a standing preference like “Separate yesterday’s releases from local prototypes,” or opt into generating missing recaps when you open Briefing. Preferences stay on this device for the selected set of environments. Generation uses model credits. The default Codex setup prefers an available Astra writer on the same account.
 
 Numbered notes show the supporting messages and commits. The writer gets recent group messages and attachment names, not private conversations or image contents. For sessions with read access it also gets up to 12 recent commit subjects and short hashes from the groups’ local project checkouts, not file contents or diffs. A local commit is not proof of deployment. Chapters use at most 40 posts and 24,000 characters of source material per group.
+
 ## Filter the thread list
 
 On web and desktop, open **Projects** beside Search. If you have multiple environments, expand **All environments** and uncheck the ones you want to hide. This also hides their drafts and search results. Check **All environments** to show everything again.
