@@ -4,12 +4,9 @@ import {
   transcribeEnvironmentPcm,
   VoiceTranscriptionError,
 } from "@t3tools/client-runtime/voice-input";
-import {
-  AuthOrchestrationOperateScope,
-  GROUP_CHAT_MESSAGE_MAX_CHARS,
-  type EnvironmentId,
-  type GroupVoiceNote,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { GROUP_CHAT_MESSAGE_MAX_CHARS, type GroupVoiceNote } from "@t3tools/contracts/groupChat";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { encodeSpeechWav } from "@t3tools/shared/speech";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";

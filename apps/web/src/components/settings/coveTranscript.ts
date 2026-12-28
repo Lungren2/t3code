@@ -3,12 +3,8 @@ import {
   type EnvironmentThreadShell,
   type EnvironmentProject,
 } from "@t3tools/client-runtime/state/models";
-import type {
-  CoveMessage,
-  CoveSubject,
-  OrchestrationV2ThreadTranscript,
-  CovePost,
-} from "@t3tools/contracts";
+import { type CoveMessage, type CoveSubject, type CovePost } from "@t3tools/contracts/cove";
+import { type OrchestrationV2ThreadTranscript } from "@t3tools/contracts/orchestrationV2";
 
 export function coveRepo(project: EnvironmentProject) {
   const canonical =

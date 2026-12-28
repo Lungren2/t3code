@@ -1,12 +1,10 @@
+import { CommandId, MessageId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   GroupChatError,
   GroupChatMessage,
-  MessageId,
   groupPinStatus,
   type GroupChatInput,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/groupChat";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

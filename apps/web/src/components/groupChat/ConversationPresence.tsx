@@ -3,7 +3,7 @@ import {
   resolveThreadConnectionStatus,
 } from "@t3tools/client-runtime/state/models";
 import { THREAD_STATUS_TEXT } from "@t3tools/client-runtime/state/thread-activity-announcement";
-import type { RunId, ThreadId } from "@t3tools/contracts";
+import { type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { msg, useGT, useMessages } from "gt-react";
 import { CheckIcon, CircleHelpIcon, ClockIcon, ShieldAlertIcon, XIcon } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, usePresenceData } from "motion/react";

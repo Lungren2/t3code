@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId, OrchestrationV2ShellSnapshot } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentSnapshotAtom } from "~/state/shell";

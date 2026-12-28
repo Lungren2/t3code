@@ -30,12 +30,25 @@ jobs:
         working-directory: evals
         run: |
           vp run mcp-tool-use --model gpt-6.3-astra --case codex-grouped-independent-investigations,codex-same-model-subagents-stay-native --samples 1 --dry-run > $null
+      - name: Verify Cove interactions, writes and upgrades
+        run: >-
+          vp test run
+          GroupChat.test.ts GroupIntroductions.test.ts GroupComposer.browser.test.tsx
+          CodeProjectLock.test.ts CoveRemoteSettings.browser.test.tsx
+          WorkspaceFileSystem.test.ts fileSaveCoordinator.test.ts fileSaveSessions.browser.test.tsx
+          DesktopUserData.test.ts DesktopUpdates.test.ts
+          persistence/Migrations.test.ts reconcileV2PreviewMigration.test.ts
       - name: Check changed files on the runner
-        run: vp run check:changed HEAD~4
-      - name: Show formatting differences if needed
-        if: failure()
         run: |
-          $paths = git diff --name-only HEAD~4 HEAD --diff-filter=ACMR -- '*.ts' '*.json' '*.md' '*.yml'
+          # An upstream merge can exceed Windows' argument limit. Check the fork against its upstream parent.
+          $base = if ($env:GITHUB_REF_NAME -like 'sync/*' -and (git show -s --format=%P HEAD).Split(' ').Count -eq 2) { 'HEAD^2' } else { 'HEAD~4' }
+          $base = git rev-parse $base
+          "CHECK_BASE=$base" >> $env:GITHUB_ENV
+          vp run check:changed $base
+      - name: Show formatting differences if needed
+        if: failure() && env.CHECK_BASE != ''
+        run: |
+          $paths = git diff --name-only $env:CHECK_BASE HEAD --diff-filter=ACMR -- '*.ts' '*.json' '*.md' '*.yml'
           vp fmt --write $paths
           git diff --no-color
       - name: Verify impact search, advertised tool budget and delivery

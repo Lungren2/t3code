@@ -3,7 +3,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { ScopedThreadRef, ThreadTitlePolicy } from "@t3tools/contracts";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type ThreadTitlePolicy } from "@t3tools/contracts/threadTitle";
 import { useGT, useMessages } from "gt-react";
 import { threadNamingChange, type ThreadActionMenuId } from "../components/threadActionMenu.logic";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";

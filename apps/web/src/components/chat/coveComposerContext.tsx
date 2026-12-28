@@ -1,7 +1,9 @@
 import { createContext, type ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { MessageSquareTextIcon, XIcon, PlusIcon } from "lucide-react";
-import type { CovePost, CoveRoom, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+import { type CovePost, type CoveRoom } from "@t3tools/contracts/cove";
+import { type ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { coveRequest, type CoveDevice } from "../../connection/coveClient";
 import { useCove } from "../../connection/coveWorkspace";
 import { transcriptFile } from "../settings/coveTranscript";

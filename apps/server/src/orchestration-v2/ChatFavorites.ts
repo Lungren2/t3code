@@ -2,12 +2,12 @@ import {
   groupChatKey,
   GroupChatError,
   GroupChatMessage,
-  ThreadId,
   type ChatFavorite,
   type GroupChatInput,
   type GroupChatResult,
   type GroupChatRoom,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/groupChat";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Clock from "effect/Clock";
 import * as Schema from "effect/Schema";

@@ -1,10 +1,7 @@
-import type {
-  EnvironmentId,
-  GroupChatMessage,
-  GroupChatRoom,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
-import { groupChatKey } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type GroupChatMessage, type GroupChatRoom } from "@t3tools/contracts/groupChat";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { groupChatKey } from "@t3tools/contracts/groupChat";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { ForwardIcon, InboxIcon, MessagesSquareIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";

@@ -1,9 +1,5 @@
-import {
-  ChatFileAttachment,
-  GroupChatError,
-  GroupVoiceNote,
-  type ChatAttachment,
-} from "@t3tools/contracts";
+import { ChatFileAttachment, type ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { GroupChatError, GroupVoiceNote } from "@t3tools/contracts/groupChat";
 import { encodeSpeechWav } from "@t3tools/shared/speech";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

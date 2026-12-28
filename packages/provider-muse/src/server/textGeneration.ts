@@ -1,11 +1,11 @@
+import { TextGenerationError } from "@t3tools/contracts/git";
 import {
   DEFAULT_TEXT_GENERATION_REASONING_EFFORT,
   MUSE_DEFAULT_MODEL,
-  type ModelSelection,
-  type ServerProviderModel,
-  ProjectEditFileResult,
-  TextGenerationError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/model";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type ServerProviderModel } from "@t3tools/contracts/server";
+import { ProjectEditFileResult } from "@t3tools/contracts/project";
 import type { MuseSettings } from "../settings.ts";
 import { sanitizeBranchFragment, sanitizeFeatureBranchName } from "@t3tools/shared/git";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
@@ -386,7 +386,10 @@ export const makeMuseTextGeneration = Effect.fn("makeMuseTextGeneration")(functi
       ...buildThreadTitlePrompt(input),
       modelSelection: input.modelSelection,
     });
-    return { title: yield* generatedThreadTitle(generated.title) };
+    return {
+      title: yield* generatedThreadTitle(generated.title),
+      ...("declined" in generated && generated.declined ? { declined: true } : {}),
+    };
   });
   const generateCodeEdit: ProviderTextGeneration["generateCodeEdit"] = Effect.fn(
     "MuseTextGeneration.generateCodeEdit",

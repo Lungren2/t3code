@@ -1,12 +1,6 @@
-import {
-  CommandId,
-  GroupChatMessage,
-  MessageId,
-  ProviderInteractionMode,
-  RuntimeMode,
-  type ThreadId,
-  groupPinStatus,
-} from "@t3tools/contracts";
+import { CommandId, MessageId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { GroupChatMessage, groupPinStatus } from "@t3tools/contracts/groupChat";
+import { ProviderInteractionMode, RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

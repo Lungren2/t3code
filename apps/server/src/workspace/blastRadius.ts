@@ -1,4 +1,7 @@
-import type { ProjectBlastRadiusResult, ProjectContentMatch } from "@t3tools/contracts";
+import {
+  type ProjectBlastRadiusResult,
+  type ProjectContentMatch,
+} from "@t3tools/contracts/project";
 import * as Effect from "effect/Effect";
 
 import { WorkspaceEntries } from "./WorkspaceEntries.ts";

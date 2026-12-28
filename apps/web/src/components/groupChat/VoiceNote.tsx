@@ -1,4 +1,4 @@
-import type { GroupVoiceNote } from "@t3tools/contracts";
+import { type GroupVoiceNote } from "@t3tools/contracts/groupChat";
 import { T } from "gt-react";
 import { ChevronDownIcon, MicIcon } from "lucide-react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";

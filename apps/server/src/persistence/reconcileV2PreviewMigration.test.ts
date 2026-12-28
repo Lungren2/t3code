@@ -31,7 +31,7 @@ describe("V2 preview upgrade", () => {
       const sql = yield* SqlClient.SqlClient;
       yield* seedPreview;
       const imports = yield* sql`SELECT * FROM orchestration_v2_legacy_imports`;
-      assert.deepStrictEqual(yield* runMigrations(), [
+      assert.deepStrictEqual(yield* runMigrations({ toMigrationInclusive: 172 }), [
         [53, "PullRequestFilesViewed"],
         [54, "ProjectionThreadsAutoSettleDisabledAt"],
         [56, "RemoveRedundantProjectionIndexes"],
@@ -152,6 +152,10 @@ describe("V2 preview upgrade", () => {
         [171, "ProjectSettledThreadsIndex"],
         [172, "GroupIntroductions"],
       ]);
+      const appended = yield* runMigrations();
+      assert.deepStrictEqual(appended[0], [173, "TimelineHistoryReadIndexes"]);
+      assert.deepStrictEqual(appended[29], [202, "LaunchNotices"]);
+      assert.deepStrictEqual(appended, migrationManifest.slice(172));
       assert.deepStrictEqual(yield* runMigrations(), []);
       assert.deepStrictEqual(yield* sql`SELECT * FROM orchestration_v2_legacy_imports`, imports);
       const history = yield* sql<{ readonly migration_id: number; readonly name: string }>`

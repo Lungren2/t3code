@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { MessageId, ThreadId, ModelSelection, RuntimeMode } from "@t3tools/contracts";
+import { type MessageId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { createModelSelection } from "@t3tools/shared/model";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
@@ -33,7 +35,7 @@ import {
   MenuGroupLabel,
   MenuSeparator,
 } from "../ui/menu";
-import { groupPinStatus } from "@t3tools/contracts";
+import { groupPinStatus } from "@t3tools/contracts/groupChat";
 
 export interface MemberDraft {
   source: ThreadId;

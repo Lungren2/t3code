@@ -3,7 +3,7 @@ import { T, useGT } from "gt-react";
 import { ChevronRightIcon, ArrowRightIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { CoveMessage, CoveSubject, CoveRoom } from "@t3tools/contracts";
+import { type CoveMessage, type CoveSubject, type CoveRoom } from "@t3tools/contracts/cove";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { readThreadShell } from "../../state/entities";

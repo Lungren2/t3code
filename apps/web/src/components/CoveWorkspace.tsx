@@ -8,7 +8,8 @@ import {
   ArrowDownIcon,
   GitBranchIcon,
 } from "lucide-react";
-import type { ScopedThreadRef, CoveRoom } from "@t3tools/contracts";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type CoveRoom } from "@t3tools/contracts/cove";
 import { Button } from "./ui/button";
 import { Dialog, DialogPopup, DialogTitle, DialogHeader, DialogPanel } from "./ui/dialog";
 import { Popover, PopoverTrigger, PopoverPopup } from "./ui/popover";

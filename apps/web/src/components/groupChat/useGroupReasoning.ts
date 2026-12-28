@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { selectableProviderOptionChoices } from "@t3tools/client-runtime/model-traits";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { useGT } from "gt-react";
 import { useEnvironmentSettings } from "../../hooks/useSettings";

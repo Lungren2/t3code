@@ -1,9 +1,6 @@
-import {
-  groupChatKey,
-  type EnvironmentId,
-  type GroupChatRoom,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { groupChatKey, type GroupChatRoom } from "@t3tools/contracts/groupChat";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { createContext, use, useState, useEffect, useEffectEvent, type ReactNode } from "react";
 import { StarIcon } from "lucide-react";

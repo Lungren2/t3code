@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
-import { groupChatKey } from "@t3tools/contracts";
+import { groupChatKey } from "@t3tools/contracts/groupChat";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { motion, useReducedMotion } from "motion/react";

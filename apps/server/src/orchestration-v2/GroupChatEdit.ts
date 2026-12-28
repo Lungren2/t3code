@@ -1,4 +1,5 @@
-import { GroupChatError, type GroupChatEditPreview, type ThreadId } from "@t3tools/contracts";
+import { GroupChatError, type GroupChatEditPreview } from "@t3tools/contracts/groupChat";
+import { type ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";

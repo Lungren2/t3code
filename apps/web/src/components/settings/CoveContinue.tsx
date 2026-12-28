@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { AuthOrchestrationOperateScope, type CoveRoom, type CovePost } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { type CoveRoom, type CovePost } from "@t3tools/contracts/cove";
 import { useNavigate } from "@tanstack/react-router";
 import { useProjects } from "../../state/entities";
 import { readEnvironmentScope } from "../../state/session";

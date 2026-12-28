@@ -1,15 +1,13 @@
 import * as NodeUtil from "node:util";
 import {
   ExplainTurnError,
-  ModelSelection,
   type OrchestrationV2TurnItem,
-  ProjectId,
-  resolveTextGenerationSelectionEnabled,
-  RunId,
-  ThreadId,
   TurnAccount,
   TurnExample,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settings";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cache from "effect/Cache";

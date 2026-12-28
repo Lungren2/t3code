@@ -1,5 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { RunId, ScopedThreadRef, TurnAccount } from "@t3tools/contracts";
+import { type RunId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type TurnAccount } from "@t3tools/contracts/orchestrationV2";
 import { inspectorHasDetail } from "./V2ItemInspector.logic";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { T, Var, useGT, useMessages } from "gt-react";

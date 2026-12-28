@@ -1,9 +1,6 @@
-import {
-  GroupChatError,
-  type ProjectId,
-  type ThreadId,
-  resolveTextGenerationSelectionEnabled,
-} from "@t3tools/contracts";
+import { GroupChatError } from "@t3tools/contracts/groupChat";
+import { type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

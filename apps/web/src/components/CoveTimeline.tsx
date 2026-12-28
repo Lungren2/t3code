@@ -1,6 +1,7 @@
 import { useRef, type ComponentProps } from "react";
 import { T } from "gt-react";
-import { EnvironmentId, MessageId, type CovePost } from "@t3tools/contracts";
+import { EnvironmentId, MessageId } from "@t3tools/contracts/baseSchemas";
+import { type CovePost } from "@t3tools/contracts/cove";
 import { MessagesTimeline } from "./chat/MessagesTimeline";
 import { userMessageBubbleClass } from "./chat/TimelineRowParts";
 import { useTheme } from "../hooks/useTheme";

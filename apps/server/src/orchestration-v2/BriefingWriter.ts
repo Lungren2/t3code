@@ -1,4 +1,5 @@
-import { ChapterDiagram, NonNegativeInt, TrimmedNonEmptyString } from "@t3tools/contracts";
+import { ChapterDiagram } from "@t3tools/contracts/groupChat";
+import { NonNegativeInt, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

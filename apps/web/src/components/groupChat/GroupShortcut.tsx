@@ -1,4 +1,5 @@
-import { groupChatKey, type EnvironmentId } from "@t3tools/contracts";
+import { groupChatKey } from "@t3tools/contracts/groupChat";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { useId, useRef, useState } from "react";
 import { XIcon } from "lucide-react";

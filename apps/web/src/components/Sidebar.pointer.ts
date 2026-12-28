@@ -2,6 +2,7 @@ import { type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
 import { type AutoScrollOptions, type SensorProps } from "@dnd-kit/core";
 import { getOwnerDocument, getWindow } from "@dnd-kit/utilities";
+import { isPressMove } from "../lib/pressPointer";
 
 export const SIDEBAR_DRAG_DISTANCE = 6;
 // The default edge zone runs the list away when the pointer rests near the bottom.
@@ -12,6 +13,8 @@ export const SIDEBAR_AUTO_SCROLL: AutoScrollOptions = {
 
 type Options = {
   distance: number;
+  /** The handle is `touch-none`: the browser never scrolls with a finger that starts there. */
+  touchNone?: boolean;
   onAttach: (sensor: SidebarPointerSensor) => void;
   onFinish: (started: boolean) => void;
   /** Return true to claim the move and hide this position from sorting. */
@@ -20,6 +23,11 @@ type Options = {
   onDrop?: (point: { x: number; y: number }) => boolean;
   commitReleasePosition?: boolean;
 };
+
+// A browser that scrolls with a finger takes it over after about 15px and cancels the pointer. Safari
+// can send two more moves before that, also when the page was busy, so a drag waits for a few more.
+const TOUCH_SLOP = 16;
+const TOUCH_MOVES_BEFORE_DRAG = 4;
 
 export class SidebarPointerSensor {
   static activators = [
@@ -31,6 +39,7 @@ export class SidebarPointerSensor {
   ];
   autoScrollEnabled = true;
   private phase: "pending" | "dragging" | "finished" = "pending";
+  private movesPastSlop = 0;
   private readonly pointer: PointerEvent;
   private readonly document: Document;
   private readonly window: Window;
@@ -66,7 +75,7 @@ export class SidebarPointerSensor {
   private clearSelection = () => this.document.getSelection()?.removeAllRanges();
 
   private move = (event: PointerEvent) => {
-    if (this.phase === "finished" || event.pointerId !== this.pointer.pointerId) return;
+    if (this.phase === "finished" || !isPressMove(this.pointer, event)) return;
     const coordinates = { x: event.clientX, y: event.clientY };
     // Desktop can report release on the final move. A missed release must not apply a sweep.
     if ((event.buttons & 1) === 0) {
@@ -80,7 +89,12 @@ export class SidebarPointerSensor {
         x: event.clientX - this.pointer.clientX,
         y: event.clientY - this.pointer.clientY,
       };
-      if (Math.hypot(offset.x, offset.y) <= this.props.options.distance) {
+      const distance = Math.hypot(offset.x, offset.y);
+      const starts =
+        this.pointer.pointerType === "touch" && !this.props.options.touchNone
+          ? distance > TOUCH_SLOP && ++this.movesPastSlop > TOUCH_MOVES_BEFORE_DRAG
+          : distance > this.props.options.distance;
+      if (!starts) {
         this.props.onPending(
           this.props.active,
           { distance: this.props.options.distance },

@@ -1,9 +1,9 @@
+import { type OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
 import {
-  type OrchestrationV2AppThread,
   type ThreadTitleMode,
   ThreadTitlePolicyChange,
   threadTitlePolicyOf,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadTitle";
 import * as Schema from "effect/Schema";
 
 type Thread = Pick<

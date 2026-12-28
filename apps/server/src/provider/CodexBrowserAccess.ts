@@ -1,7 +1,7 @@
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect Crypto doesn't expose Ed25519 key generation and signing.
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
-import { isDelegatedAppThread } from "@t3tools/contracts";
+import { isDelegatedAppThread } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderAdapterTurnMessage } from "@t3tools/provider-core/server/ProviderAdapter";
 
 const maxFrame = 4096;

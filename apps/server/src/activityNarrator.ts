@@ -1,9 +1,5 @@
-import {
-  type ProjectId,
-  type RunId,
-  type ThreadId,
-  resolveTextGenerationSelectionEnabled,
-} from "@t3tools/contracts";
+import { type ProjectId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";

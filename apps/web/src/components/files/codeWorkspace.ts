@@ -1,8 +1,8 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { create } from "zustand";
 import { clearCodeEdit, editKey } from "./codeEditDraft";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 
 type Tabs = {
   paths: readonly string[];

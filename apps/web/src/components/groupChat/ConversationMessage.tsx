@@ -1,10 +1,6 @@
-import type {
-  ChatImageAttachment,
-  EnvironmentId,
-  GroupChatMessage,
-  GroupChatRoom,
-  ThreadId,
-} from "@t3tools/contracts";
+import { type ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type GroupChatMessage, type GroupChatRoom } from "@t3tools/contracts/groupChat";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { FavoriteStar } from "./FavoriteStar";
 import { GroupAvatar, MessagePortrait, senderTone } from "./GroupAvatar";

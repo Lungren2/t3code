@@ -1,4 +1,4 @@
-import type { MessageId, RunAttemptId, ThreadId } from "@t3tools/contracts";
+import { type MessageId, type RunAttemptId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type * as EventSink from "./EventSink.ts";

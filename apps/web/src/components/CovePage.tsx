@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { T, useGT } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRightIcon, RefreshCwIcon, UsersIcon, ArrowRightLeftIcon } from "lucide-react";
-import type { CoveResult, CoveRoom } from "@t3tools/contracts";
+import { type CoveResult, type CoveRoom } from "@t3tools/contracts/cove";
 import { coveRequest, type CoveDevice } from "../connection/coveClient";
 import { useCove, refreshCove, linkCove, unlinkCove } from "../connection/coveWorkspace";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";

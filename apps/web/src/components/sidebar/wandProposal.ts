@@ -1,4 +1,6 @@
-import { groupPinStatus, ThreadId, type ThreadGroup } from "@t3tools/contracts";
+import { groupPinStatus } from "@t3tools/contracts/groupChat";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { EnvironmentThreadShell as Thread } from "@t3tools/client-runtime/state/models";
 import { randomUUID } from "../../lib/utils";
 

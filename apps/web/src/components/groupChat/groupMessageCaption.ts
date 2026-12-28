@@ -1,4 +1,4 @@
-import type { GroupChatMessage } from "@t3tools/contracts";
+import { type GroupChatMessage } from "@t3tools/contracts/groupChat";
 
 // Agents and older clients read the transcript at the end of the message text.
 // Only undo the exact server join; the caption can itself quote the transcript.

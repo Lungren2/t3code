@@ -1,4 +1,4 @@
-import type { GroupVoiceNote } from "@t3tools/contracts";
+import { type GroupVoiceNote } from "@t3tools/contracts/groupChat";
 
 export interface VoiceTrack {
   id: string;

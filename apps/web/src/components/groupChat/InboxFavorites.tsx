@@ -1,4 +1,5 @@
-import type { ChatFavorite, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { type ChatFavorite } from "@t3tools/contracts/groupChat";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ArrowUpRightIcon, StarIcon } from "lucide-react";
 import { Suspense, useState, useEffect, useEffectEvent } from "react";
 import { T, useGT } from "gt-react";

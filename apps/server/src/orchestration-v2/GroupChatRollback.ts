@@ -1,12 +1,12 @@
 import {
   CommandId,
-  GroupChatError,
   type CheckpointId,
   type CheckpointScopeId,
   type MessageId,
   type RunId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { GroupChatError } from "@t3tools/contracts/groupChat";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as SqlClient from "effect/sql/SqlClient";

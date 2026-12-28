@@ -1,11 +1,8 @@
 import { useAssetUrls } from "../../assets/assetUrls";
 import { AttachmentImage } from "../media/AttachmentImage";
-import type {
-  EnvironmentId,
-  ChatImageAttachment,
-  GroupChatMessage,
-  ThreadId,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import { type GroupChatMessage } from "@t3tools/contracts/groupChat";
 import { cn } from "../../lib/utils";
 import { useGroupName } from "./GroupProfile";
 import { senderTone } from "./GroupAvatar";

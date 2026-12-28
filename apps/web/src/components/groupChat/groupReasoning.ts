@@ -1,5 +1,5 @@
 import { createModelSelection } from "@t3tools/shared/model";
-import type { ModelSelection } from "@t3tools/contracts";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
 
 export const reasoningCommand = "/set-reasoning";
 export const reasoningLevels = [

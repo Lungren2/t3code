@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
-import type { RunId, ScopedThreadRef } from "@t3tools/contracts";
+import { type RunId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 import { appAtomRegistry } from "../../rpc/atomRegistry";

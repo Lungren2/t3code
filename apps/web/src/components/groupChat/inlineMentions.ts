@@ -1,11 +1,12 @@
-import type { GroupChatInlineMention, GroupChatMessage, ThreadId } from "@t3tools/contracts";
+import { type GroupChatInlineMention, type GroupChatMessage } from "@t3tools/contracts/groupChat";
+import { type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { randomUUID } from "../../lib/utils";
 import { groupMessageCaption } from "./groupMessageCaption";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import {
   formatInlineContextReference,
   inlineContextReferenceReplacement,
-} from "../../lib/composerContextReferences";
+} from "@t3tools/client-runtime/composer-editor/inline-context-references";
 
 export const GROUP_MENTION_KIND = "group-mention";
 export type MentionTargets = ReadonlyMap<string, ThreadId | null>;

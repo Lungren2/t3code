@@ -1,9 +1,9 @@
-import type {
-  EnvironmentId,
-  GroupChatResult,
-  GroupChatMessage,
-  GroupBriefing,
-} from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import {
+  type GroupChatResult,
+  type GroupChatMessage,
+  type GroupBriefing,
+} from "@t3tools/contracts/groupChat";
 import { T, useGT } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { useState, useEffect, useEffectEvent } from "react";

@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { create } from "zustand";
 
 export function parseCodeEdit(text: string, buffer: string) {

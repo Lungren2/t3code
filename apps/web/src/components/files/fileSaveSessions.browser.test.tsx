@@ -1,16 +1,3 @@
-import { render, fakeTimers } from "../../../test/render";
-import {
-  AuthFilesystemWriteScope,
-  type AuthSessionState,
-  EnvironmentId,
-  ProjectWriteFileError,
-} from "@t3tools/contracts";
-import { fileContentRevision } from "./fileContentRevision";
-import { Cause } from "effect";
-import { AsyncResult } from "effect/reactivity";
-import { StrictMode } from "react";
-import { describe, expect, it, vi } from "vite-plus/test";
-
 vi.mock(import("./codeProjectLock"), async (original) => ({
   ...(await original()),
   subscribeCodeProjectLock: (_id, _cwd, listener) => {
@@ -22,6 +9,17 @@ vi.mock(import("./codeProjectLock"), async (original) => ({
   isCodeProjectLocked: () => lock.busy,
 }));
 const lock = vi.hoisted(() => ({ busy: false, notify: () => {} }));
+
+import { render, fakeTimers } from "../../../test/render";
+import { AuthFilesystemWriteScope, type AuthSessionState } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProjectWriteFileError } from "@t3tools/contracts/project";
+import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import { StrictMode } from "react";
+import { describe, expect, it, vi } from "vite-plus/test";
+
 const { runAtomCommand, sessionState, disk } = vi.hoisted(() => ({
   runAtomCommand: vi.fn(),
   sessionState: { atom: null as unknown },
@@ -81,6 +79,8 @@ function edit(contents: string, shown: string) {
   changeFileSaveSession(target, contents);
 }
 const draft = () => getUnsavedProjectFile(target.environmentId, target.cwd, target.relativePath);
+const asksBeforeLeaving = () =>
+  !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
 
 // The editor and rendered-markdown surfaces are different component types, so
 // switching between them unmounts one session holder and mounts another.
@@ -162,6 +162,44 @@ describe("file save sessions in React", () => {
       "- jam",
     ]);
     expect(onPendingChange).toHaveBeenLastCalledWith("README.md", false);
+  });
+
+  it("saves and asks before the page closes only while typed text is not on disk", async () => {
+    runAtomCommand
+      .mockReset()
+      .mockResolvedValue(AsyncResult.failure(Cause.fail("permission denied")));
+    await using _screen = await render(<EditorSurface />, { router: false });
+    using _timers = fakeTimers();
+    expect(asksBeforeLeaving()).toBe(false);
+
+    edit("read, mine", "read");
+    expect(asksBeforeLeaving()).toBe(true);
+    expect(runAtomCommand).toHaveBeenCalledOnce();
+    await vi.runAllTimersAsync();
+    expect(asksBeforeLeaving()).toBe(true);
+    await vi.runAllTimersAsync();
+
+    // Taken back to the text on disk.
+    edit("read", "read, mine");
+    expect(asksBeforeLeaving()).toBe(false);
+    await vi.runAllTimersAsync();
+
+    // Taken back while the save of the edit runs, which can still reach the file.
+    const save = Promise.withResolvers<unknown>();
+    runAtomCommand.mockReturnValueOnce(save.promise);
+    edit("read, mine", "read");
+    expect(asksBeforeLeaving()).toBe(true);
+    edit("read", "read, mine");
+    expect(asksBeforeLeaving()).toBe(true);
+    save.resolve(AsyncResult.failure(Cause.fail("permission denied")));
+    await vi.runAllTimersAsync();
+    expect(asksBeforeLeaving()).toBe(false);
+    await vi.runAllTimersAsync();
+
+    runAtomCommand.mockResolvedValue(AsyncResult.success(undefined));
+    edit("read, mine again", "read");
+    await vi.runAllTimersAsync();
+    expect(asksBeforeLeaving()).toBe(false);
   });
 
   it("never writes over a change from outside until the person chooses", async () => {

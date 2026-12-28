@@ -1,9 +1,6 @@
-import {
-  ChatAttachmentId,
-  ThreadId,
-  type GroupChatInput,
-  type GroupChatMessage,
-} from "@t3tools/contracts";
+import { ChatAttachmentId } from "@t3tools/contracts/chatAttachment";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type GroupChatInput, type GroupChatMessage } from "@t3tools/contracts/groupChat";
 import { createRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";

@@ -4,17 +4,13 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
   DEFAULT_GROUP_COORDINATION,
-  ChatAttachmentId,
-  TurnItemId,
-  MessageId,
-  RunAttemptId,
-  ThreadId,
-  type ChatAttachment,
   type GroupChatInput,
   type GroupWorkChange,
   type GroupWork,
   type GroupWorkItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/groupChat";
+import { ChatAttachmentId, type ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { TurnItemId, MessageId, RunAttemptId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Layer from "effect/Layer";
 import * as Effect from "effect/Effect";

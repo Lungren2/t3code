@@ -1,4 +1,4 @@
-import type { TurnExample } from "@t3tools/contracts";
+import { type TurnExample } from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
 import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";

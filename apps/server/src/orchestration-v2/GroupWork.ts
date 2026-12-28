@@ -6,9 +6,9 @@ import {
   GroupWork,
   GroupWorkChange,
   type GroupWorkItem,
-  type ThreadId,
   groupChatKey,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/groupChat";
+import { type ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";

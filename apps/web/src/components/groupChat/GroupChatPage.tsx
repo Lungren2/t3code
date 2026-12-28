@@ -6,9 +6,8 @@ import {
   type GroupChatResult,
   type GroupChatInput,
   type GroupChatMessage,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/groupChat";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 import { UsersIcon, InboxIcon, ArrowUpRightIcon } from "lucide-react";

@@ -1,4 +1,5 @@
-import type { EnvironmentId, GroupChatMessage } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type GroupChatMessage } from "@t3tools/contracts/groupChat";
 import { useGT } from "gt-react";
 import { ZoomInIcon } from "lucide-react";
 import { useState } from "react";

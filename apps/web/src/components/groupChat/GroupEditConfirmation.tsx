@@ -1,4 +1,4 @@
-import type { GroupChatEditPreview } from "@t3tools/contracts";
+import { type GroupChatEditPreview } from "@t3tools/contracts/groupChat";
 import { part, plural, T, useGT } from "gt-react";
 import {
   AlertDialog,

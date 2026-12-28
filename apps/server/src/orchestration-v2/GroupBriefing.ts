@@ -1,12 +1,11 @@
 import {
   DEFAULT_TEXT_GENERATION_MODEL,
   PREFERRED_DEFAULT_CODEX_MODELS,
-  type GroupChatInput,
-  type GroupChatMessage,
-  ModelSelection,
-  ProjectId,
-  resolveTextGenerationSelectionEnabled,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/model";
+import { type GroupChatInput, type GroupChatMessage } from "@t3tools/contracts/groupChat";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cache from "effect/Cache";
 import * as Effect from "effect/Effect";

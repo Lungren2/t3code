@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeNet from "node:net";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { EnvironmentId, ScheduledTaskId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ScheduledTaskId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { assert, it } from "@effect/vitest";
 import { browserGrant, browserTurnAllowed, openBrowserAccessHost } from "./CodexBrowserAccess.ts";
 

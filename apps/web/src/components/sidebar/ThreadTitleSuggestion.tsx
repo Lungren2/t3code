@@ -1,4 +1,5 @@
-import type { ScopedThreadRef, ThreadTitlePolicy } from "@t3tools/contracts";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type ThreadTitlePolicy } from "@t3tools/contracts/threadTitle";
 import { T, useGT } from "gt-react";
 import { LightbulbIcon } from "lucide-react";
 import { useState } from "react";

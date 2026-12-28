@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { ThreadId, type GroupChatMessage } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { type GroupChatMessage } from "@t3tools/contracts/groupChat";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";

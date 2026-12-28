@@ -1,4 +1,5 @@
-import type { EnvironmentId, GroupChatMessage, GroupVoiceNote } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type GroupChatMessage, type GroupVoiceNote } from "@t3tools/contracts/groupChat";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { HeadphonesIcon, PauseIcon, PlayIcon, RotateCcwIcon, XIcon } from "lucide-react";

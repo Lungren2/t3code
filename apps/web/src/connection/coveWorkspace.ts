@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import * as Schema from "effect/Schema";
-import type { CoveRoom, ScopedThreadRef } from "@t3tools/contracts";
+import { type CoveRoom } from "@t3tools/contracts/cove";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   getLocalStorageItem,
   removeLocalStorageItem,

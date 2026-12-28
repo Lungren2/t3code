@@ -1,14 +1,10 @@
 import { useState } from "react";
 import { T, useGT, useMessages } from "gt-react";
-import {
-  AuthSettingsWriteScope,
-  AuthProvidersManageScope,
-  resolveProjectProviderInstanceEnabled,
-  type ServerProvider,
-  type UsageLimitSourceSnapshots,
-  type EnvironmentId,
-  type ProjectId,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope, AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
+import { type ServerProvider } from "@t3tools/contracts/server";
+import { type UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   chooseCodexAccount,
   codexPoolAccounts,

@@ -1,19 +1,19 @@
+import { useRef } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   GROUP_CHAT_MESSAGE_MAX_CHARS,
   GROUP_CHAT_MAX_INLINE_MENTIONS,
-  type ChatImageAttachment,
-  type EnvironmentId,
   type GroupChatEditPreview,
   type GroupChatRoom,
   type GroupChatInput,
   type GroupChatMessage,
-  type ThreadId,
   groupChatKey,
   groupPinStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/groupChat";
+import { type ChatImageAttachment } from "@t3tools/contracts/chatAttachment";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isInsideMarkdownCode } from "@t3tools/shared/composerContextReferences";
 import { T, useGT, useMessages } from "gt-react";
@@ -273,6 +273,7 @@ export function GroupComposer({
   });
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const groupFormRef = useRef<HTMLFormElement>(null);
   const [dismissed, setDismissed] = useState(false);
   const [cursor, setCursor] = useState<number | null>(null);
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
@@ -782,6 +783,7 @@ export function GroupComposer({
     ) : null;
   const form = (
     <ComposerSurface.Form
+      ref={groupFormRef}
       id={shortcut ? undefined : "group-message"}
       onSubmit={(event) => {
         event.preventDefault();
@@ -903,6 +905,8 @@ export function GroupComposer({
             </AnimatePresence>
             <DeferredComposerCommandMenuLayer open={items.length > 0} anchor={anchor}>
               <ComposerCommandMenu
+                composerFormRef={groupFormRef}
+                onDismiss={() => setDismissed(true)}
                 listId={listId}
                 listLabel={command || slash ? gt`Commands` : gt`Mention a thread to notify it now`}
                 items={items}

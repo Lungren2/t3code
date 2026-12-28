@@ -1,11 +1,11 @@
+import { groupChatKey } from "@t3tools/contracts/groupChat";
 import {
-  groupChatKey,
   type MessageId,
   type ProjectId,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type RunAttemptId,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";

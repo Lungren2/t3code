@@ -4,7 +4,11 @@ import type {
 } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { isListedThreadLineage, sameThreadGroup, type ThreadGroup } from "@t3tools/contracts";
+import {
+  isListedThreadLineage,
+  sameThreadGroup,
+  type ThreadGroup,
+} from "@t3tools/contracts/orchestrationV2";
 import { useGT } from "gt-react";
 import {
   ArrowUpIcon,

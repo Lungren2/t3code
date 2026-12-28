@@ -1,9 +1,9 @@
 import {
   type OrchestrationV2AppThread,
   type OrchestrationV2Run,
-  type RunId,
-  threadTitlePolicyOf,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { type RunId } from "@t3tools/contracts/baseSchemas";
+import { threadTitlePolicyOf } from "@t3tools/contracts/threadTitle";
 import { derive } from "@t3tools/provider-core/server/IdAllocator";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

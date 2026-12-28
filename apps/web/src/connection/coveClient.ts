@@ -1,4 +1,4 @@
-import type { CoveAction, CoveResult } from "@t3tools/contracts";
+import { type CoveAction, type CoveResult } from "@t3tools/contracts/cove";
 
 export type CoveDevice = {
   endpoint: string;

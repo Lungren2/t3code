@@ -1,4 +1,6 @@
-import { groupChatKey, OrchestratorMcpFailure, type ThreadId } from "@t3tools/contracts";
+import { groupChatKey } from "@t3tools/contracts/groupChat";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import { type ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 

@@ -3,7 +3,7 @@ import {
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
   AuthOrchestrationOperateScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import { useGT } from "gt-react";
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { useEffect } from "react";

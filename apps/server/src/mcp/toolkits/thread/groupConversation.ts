@@ -1,4 +1,4 @@
-import { GroupChatMessage, groupChatKey, type GroupChatRoom } from "@t3tools/contracts";
+import { GroupChatMessage, groupChatKey, type GroupChatRoom } from "@t3tools/contracts/groupChat";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";

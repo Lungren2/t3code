@@ -1,5 +1,5 @@
 import { useMessages } from "gt-react";
-import { type ReactNode } from "react";
+import { createContext, type ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import {
@@ -59,6 +59,9 @@ export function userMessageBubbleClass({ filled = true, padded = true } = {}) {
     padded && "p-3",
   );
 }
+
+/** How headings name the thread owner's messages. Unset, the reader is the owner: "You". */
+export const OwnerMessageAuthorContext = createContext<string | undefined>(undefined);
 
 export function MessageAuthorHeading({ children }: { children: string }) {
   return <h3 className="sr-only select-none">{children}</h3>;

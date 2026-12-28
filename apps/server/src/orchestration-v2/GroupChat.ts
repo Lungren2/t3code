@@ -6,24 +6,28 @@ import {
   CommandId,
   MessageId,
   ThreadId,
+  type TurnItemId,
+  type ProjectId,
+  type RunAttemptId,
+  type RunId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   GroupChatError,
   GroupChatMessage,
   type GroupMessageOutput,
-  type TurnItemId,
-  ChatImageAttachment,
   GROUP_CHAT_MESSAGE_MAX_CHARS,
   type GroupVoiceNote,
   type GroupChatInlineMention,
   type GroupChatInput,
   type GroupChatRoom,
   type GroupChatResult,
-  type ProjectId,
-  type RunAttemptId,
-  type RunId,
   groupChatKey,
   groupPinStatus,
+} from "@t3tools/contracts/groupChat";
+import {
+  ChatImageAttachment,
   isProviderSendTurnSupportedImageMimeType,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/chatAttachment";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

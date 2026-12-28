@@ -1,9 +1,7 @@
-import {
-  GroupChatMessage,
-  type ModelSelection,
-  type ProjectId,
-  PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
-} from "@t3tools/contracts";
+import { GroupChatMessage } from "@t3tools/contracts/groupChat";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { type ProjectId } from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

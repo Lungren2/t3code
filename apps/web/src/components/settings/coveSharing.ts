@@ -1,9 +1,6 @@
 import { useGT } from "gt-react";
-import {
-  AuthOrchestrationOperateScope,
-  coveRepoPattern,
-  type CoveSubject,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { coveRepoPattern, type CoveSubject } from "@t3tools/contracts/cove";
 import { readEnvironmentScope } from "../../state/session";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { coveRepo } from "./coveTranscript";

@@ -4,8 +4,8 @@ import {
   ProjectEditFileError,
   type ProjectEditFileInput,
   type ProjectEditFileResult,
-  resolveTextGenerationSelectionEnabled,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/project";
+import { resolveTextGenerationSelectionEnabled } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

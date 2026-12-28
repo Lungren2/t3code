@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT } from "gt-react";
 import { FileCode2Icon, XIcon } from "lucide-react";
 import { lazy, Suspense, useState, type ComponentProps } from "react";
