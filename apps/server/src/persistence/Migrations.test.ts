@@ -230,7 +230,7 @@ describe("runMigrations", () => {
   );
 });
 
-// The npm launcher reads the highest migration id from these file names.
+// The launcher counts numbered files, even when their source IDs overlap.
 it.effect("registers every migration file", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -241,8 +241,12 @@ it.effect("registers every migration file", () =>
       return match ? [[Number(match[1]), match[2]] as const] : [];
     });
     assert.deepStrictEqual(
-      files.toSorted(([a], [b]) => a - b),
-      migrationManifest,
+      migrationManifest.map(([id]) => id),
+      files.map((_, i) => i + 1),
+    );
+    assert.deepStrictEqual(
+      files.map(([, name]) => name).sort(),
+      migrationManifest.map(([, name]) => name).sort(),
     );
   }).pipe(Effect.provide(NodeServices.layer)),
 );

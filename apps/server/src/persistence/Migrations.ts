@@ -1,3 +1,4 @@
+import { coveMigrations, upstreamExecutionId } from "./CoveMigrations.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Migrator from "effect/sql/Migrator";
 import * as Effect from "effect/Effect";
@@ -16,7 +17,7 @@ import {
   reconcileV2PreviewMigration,
 } from "./reconcileV2PreviewMigration.ts";
 
-const migrationEntries = [
+const upstreamMigrations = [
   [1, "OrchestrationEvents", () => import("./Migrations/001_OrchestrationEvents.ts")],
   [
     2,
@@ -405,84 +406,79 @@ const migrationEntries = [
     () => import("./Migrations/134_RefreshLinkLabelSearchText.ts"),
   ],
   [135, "ScheduledTaskGateScript", () => import("./Migrations/135_ScheduledTaskGateScript.ts")],
-  [136, "GroupChat", () => import("./Migrations/136_GroupChat.ts")],
-  [137, "GroupChatReceipts", () => import("./Migrations/137_GroupChatReceipts.ts")],
-  [138, "GroupChatPreviews", () => import("./Migrations/138_GroupChatPreviews.ts")],
-  [139, "GroupChatAttention", () => import("./Migrations/139_GroupChatAttention.ts")],
-  [140, "GroupChatRewind", () => import("./Migrations/140_GroupChatRewind.ts")],
-  [141, "GroupChatReads", () => import("./Migrations/141_GroupChatReads.ts")],
-  [142, "GroupWork", () => import("./Migrations/142_GroupWork.ts")],
-  [143, "GroupActivationBudget", () => import("./Migrations/143_GroupActivationBudget.ts")],
-  [144, "GroupCoordination", () => import("./Migrations/144_GroupCoordination.ts")],
-  [145, "ChatFavorites", () => import("./Migrations/145_ChatFavorites.ts")],
-  [146, "GroupPin", () => import("./Migrations/146_GroupPin.ts")],
   [
-    147,
+    136,
     "DropUnusedNodeAndTurnItemIndexes",
     () => import("./Migrations/147_DropUnusedNodeAndTurnItemIndexes.ts"),
   ],
-  [148, "EffectClaimIndex", () => import("./Migrations/148_EffectClaimIndex.ts")],
+  [137, "EffectClaimIndex", () => import("./Migrations/148_EffectClaimIndex.ts")],
   [
-    149,
+    138,
     "ActiveShellIndexDelegatedFrom",
     () => import("./Migrations/149_ActiveShellIndexDelegatedFrom.ts"),
   ],
   [
-    150,
+    139,
     "TurnItemFoldPlanningIndexes",
     () => import("./Migrations/150_TurnItemFoldPlanningIndexes.ts"),
   ],
-  [151, "LimitRecoveryWakeIndex", () => import("./Migrations/151_LimitRecoveryWakeIndex.ts")],
-  [152, "PendingHandoffIndex", () => import("./Migrations/152_PendingHandoffIndex.ts")],
-  [153, "ThreadWorktreeLookupIndex", () => import("./Migrations/153_ThreadWorktreeLookupIndex.ts")],
-  [154, "IssueThreadIndex", () => import("./Migrations/154_IssueThreadIndex.ts")],
-  [155, "ScheduledTaskSendMode", () => import("./Migrations/155_ScheduledTaskSendMode.ts")],
+  [140, "LimitRecoveryWakeIndex", () => import("./Migrations/151_LimitRecoveryWakeIndex.ts")],
+  [141, "PendingHandoffIndex", () => import("./Migrations/152_PendingHandoffIndex.ts")],
+  [142, "ThreadWorktreeLookupIndex", () => import("./Migrations/153_ThreadWorktreeLookupIndex.ts")],
+  [143, "IssueThreadIndex", () => import("./Migrations/154_IssueThreadIndex.ts")],
+  [144, "ScheduledTaskSendMode", () => import("./Migrations/155_ScheduledTaskSendMode.ts")],
   [
-    156,
+    145,
     "SubagentResultTransferIndex",
     () => import("./Migrations/156_SubagentResultTransferIndex.ts"),
   ],
-  [157, "EffectOutboxPruneIndex", () => import("./Migrations/157_EffectOutboxPruneIndex.ts")],
-  [158, "WorkflowStepThreadIndex", () => import("./Migrations/158_WorkflowStepThreadIndex.ts")],
-  [159, "HomeWidgets", () => import("./Migrations/159_HomeWidgets.ts")],
+  [146, "EffectOutboxPruneIndex", () => import("./Migrations/157_EffectOutboxPruneIndex.ts")],
+  [147, "WorkflowStepThreadIndex", () => import("./Migrations/158_WorkflowStepThreadIndex.ts")],
+  [148, "HomeWidgets", () => import("./Migrations/159_HomeWidgets.ts")],
   [
-    160,
+    149,
     "HomeWidgetInlineWorkOutput",
     () => import("./Migrations/160_HomeWidgetInlineWorkOutput.ts"),
   ],
-  [161, "ActiveThreadGroupIndex", () => import("./Migrations/161_ActiveThreadGroupIndex.ts")],
-  [162, "WebhookTaskDueIndex", () => import("./Migrations/162_WebhookTaskDueIndex.ts")],
-  [163, "GuestShareLookupIndex", () => import("./Migrations/163_GuestShareLookupIndex.ts")],
-  [164, "RunUpdatedEventIndex", () => import("./Migrations/164_RunUpdatedEventIndex.ts")],
+  [150, "ActiveThreadGroupIndex", () => import("./Migrations/161_ActiveThreadGroupIndex.ts")],
+  [151, "WebhookTaskDueIndex", () => import("./Migrations/162_WebhookTaskDueIndex.ts")],
+  [152, "GuestShareLookupIndex", () => import("./Migrations/163_GuestShareLookupIndex.ts")],
+  [153, "RunUpdatedEventIndex", () => import("./Migrations/164_RunUpdatedEventIndex.ts")],
   [
-    165,
+    154,
     "WorkflowRunsByWorkflowIndex",
     () => import("./Migrations/165_WorkflowRunsByWorkflowIndex.ts"),
   ],
-  [166, "WorkflowExpiryIndexes", () => import("./Migrations/166_WorkflowExpiryIndexes.ts")],
-  [167, "WorkflowRunningStepIndex", () => import("./Migrations/167_WorkflowRunningStepIndex.ts")],
-  [168, "FreshContextRunIndex", () => import("./Migrations/168_FreshContextRunIndex.ts")],
+  [155, "WorkflowExpiryIndexes", () => import("./Migrations/166_WorkflowExpiryIndexes.ts")],
+  [156, "WorkflowRunningStepIndex", () => import("./Migrations/167_WorkflowRunningStepIndex.ts")],
+  [157, "FreshContextRunIndex", () => import("./Migrations/168_FreshContextRunIndex.ts")],
   [
-    169,
+    158,
     "WorkflowRunsParentWaitIndex",
     () => import("./Migrations/169_WorkflowRunsParentWaitIndex.ts"),
   ],
-  [170, "LiveRunForkIndex", () => import("./Migrations/170_LiveRunForkIndex.ts")],
+  [159, "LiveRunForkIndex", () => import("./Migrations/170_LiveRunForkIndex.ts")],
   [
-    171,
+    160,
     "ProjectSettledThreadsIndex",
     () => import("./Migrations/171_ProjectSettledThreadsIndex.ts"),
   ],
-  [172, "GroupIntroductions", () => import("./Migrations/172_GroupIntroductions.ts")],
 ] as const;
+
+const migrationEntries = [
+  ...upstreamMigrations.map(([id, name, load]) => [upstreamExecutionId(id), name, load] as const),
+  ...coveMigrations,
+].sort(([a], [b]) => a - b);
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
 
 // Each of these scans or rewrites every turn item, event, or message: 150 took 38s on a 10 GB
 // database while the rest took milliseconds. Startup screens warn before these, so tag new ones.
-const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
-  60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 150, 160,
-]);
+const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set(
+  [60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 139, 149].map(
+    upstreamExecutionId,
+  ),
+);
 
 const makeMigrationLoader = (throughId?: number): Migrator.Loader<never> =>
   Effect.succeed(
