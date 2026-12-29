@@ -8,6 +8,7 @@ import { testWorkerLimit } from "./packages/shared/src/testing/workerLimit.ts";
 import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-allowlist.json" with { type: "json" };
 
 const TEST_EXCLUDE = [
+  "**/runtime/codex/**",
   "**/.repos/**",
   "**/.t3/**",
   "**/node_modules/**",
@@ -281,6 +282,7 @@ const EFFECT_RULES = {
 } as const;
 
 export const lintIgnorePatterns = [
+  "runtime/codex/**",
   ".repos",
   ".repos/**",
   "infra/task-cache/vendor/**",
@@ -399,6 +401,7 @@ export default defineConfig({
   },
   fmt: {
     ignorePatterns: [
+      "runtime/codex/**",
       ".repos/**",
       "infra/task-cache/vendor/**",
       // Macroscope requires one glob per line; Markdown formatting corrupts it.

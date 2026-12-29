@@ -24,8 +24,10 @@ const suites = [
 const read = (...args: string[]) =>
   git(".", ["--no-lazy-fetch", ...args]).pipe(Effect.map((out) => out.toString().trimEnd()));
 
+const covePaths = ["--", ".", ":(exclude)runtime/codex"];
+
 const paths = (base: string, tip: string) =>
-  read("diff", "--name-only", "-z", base, tip, "--").pipe(
+  read("diff", "--name-only", "-z", base, tip, ...covePaths).pipe(
     Effect.map((out) => new Set(out.split("\0").filter(Boolean))),
   );
 
@@ -42,7 +44,7 @@ export const upstreamCheck = Effect.fn("upstreamCheck")(function* (details: bool
   const base = yield* read("merge-base", head, upstream);
   const [counts, ours, theirs, existing, previous, incoming] = yield* Effect.all(
     [
-      read("rev-list", "--left-right", "--count", head + "..." + upstream),
+      read("rev-list", "--left-right", "--count", head + "..." + upstream, ...covePaths),
       paths(base, head),
       paths(base, upstream),
       migrations(head),
@@ -62,7 +64,10 @@ export const upstreamCheck = Effect.fn("upstreamCheck")(function* (details: bool
   invalid.push(...previous.slice(incoming.length));
   const lines = [
     `Committed HEAD ${head.slice(0, 10)} vs local upstream/main ${upstream.slice(0, 10)} (base ${base.slice(0, 10)})`,
-    ahead + " fork commits, " + behind + " upstream commits. No fetch or merge performed.",
+    ahead +
+      " fork commits touching Cove, " +
+      behind +
+      " upstream commits touching T3. No fetch or merge performed.",
     ours.size + " fork paths, " + shared.length + " also changed upstream (not a conflict count).",
     "Upstream migrations: " + added.length + " new; Cove execution head: " + existing.length,
   ];
