@@ -67,7 +67,7 @@
         },
         {
           "effort": "ultra",
-          "description": "Maximum reasoning with automatic task delegation"
+          "description": "Uses maximum reasoning and can delegate tasks automatically."
         },
         {
           "effort": "persistent",
