@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phase 2 · Stage kernel split</title>
+    <link rel="stylesheet" href="plan.css" />
+  </head>
+  <body>
+    <nav>
+      <a href="phase-1-worker-api.html">← Worker API</a><a href="index.html">Overview</a
+      ><a href="phase-2a-trace-envelope.html">Begin Phase 2A →</a>
+    </nav>
+    <h1>Phase 2 · Stage kernel split</h1>
+    <p class="lede">
+      The original Stage Kernel prototype proved the product path but grew to 2,020 additions across
+      24 files. The first trace-only rebuild then timed out three times after growing past 1,000
+      tracked additions. Rebuild from the accepted Phase 1 tree as six independently reviewed PR
+      slices.
+    </p>
+
+    <h2>Executable slices</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Slice</th>
+          <th>Single outcome</th>
+          <th>Hard boundary</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><a href="phase-2a-trace-envelope.html">2A · Trace substrate</a></td>
+          <td>Four slices: pure replay, prerequisite state, synced writer, then recovery.</td>
+          <td><code>codex-rollout-trace</code>; no worker lifecycle or runtime bounds.</td>
+        </tr>
+        <tr>
+          <td><a href="phase-2b-workflow-lifecycle.html">2B · Workflow lifecycle</a></td>
+          <td>Terminal-before-cleanup behavior and durable nested parentage.</td>
+          <td><code>codex-core</code> integration; consume 2A without changing its schema.</td>
+        </tr>
+        <tr>
+          <td><a href="phase-2c-runtime-bounds.html">2C · Runtime bounds</a></td>
+          <td>Every host-owned code-mode resource bound is enforced and proven.</td>
+          <td><code>code-mode</code>; no recovery, parentage, or TypeScript authoring.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Prototype evidence retained</h2>
+    <ul>
+      <li>
+        <code>workflow-runtime-02</code>: cleanup could wait forever, trace writes were best-effort,
+        and restart identity was not live.
+      </li>
+      <li>
+        <code>workflow-runtime-03</code>: default trace provisioning and parentage were absent.
+      </li>
+      <li>
+        <code>workflow-runtime-04</code>: child reload could recover live siblings, parentage was
+        not durable on resume, <code>stage_id</code> was unbounded, and live/bounds proof was
+        incomplete.
+      </li>
+      <li>
+        <code>workflow-runtime-05</code>: three implementation attempts exhausted the bounded
+        recovery budget; the runner replayed the failure without launching a fourth session. The
+        candidate tree exceeded the intended review boundary and is rejected.
+      </li>
+      <li>
+        <code>workflow-runtime-06</code>: 2A.1 passed both gates. The repaired 2A.2 behavior was
+        coherent, but its 1,160-line delta failed the explicit size gate and was split again.
+      </li>
+    </ul>
+
+    <p class="gate">
+      Each slice receives its own anchored baseline, bounded implementation/repair budget, journey
+      review, and code-quality review. A later slice cannot make an earlier slice pass.
+    </p>
+    <p class="gate stop">
+      <strong>Stop:</strong> do not resume or weaken the rejected prototype runs. Use them only as
+      evidence while rebuilding from the accepted Phase 1 tree.
+    </p>
+  </body>
+</html>
