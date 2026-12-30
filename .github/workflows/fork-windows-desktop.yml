@@ -77,10 +77,10 @@ jobs:
       - name: Measure advertised MCP context without model calls
         working-directory: evals
         run: vp run mcp-tool-use --context
-      - name: Exercise the two Codex routing fixtures offline
+      - name: Check Codex routing and private group updates offline
         working-directory: evals
         run: |
-          vp run mcp-tool-use --model gpt-6.3-astra --case codex-grouped-independent-investigations,codex-same-model-subagents-stay-native --samples 1 --dry-run > $null
+          vp run mcp-tool-use --model gpt-6.3-astra --case codex-grouped-independent-investigations,codex-same-model-subagents-stay-native,group-update-private-detail --samples 1 --dry-run > $null
       - name: Verify Cove interactions, writes and upgrades
         run: >-
           vp test run
