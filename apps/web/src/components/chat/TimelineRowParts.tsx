@@ -44,7 +44,9 @@ export function conversationBubbleClass(mine: boolean) {
   return cn(
     MESSAGE_BUBBLE_CLASS,
     "conversation-bubble w-fit px-3 py-1.5 text-sm text-group-ink shadow-sm",
-    mine ? "bg-group-outgoing" : "bg-group-incoming",
+    mine
+      ? "bg-group-outgoing [--code-block-backdrop:var(--color-group-outgoing)]"
+      : "bg-group-incoming [--code-block-backdrop:var(--color-group-incoming)]",
   );
 }
 export const ASSISTANT_MESSAGE_CLASS = cn(
@@ -55,7 +57,7 @@ export function userMessageBubbleClass({ filled = true, padded = true } = {}) {
   return cn(
     MESSAGE_BUBBLE_CLASS,
     "text-message-foreground",
-    filled && "bg-message",
+    filled && "bg-message [--code-block-backdrop:var(--message-surface)]",
     padded && "p-3",
   );
 }

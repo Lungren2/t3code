@@ -209,10 +209,10 @@ export function managedCapabilityDenial(
 }
 
 export const backgroundCompactionDescriptionFor = (providers: string) =>
-  msg`Prepare context while the agent works with ${{ providers }}. For OpenCode 2.3.1+, changes apply the next time T3 Code starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn.`;
+  msg`Compact threads in the background to avoid pauses (${{ providers }}).`;
 
 export const backgroundCompactionDescription = backgroundCompactionDescriptionFor(
-  "Codex, Claude, Pi, OpenCode 1.x",
+  "Codex, Claude, Pi, OpenCode",
 );
 
 const IDLE_COMPACTION_MODE_LABELS: Record<IdleCompactionMode | "default", string | Msg> = {
