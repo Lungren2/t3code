@@ -1981,8 +1981,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // and so does the top line, where hover controls narrow the title and would make it rewrap.
   const titleGrows = titleWraps && titleLine !== "top" && props.layout.keepLines.length === 0;
   const inFolderVariant = variant !== "card" && variant !== "slim";
-  // Folder rows draw their own title and merge other lines below it. Chat members
-  // have a dedicated second line instead; their metadata stays in the hover card.
+  // An outline row ends the line under its title with its pull request and provider icon.
+  const endsOutline = (token: SidebarRowToken) =>
+    variant === "outline" && (token.id === "pullRequest" || token.id === "agents");
   const withoutFolderItems = (tokens: ReadonlyArray<SidebarRowToken>) =>
     tokens.filter(
       // Folder rows show the time in their own slot.
@@ -1990,10 +1991,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         token.id !== "projectIcon" &&
         token.id !== "projectName" &&
         token.id !== "title" &&
-        token.id !== "time",
+        token.id !== "time" &&
+        !endsOutline(token),
     );
-  const endsOutline = (token: SidebarRowToken) =>
-    variant === "outline" && (token.id === "pullRequest" || token.id === "agents");
   const outlineEnd = (["pullRequest", "agents"] as const).flatMap((id) =>
     [...props.layout.top, ...props.layout.middle, ...props.layout.bottom].filter(
       (token) => endsOutline(token) && token.id === id,
@@ -2218,7 +2218,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 {profileBadge}
               </span>
             )}
-            {outline && shows("projectIcon") ? profileBadge : null}
+            {outline && !thread.group && shows("projectIcon") ? profileBadge : null}
             {draftIndicator}
             {title}
             {multiline && !outline ? titleLineItems : null}

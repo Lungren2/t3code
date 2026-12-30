@@ -73,3 +73,27 @@ it("keeps custom thread shortcuts working after the composer takes focus", async
   await userEvent.keyboard("{Meta>}1{/Meta}");
   expect(app.router.history.location.pathname).toBe(path(second.id));
 });
+
+it("expands and collapses a group with the arrows without opening its chat", async () => {
+  const group = { id: "studio", name: "Studio" };
+  const thread = { ...threadWithHistory("brief", 1), group };
+  using _environment = installFakeEnvironment([thread], {
+    settings: { threadGroupsEnabled: true },
+    acceptCommands: true,
+  });
+  await page.viewport(1400, 900);
+  const route = `/${ENVIRONMENT_ID}/${thread.id}`;
+  await using app = await openApp(route);
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+  const heading = page.getByRole("button").filter({ hasText: "Studio" });
+  await expect.element(heading).toHaveAttribute("aria-expanded", "false");
+  heading.element().focus();
+  await userEvent.keyboard("{ArrowRight}");
+  await expect.element(heading).toHaveAttribute("aria-expanded", "true");
+  expect(app.router.history.location.pathname).toBe(route);
+  await userEvent.keyboard("{ArrowLeft}");
+  await expect.element(heading).toHaveAttribute("aria-expanded", "false");
+  expect(app.router.history.location.pathname).toBe(route);
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(app.router.history.location.pathname).toBe("/group-chat"));
+});

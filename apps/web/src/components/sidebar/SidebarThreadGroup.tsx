@@ -401,9 +401,15 @@ export function SidebarThreadGroup(props: {
         }
         aria-expanded={!collapsed}
         aria-current={selected ? "page" : active && collapsed ? "location" : undefined}
-        onKeyDown={(event) => {
+        // The tree's capture listener otherwise clicks the row, which opens the chat.
+        onKeyDownCapture={(event) => {
           if (
             chat.enabled &&
+            !event.defaultPrevented &&
+            !event.nativeEvent.isComposing &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
             ((collapsed && event.key === "ArrowRight") || (!collapsed && event.key === "ArrowLeft"))
           ) {
             event.preventDefault();
