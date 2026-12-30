@@ -100,6 +100,7 @@ jobs:
               ($env:TARGET -and $env:TARGET -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9_-]*$')) { throw 'Invalid Cargo selection' }
           Initialize-CodexTests
           $selection = @('--locked', '--cargo-profile', 'dev-small', '-p', $env:PACKAGE)
+          if ($env:PACKAGE -eq 'codex-core') { $selection += @('--tool-config-file', "cove:$env:RUNNER_TEMP/cove-nextest.toml") }
           if ($env:TARGET) { $selection += @('--test', $env:TARGET) }
           if ($env:PACKAGE -eq 'codex-config-schema' -and !$env:TARGET) {
             just write-config-schema --locked --profile dev-small
@@ -189,7 +190,7 @@ jobs:
           foreach ($file in Get-ChildItem "$inputs/helpers/*.exe") {
             [Environment]::SetEnvironmentVariable("CARGO_BIN_EXE_$($file.BaseName)", $file.FullName, 'Process')
           }
-          just test --archive-file "$inputs/tests.tar.zst" --workspace-remap "$PWD" --partition hash:${{ matrix.shard }}/4 --test-threads 4
+          just test --tool-config-file "cove:$env:RUNNER_TEMP/cove-nextest.toml" --archive-file "$inputs/tests.tar.zst" --workspace-remap "$PWD" --partition hash:${{ matrix.shard }}/4 --test-threads 4
       - name: Save snapshot differences for review
         if: failure()
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f

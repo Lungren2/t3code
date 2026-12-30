@@ -115,6 +115,15 @@ function Initialize-CodexTests {
     & (Join-Path $bin 'just.exe') --version
     $env:Path = "$bin;$env:Path"
 
+    # This case carries over 2 MiB of tool metadata through three compaction attempts.
+    # It took 73s alone in dev-small. Reserve the worker and bound only that case.
+    @'
+[[profile.local.overrides]]
+filter = 'package(=codex-core) & test(=compact::tests::local_compaction_retries_preserve_instructions_and_tool_metadata::metadata_enabled)'
+threads-required = "num-test-threads"
+slow-timeout = { period = "1m", terminate-after = 2 }
+'@ | Set-Content -LiteralPath "$env:RUNNER_TEMP/cove-nextest.toml" -Encoding utf8
+
     # Elevated runners can default new SQLite journals to BUILTIN\Administrators.
     # Use the running user as creator-owner, just like a normal desktop. Keep all ACL checks.
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent([Security.Principal.TokenAccessLevels]'Query, AdjustDefault')
