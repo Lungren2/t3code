@@ -1,5 +1,7 @@
 # Development
 
+Working on the Cove fork? See [Cove and its Codex workspace](06_cove.md) before updating either upstream.
+
 ## First checkout
 
 Install [Vite+](https://viteplus.dev/guide/) (`vp` provides the pinned Node version from `package.json`):

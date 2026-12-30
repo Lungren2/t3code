@@ -116,6 +116,8 @@ Most code changes do not need an internal documentation change. Agents can read 
 
 ## Where code lives
 
+- In Cove, `runtime/codex/` is the Codex source, not a separate checkout. Paths in its instructions and plans (including `codex-rs/` and `sdk/`) are relative to that directory. Use [the fork runbook](docs/operations/06_cove.md) for upstream merges and hosted checks, not the standalone fork's push instructions.
+
 - `apps/server` - WebSocket, event-sourced orchestration (`Orchestrator` → `EventSink` → `EffectWorker`), providers, checkpointing. Read [02_effect-services.md](docs/internals/02_effect-services.md) and `.repos/effect/LLMS.md`.
 - `apps/web` - React/Vite UI. `apps/desktop` wraps it; `apps/mobile` is React Native; `apps/mobile-nitro` is the Nitro UI mobile client that will supersede it; `apps/marketing` is the site.
 - `packages/contracts` - Effect/Schema wire contracts plus small derived helpers. No heavy runtime logic.
