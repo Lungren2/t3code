@@ -8,7 +8,6 @@ import { testWorkerLimit } from "./packages/shared/src/testing/workerLimit.ts";
 import legacyMockSoupAllowlist from "./oxlint-plugin-t3code/legacy-mock-soup-allowlist.json" with { type: "json" };
 
 const TEST_EXCLUDE = [
-  "**/runtime/codex/**",
   "**/.repos/**",
   "**/.t3/**",
   "**/node_modules/**",
@@ -386,6 +385,7 @@ export default defineConfig({
                         ...TEST_EXCLUDE,
                         ...TEST_CONFIG_PACKAGES.map((dir) => `${dir}/**`),
                         "native/kde-snap-shot/**",
+                        "runtime/codex/**",
                       ],
                     },
                   },
