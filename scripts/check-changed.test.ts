@@ -82,6 +82,15 @@ describe("check:changed", () => {
       }),
   );
 
+  it("leaves the nested Codex workspace to the Windows pipeline, even on a mixed edit", () => {
+    const packages = readWorkspace();
+    const runtime = ["runtime/codex/package.json", "runtime/codex/codex-rs/core/src/lib.rs"];
+    const app = ["apps/server/src/provider/CodexProvider.ts"];
+    assert.deepEqual(decide(runtime, packages, false).affected, []);
+    assert.deepEqual(decide([...app, ...runtime], packages, false), decide(app, packages, false));
+    assert.isTrue(decide(["runtime/other/package.json"], packages, false).outputs.test_web);
+  });
+
   it("opens the built desktop app only for startup, settlement, and sidebar changes", () => {
     const packages = readWorkspace();
     const launches = (file: string) => decide([file], packages, false).outputs.desktop_launch;
@@ -265,6 +274,14 @@ function launcherFixture() {
     },
   };
 }
+
+it("does not format or run tests from the nested workspace", () => {
+  using project = launcherFixture();
+  project.write("runtime/codex/example.test.ts", "throw new Error();");
+  const result = project.run();
+  assert.strictEqual(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(project.calls(), []);
+});
 
 it("invalidates cached checks for same-size tracked binary edits", () => {
   using project = launcherFixture();

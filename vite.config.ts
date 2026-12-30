@@ -281,6 +281,7 @@ const EFFECT_RULES = {
 } as const;
 
 export const lintIgnorePatterns = [
+  "runtime/codex/**",
   ".repos",
   ".repos/**",
   "infra/task-cache/vendor/**",
@@ -384,6 +385,7 @@ export default defineConfig({
                         ...TEST_EXCLUDE,
                         ...TEST_CONFIG_PACKAGES.map((dir) => `${dir}/**`),
                         "native/kde-snap-shot/**",
+                        "runtime/codex/**",
                       ],
                     },
                   },
@@ -399,6 +401,7 @@ export default defineConfig({
   },
   fmt: {
     ignorePatterns: [
+      "runtime/codex/**",
       ".repos/**",
       "infra/task-cache/vendor/**",
       // Macroscope requires one glob per line; Markdown formatting corrupts it.

@@ -6,6 +6,8 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 
 const INERT = [
+  // The Windows pipeline keys and tests the imported workspace separately.
+  /^runtime\/codex\//,
   /^docs\//,
   /^\.(agents|cursor|vscode|devcontainer|macroscope|repos)\//,
   /^[^/]+\.md$/,

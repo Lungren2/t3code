@@ -48,6 +48,8 @@ import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
 import { vitePlusCommand } from "./check-changed-command.ts";
 
 const GiB = 1024 ** 3;
+// The subtree has its own Cargo and JS workspaces, including files named like Cove tests.
+const covePaths = ["--", ".", ":(exclude)runtime/codex"];
 
 // A typecheck or test step can take several cores and gigabytes of memory, so
 // allow one step per two cores and per 6 GiB of available memory.
@@ -254,7 +256,7 @@ export const ignoredCheckInputs = Effect.fn("checkChanged.ignoredCheckInputs")(f
   const ignored = ["--others", "--ignored", "--exclude-standard"];
   // `--directory` hides a directory where the index has a file; `-k` lists those.
   const [listed, replaced] = yield* Effect.all(
-    [list([...ignored, "--directory"]), list(["-k", "--directory"])],
+    [list([...ignored, "--directory", ...covePaths]), list(["-k", "--directory", ...covePaths])],
     { concurrency: 2 },
   );
   const entries = [...new Set([...listed, ...replaced])].sort();
@@ -297,7 +299,9 @@ export const comparisonBase = Effect.fn("checkChanged.comparisonBase")(function*
       Effect.orElseSucceed(() => undefined),
     );
     if (!base) continue;
-    const ahead = Number((yield* git(root, ["rev-list", "--count", base + "..HEAD"])).toString());
+    const ahead = Number(
+      (yield* git(root, ["rev-list", "--count", base + "..HEAD", ...covePaths])).toString(),
+    );
     if (!closest || ahead < closest.ahead) closest = { ref, base, ahead };
     // A zero distance is optimal; later ties never replace the first candidate.
     if (ahead === 0) break;
@@ -379,15 +383,19 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
 
   const { ref, base } = yield* comparisonBase(root, input.ref);
   // --no-renames lists a rename as its old and new path, as CI does.
-  const changedFiles = gitPaths(root, "diff", ["--name-only", "--no-renames", base, "--"]);
-  const untrackedFiles = gitPaths(root, "ls-files", ["--others", "--exclude-standard"]);
+  const changedFiles = gitPaths(root, "diff", ["--name-only", "--no-renames", base, ...covePaths]);
+  const untrackedFiles = gitPaths(root, "ls-files", [
+    "--others",
+    "--exclude-standard",
+    ...covePaths,
+  ]);
   const listChangedFiles = Effect.gen(function* () {
     return [...new Set([...(yield* changedFiles), ...(yield* untrackedFiles)])].sort();
   });
   let files = yield* listChangedFiles;
 
   if (files.length === 0) {
-    yield* Console.log(`check:changed: no changes since ${base.slice(0, 12)} (${ref}).`);
+    yield* Console.log(`check:changed: no Cove changes since ${base.slice(0, 12)} (${ref}).`);
     return true;
   }
   yield* Console.log(`check:changed: ${files.length} files since ${base.slice(0, 12)} (${ref})`);
@@ -413,7 +421,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     return hash.digest("hex");
   });
   const inputSnapshot = Effect.gen(function* () {
-    const flags = ["--no-renames", "--no-ext-diff", "--no-textconv", base, "--"];
+    const flags = ["--no-renames", "--no-ext-diff", "--no-textconv", base, ...covePaths];
     const raw = yield* git(root, ["diff", "--raw", "-z", "--no-abbrev", ...flags]);
     // `-z` output is "<meta>\0<path>\0" per file, so splitting leaves one trailing "".
     const records = raw.toString().split("\0");
@@ -513,7 +521,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
         snapshot = yield* inputSnapshot;
         files = yield* listChangedFiles;
         if (files.length === 0) {
-          yield* Console.log(`check:changed: no changes since ${base.slice(0, 12)} (${ref}).`);
+          yield* Console.log(`check:changed: no Cove changes since ${base.slice(0, 12)} (${ref}).`);
           return true;
         }
       } else {
