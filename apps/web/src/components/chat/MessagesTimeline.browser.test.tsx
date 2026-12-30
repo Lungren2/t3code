@@ -1519,9 +1519,9 @@ describe("MessagesTimeline messages", () => {
       return rows[0];
     };
     const visibleBottom = () => viewport.getBoundingClientRect().bottom - composerOverlayHeight;
-    await act(() => {
-      void props.listRef.current!.scrollToIndex({ index: 6, animated: false });
-    });
+    // Even an instant jump can remeasure earlier rows and change scrollTop. Finish
+    // it before measuring the effect of toggling the output.
+    await props.listRef.current!.scrollToIndex({ index: 6, animated: false });
     if (mode === "at-end") {
       await act(() => {
         void props.listRef.current!.scrollToEnd({ animated: false });
