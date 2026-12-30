@@ -102,3 +102,46 @@ function Install-CodexRuntime([string] $ArtifactId, [string] $ExpectedDigest) {
     "digest=$($info.digest)" >> $env:GITHUB_OUTPUT
     Write-Host "Verified $ArtifactId $($info.digest) from $($manifest.producer) for $key"
 }
+
+function Initialize-CodexTests {
+    # Windows runners do not reliably have unzip for install-action's just archive.
+    $archive = Join-Path $env:RUNNER_TEMP 'just.zip'
+    $bin = Join-Path $env:RUNNER_TEMP 'just-bin'
+    Invoke-WebRequest 'https://github.com/casey/just/releases/download/1.51.0/just-1.51.0-x86_64-pc-windows-msvc.zip' -OutFile $archive
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '09d1138b6845e73f04bff5e26be3f57663bddca25e36fe6241d28a5aa310b64e') {
+      throw 'Unexpected just archive checksum'
+    }
+    Expand-Archive -LiteralPath $archive -DestinationPath $bin
+    & (Join-Path $bin 'just.exe') --version
+    $env:Path = "$bin;$env:Path"
+
+    # Elevated runners can default new SQLite journals to BUILTIN\Administrators.
+    # Use the running user as creator-owner, just like a normal desktop. Keep all ACL checks.
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent([Security.Principal.TokenAccessLevels]'Query, AdjustDefault')
+    if (!$identity.Owner.Equals($identity.User)) {
+      Write-Host "Using the runner user rather than its group as default object owner"
+      Add-Type -TypeDefinition @'
+    using System;
+    using System.Runtime.InteropServices;
+    using System.Security.Principal;
+    public static class FixtureOwner {
+        [DllImport("advapi32.dll", SetLastError=true)]
+        private static extern bool SetTokenInformation(IntPtr token, int kind, ref IntPtr owner, int size);
+        public static void UseCurrentUser(WindowsIdentity identity) {
+            var sid = new byte[identity.User.BinaryLength];
+            identity.User.GetBinaryForm(sid, 0);
+            var pin = GCHandle.Alloc(sid, GCHandleType.Pinned);
+            try {
+                var owner = pin.AddrOfPinnedObject();
+                if (!SetTokenInformation(identity.Token, 4 /* TokenOwner */, ref owner, IntPtr.Size))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            } finally { pin.Free(); }
+        }
+    }
+'@
+      [FixtureOwner]::UseCurrentUser($identity)
+    }
+    $identity.Dispose()
+    # Elevated sandbox fixtures need an inheriting directory outside the runner user profile.
+    $env:TEMP = $env:TMP = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP "sandbox-fixtures")).FullName
+}
