@@ -1,0 +1,194 @@
+name: Windows subtree rehearsal
+run-name: Unsigned Cove from subtree · ${{ github.sha }}
+on:
+  push:
+    branches: [experiment/windows-subtree-20261230]
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  source:
+    if: github.repository == 'Lungren2/t3code'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tree: ${{ steps.select.outputs.tree }}
+      key: ${{ steps.select.outputs.key }}
+      producer: ${{ steps.select.outputs.producer }}
+      reuse: ${{ steps.select.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: .github/workflows
+      - name: Resolve the source, not the desktop release pin
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          workflow=.github/workflows/windows-subtree-trial.yml
+          tree=$(git rev-parse HEAD:runtime/codex)
+          recipe=$(git rev-parse "HEAD:$workflow")
+          key="windows-x64-dev-small-$tree-$recipe"
+          producer=$GITHUB_SHA
+          reuse=
+          # Only reuse a successful direct predecessor from this trial. A missing match is not a rebuild.
+          if [[ "$BEFORE" != 0000000000000000000000000000000000000000 ]] &&
+             [[ "$BEFORE" == "$(git rev-parse HEAD^)" ]] &&
+             git diff --quiet "$BEFORE" HEAD -- runtime/codex "$workflow"; then
+            producer=$BEFORE
+            api="repos/$GITHUB_REPOSITORY/actions"
+            prior=$(gh api "$api/artifacts?name=$key" | jq -ec --arg p "$producer" --arg branch "$GITHUB_REF_NAME" \
+              '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $p and .workflow_run.head_branch == $branch)] | first // error("no matching runtime")')
+            run=$(jq -r .workflow_run.id <<< "$prior")
+            gh api "$api/runs/$run" | jq -e --arg path "$workflow" --arg sha "$producer" \
+              '.path == $path and .head_sha == $sha and .event == "push" and .conclusion == "success"'
+            reuse=$(jq -r .id <<< "$prior")
+          fi
+          printf 'tree=%s\nkey=%s\nproducer=%s\nreuse=%s\n' "$tree" "$key" "$producer" "$reuse" | tee -a "$GITHUB_OUTPUT"
+
+  runtime:
+    needs: source
+    if: needs.source.outputs.reuse == ''
+    runs-on: windows-2025
+    timeout-minutes: 120
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      CARGO_HOME: D:\c
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "3"
+      CARGO_PROFILE_DEV_SMALL_CODEGEN_UNITS: "256"
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: src
+          persist-credentials: false
+          sparse-checkout: runtime/codex
+      - name: Use Codex's pinned compiler and V8 verifier
+        id: tools
+        env:
+          TREE: ${{ needs.source.outputs.tree }}
+        run: |
+          if ((git -C src rev-parse HEAD:runtime/codex) -cne $env:TREE) { throw 'Wrong subtree' }
+          $codex = (Resolve-Path src/runtime/codex).Path
+          $toolchain = Get-Content "$codex/codex-rs/rust-toolchain.toml" -Raw
+          if ($toolchain -notmatch 'channel\s*=\s*"([\d.]+)"') { throw 'Missing toolchain pin' }
+          "channel=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          # This composite action reads two paths relative to GITHUB_WORKSPACE, outside src/.
+          foreach ($name in '.github','third_party') {
+            New-Item -ItemType Junction -Path "$env:GITHUB_WORKSPACE/$name" -Target "$codex/$name" | Out-Null
+          }
+      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582
+        with:
+          toolchain: ${{ steps.tools.outputs.channel }}
+      - uses: ./src/runtime/codex/.github/actions/setup-rusty-v8
+        with:
+          target: x86_64-pc-windows-msvc
+      - name: Build all four Windows binaries from a clean target
+        working-directory: src/runtime/codex/codex-rs
+        env:
+          TREE: ${{ needs.source.outputs.tree }}
+          KEY: ${{ needs.source.outputs.key }}
+        run: |
+          $env:CARGO_TARGET_DIR = "$env:RUNNER_TEMP/cargo-target"
+          if (Test-Path $env:CARGO_TARGET_DIR) { throw 'Expected cold build' }
+          cargo build --locked --profile dev-small -p codex-cli -p codex-code-mode-host -p codex-windows-sandbox --bin codex --bin codex-code-mode-host --bin codex-command-runner --bin codex-windows-sandbox-setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code HEAD -- ..
+          if ($LASTEXITCODE) { throw 'Runtime sources changed during build' }
+          $dest = (New-Item -ItemType Directory "$env:RUNNER_TEMP/runtime").FullName
+          $files = @{}
+          foreach ($name in 'codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe') {
+            $file = "$env:CARGO_TARGET_DIR/dev-small/$name"
+            $files[$name] = (Get-FileHash -LiteralPath $file).Hash
+            Copy-Item -LiteralPath $file -Destination $dest
+          }
+          @{ tree=$env:TREE; key=$env:KEY; producer=$env:GITHUB_SHA; compiler=(rustc -V); files=$files } |
+            ConvertTo-Json | Tee-Object -FilePath "$dest/provenance.json"
+      - id: upload
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: ${{ needs.source.outputs.key }}
+          path: ${{ runner.temp }}/runtime/*
+          if-no-files-found: error
+          retention-days: 2
+
+  desktop:
+    needs: [source, runtime]
+    if: >-
+      !cancelled() && needs.source.result == 'success' &&
+      (needs.runtime.result == 'success' || (needs.runtime.result == 'skipped' && needs.source.outputs.reuse != ''))
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      T3CODE_DESKTOP_VERSION: 0.1.37-preview.20261230.${{ github.run_number }}
+      T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
+      T3CODE_DESKTOP_SIGNED: "false"
+      CODEX_DEV_DESKTOP_OTA: "false"
+      TREE: ${{ needs.source.outputs.tree }}
+      PRODUCER: ${{ needs.source.outputs.producer }}
+      ARTIFACT: ${{ needs.source.outputs.reuse || needs.runtime.outputs.artifact }}
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - name: Check archive provenance and reject the old release input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ needs.source.outputs.key }}
+        run: |
+          $endpoint = "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT"
+          $info = gh api $endpoint | ConvertFrom-Json
+          if ($LASTEXITCODE -or $info.expired -or $info.name -cne $env:KEY -or $info.workflow_run.head_sha -cne $env:PRODUCER -or $info.workflow_run.head_branch -cne $env:GITHUB_REF_NAME) { throw 'Wrong runtime producer' }
+          $zip = "$env:RUNNER_TEMP/runtime.zip"
+          gh api "$endpoint/zip" > $zip
+          if ($LASTEXITCODE) { throw 'No archive' }
+          $digest = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
+          if ("sha256:$digest" -cne $info.digest) { throw 'Archive digest mismatch' }
+          $files = @('codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe')
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            if (Compare-Object ($files + 'provenance.json') $archive.Entries.FullName -CaseSensitive) { throw 'Unexpected archive contents' }
+          } finally { $archive.Dispose() }
+          $src = "$env:RUNNER_TEMP/input"
+          Expand-Archive -LiteralPath $zip -DestinationPath $src
+          $proof = Get-Content "$src/provenance.json" -Raw | ConvertFrom-Json -AsHashTable
+          $actual = git rev-parse HEAD:runtime/codex
+          function MatchesSource($tree) { $tree -cmatch '^[0-9a-f]{40}$' -and $tree -ceq $actual }
+          $pin = (Get-Content .github/codex-dev-runtimes.json -Raw | ConvertFrom-Json).latest
+          $old = gh api "repos/Lungren2/codex/git/commits/$($pin.commit)" --jq .tree.sha
+          if ($LASTEXITCODE -or $old -cnotmatch '^[0-9a-f]{40}$' -or (MatchesSource $old)) { throw 'Stale source control failed' }
+          if (!(MatchesSource $proof.tree) -or $proof.tree -cne $env:TREE -or $proof.key -cne $env:KEY -or $proof.producer -cne $env:PRODUCER) { throw 'Unrelated runtime' }
+          $root = "$env:RUNNER_TEMP/desktop-codex"
+          $dest = (New-Item -ItemType Directory "$root/latest" -Force).FullName
+          "CODEX_DEV_RUNTIME_DIR=$root" >> $env:GITHUB_ENV
+          foreach ($name in $files) {
+            if ((Get-FileHash -LiteralPath "$src/$name").Hash -cne $proof.files[$name]) { throw "Bad $name" }
+            Copy-Item -LiteralPath "$src/$name" -Destination $dest
+          }
+          Set-Content -LiteralPath "$dest/revision.txt" -Value $env:PRODUCER -Encoding ascii
+          "Runtime $env:ARTIFACT · ZIP $digest · rejected $old · accepted $actual"
+          "ZIP_HASH=$digest" >> $env:GITHUB_ENV
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          cache: false
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - name: Package unsigned, unpacked Cove
+        run: vp run dist:desktop:artifact --platform win --target dir --arch x64 --output-dir release
+      - name: Prove the packaged runtime, app-server catalog and ephemeral text generation
+        run: node .github/scripts/subtree-pair.cjs
