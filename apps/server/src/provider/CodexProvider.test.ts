@@ -303,7 +303,7 @@ it("maps current Codex model capability fields", () => {
     ],
     supportedReasoningEfforts: [
       {
-        description: "Maximum reasoning",
+        description: "  Maximum reasoning  ",
         reasoningEffort: "super-high",
       },
     ],

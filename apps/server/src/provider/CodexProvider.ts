@@ -287,12 +287,15 @@ export function mapCodexModelCapabilities(model: CodexSchema.V2Model): ModelCapa
   const defaultEffort =
     codexDefaultReasoningEffortOverride(model.model) ?? model.defaultReasoningEffort;
   const reasoningOptions = model.supportedReasoningEfforts.map(
-    ({ reasoningEffort, description }) => ({
-      id: reasoningEffort,
-      label: reasoningEffortLabel(reasoningEffort),
-      ...(description.trim() ? { description: description.trim() } : {}),
-      ...(reasoningEffort === defaultEffort ? { isDefault: true } : {}),
-    }),
+    ({ reasoningEffort, description: rawDescription }) => {
+      const description = rawDescription.trim();
+      return {
+        id: reasoningEffort,
+        label: reasoningEffortLabel(reasoningEffort),
+        ...(description ? { description } : {}),
+        ...(reasoningEffort === defaultEffort ? { isDefault: true } : {}),
+      };
+    },
   );
   const defaultReasoning = reasoningOptions.find((option) => option.isDefault)?.id;
   const serviceTiers =
