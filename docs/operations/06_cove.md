@@ -5,7 +5,7 @@ Cove and its Windows Codex runtime have one source of truth: `Lungren2/t3code`. 
 ## Two workspaces, one commit
 
 - Use `vp` at the root for Cove. The root test runner, formatter, linter and changed-file checks exclude the imported workspace. They do not validate Rust.
-- In `runtime/codex/codex-rs`, use the pinned Rust toolchain and Codex's `just` commands. On Windows use **Windows Codex runtime** in Actions to run one Cargo package, optionally a single integration test binary. This does not create a distributable runtime. Use **Fork Windows desktop** for the full Windows gates.
+- In `runtime/codex/codex-rs`, use the pinned Rust toolchain and Codex's `just` commands. On Windows use **Windows Codex runtime** in Actions to run one Cargo package, optionally a single integration test binary. This does not create a distributable runtime. Use [Windows CI](07_cove_windows.md) for the full Windows gates.
 - The optional Codex TypeScript SDK has its own lockfile. From `runtime/codex`, run `pnpm install --filter @openai/codex-sdk --frozen-lockfile --ignore-scripts` and `pnpm --dir sdk/typescript run build` if you need those samples.
 - Git's root is **Cove**, even from a Codex subdirectory. Resolve Codex tooling inputs from `runtime/codex`, not the result of `git rev-parse --show-toplevel` alone. Check staged paths at the root. Do not use the historical standalone push or release instructions embedded in the import.
 

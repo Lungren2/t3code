@@ -1,5 +1,7 @@
 # Release Runbook
 
+For the Windows Cove fork, use the [Cove build and private draft procedure](07_cove_windows.md). The channels below are for upstream T3 Code.
+
 Unified release workflow: `.github/workflows/release.yml`. Beta is a product label, not a release channel—channels remain `stable` and `nightly` (plus `preview` for maintainer test builds). Changing the label strands macOS installs older than `keepMacAppName` in `DesktopUpdates.ts`: they are renamed and do not relaunch, so wait until few remain.
 
 ## Channels and triggers
