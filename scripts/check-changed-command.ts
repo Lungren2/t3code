@@ -16,3 +16,35 @@ export function vitePlusCommand(
   }
   return ["vp", [...args]];
 }
+
+export function formatCommands(
+  files: ReadonlyArray<string>,
+  mode: "check" | "write",
+  platform: NodeJS.Platform,
+) {
+  if (files.length === 0) return [];
+  const flags = [
+    "fmt",
+    ...(mode === "check" ? ["--check"] : []),
+    "--no-error-on-unmatched-pattern",
+  ];
+  if (platform !== "win32") return [[...flags, ...files]];
+
+  // CreateProcessW allows 32,767 UTF-16 units including the final NUL. Count the
+  // actual launcher and allow one separator (or NUL) and two quotes per path.
+  const [launcher, args] = vitePlusCommand(flags, platform);
+  const prefix = [launcher, ...args].reduce((n, arg) => n + arg.length + 3, 0);
+  const batches: Array<Array<string>> = [];
+  let batch: Array<string> | undefined;
+  let length = 0;
+  for (const file of files) {
+    if (!batch || length + file.length + 3 > 32_767) {
+      batch = [...flags];
+      batches.push(batch);
+      length = prefix;
+    }
+    batch.push(file);
+    length += file.length + 3;
+  }
+  return batches;
+}

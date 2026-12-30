@@ -45,7 +45,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { decide, readWorkspace } from "../.github/scripts/ci-changes.cjs";
-import { vitePlusCommand } from "./check-changed-command.ts";
+import { formatCommands, vitePlusCommand } from "./check-changed-command.ts";
 
 const GiB = 1024 ** 3;
 // The subtree has its own Cargo and JS workspaces, including files named like Cove tests.
@@ -514,7 +514,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     const initialPresent = yield* Effect.filter(files, (file) => fs.exists(inRoot(file)));
     if (initialPresent.length > 0) {
       const formatted = yield* runSteps(
-        [command("format", ["fmt", "--no-error-on-unmatched-pattern", ...initialPresent])],
+        formatCommands(initialPresent, "write", platform).map((args) => command("format", args)),
         { concurrency: 1, timeoutSeconds, compact: input.compact },
       );
       if (formatted.every((result) => result.outcome === "pass")) {
@@ -694,8 +694,8 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
   );
   const steps: Array<Step<never>> = [
     ...(runPatchCheck ? [{ name: "unused patches", run: checkPatches }] : []),
-    ...(preResults.length === 0 && present.length > 0
-      ? [command("format", ["fmt", "--check", "--no-error-on-unmatched-pattern", ...present])]
+    ...(preResults.length === 0
+      ? formatCommands(present, "check", platform).map((args) => command("format", args))
       : []),
     ...(code.length > 0 || affected.length > 0
       ? [
