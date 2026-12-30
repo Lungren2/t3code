@@ -948,6 +948,7 @@ const makeLaptop = (
       McpHttpServer.layerOrchestratorToolkit,
       McpHttpServer.layerThreadToolkit,
     ).pipe(
+      Layer.provide(DocumentText.layer),
       Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
       Layer.provideMerge(
         RemoteDelegation.layer.pipe(
