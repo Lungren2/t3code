@@ -163,7 +163,11 @@ jobs:
         run: |
           $version = (Get-Content -Raw .github/codex-dev-draft.version).Trim()
           if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Invalid desktop version' }
-          if ($env:EXPECTED_VERSION -and $env:EXPECTED_VERSION -cne $version) { throw 'Requested version does not match this commit' }
+          if ($env:EXPECTED_VERSION) {
+            if ($env:EXPECTED_VERSION -cne $version) { throw 'Requested version does not match this commit' }
+            $published = git ls-remote --refs --tags origin "refs/tags/v$version"
+            if ($LASTEXITCODE -or $published) { throw "Cannot confirm v$version is unused. Do not request signing." }
+          }
           if ($env:PREVIEW -eq 'true') {
             $version = "$version-preview.$([datetime]::UtcNow.ToString('yyyyMMdd')).$env:GITHUB_RUN_NUMBER"
           }

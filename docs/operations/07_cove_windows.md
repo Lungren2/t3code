@@ -15,7 +15,7 @@ A successful same-branch run with those exact inputs can supply its immutable ar
 ## Request a private draft
 
 1. Commit the next stable `X.Y.Z` in `.github/codex-dev-draft.version`. Verify and promote that change. A push, including a large upstream merge, cannot request signing.
-2. When authorized, the repository owner dispatches **Codex Dev - private Windows signing** on `main`, entering that exact version. It repeats the unsigned pipeline on the selected commit. The version, runtime artifact ID and archive SHA-256 must match.
+2. When authorized, the repository owner dispatches **Codex Dev - private Windows signing** on `main`, entering that exact version. It repeats the unsigned pipeline on the selected commit. A version with an existing release tag is refused before the approval step. The version, runtime artifact ID and archive SHA-256 must match.
 3. Review the full commit and preflight results before approving the protected `codex-dev-windows-signing` environment. Reject the request if the source or artifact is wrong. The signing job downloads the same verified input before loading the key. The installer and upgrade checks still run before it creates an unpublished draft.
 
 A draft is not permission to publish. Verify on an approved device before any separately authorized publication. Never reuse a published version for different bits, or point a preview at the stable updater.
