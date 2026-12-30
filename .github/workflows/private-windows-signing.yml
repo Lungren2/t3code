@@ -1,13 +1,14 @@
 name: Codex Dev - private Windows signing
 
-# To request a draft, commit a new stable X.Y.Z to this file on main.
-# Review the entire SHA before approving its deployment. Never publish.
+# Never gate the signer on a push path filter: large upstream imports can bypass it.
+# Preflight runs without signing privileges. Review the exact SHA before approving the environment.
 on:
-  # Retry the same unpublished version after a packaging fix on main.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [.github/codex-dev-draft.version]
+    inputs:
+      version:
+        description: Stable X.Y.Z already committed to .github/codex-dev-draft.version
+        required: true
+        type: string
 
 permissions: {}
 concurrency:
@@ -15,15 +16,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  draft:
+  preflight:
     if: >-
       github.repository == 'Lungren2/t3code' &&
       github.ref == 'refs/heads/main' &&
       github.actor_id == github.repository_owner_id &&
-      !github.event.created && !github.event.deleted && !github.event.forced
+      github.triggering_actor == github.repository_owner
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/fork-windows-desktop.yml
+    with:
+      signing_preflight: true
+      expected_version: ${{ inputs.version }}
+
+  draft:
+    needs: preflight
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Lungren2/t3code' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == github.repository_owner_id &&
+      github.triggering_actor == github.repository_owner
     environment: codex-dev-windows-signing
     permissions:
-      contents: write # gh release create --draft; no public workflow artifacts
+      actions: read
+      contents: write # Only the installer and update files enter the unpublished draft.
     runs-on: windows-2025
     timeout-minutes: 75
     defaults:
@@ -40,10 +58,11 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Validate draft request
         env:
+          REQUESTED_VERSION: ${{ inputs.version }}
           SIGNER_PIN: ${{ vars.CODEX_DEV_CERT_SHA256 }}
         run: |
           $version = (Get-Content -Raw -LiteralPath '.github/codex-dev-draft.version').Trim()
-          if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected stable X.Y.Z' }
+          if ($version -cne $env:REQUESTED_VERSION -or $version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected stable X.Y.Z' }
           if ($env:SIGNER_PIN -cnotmatch '^[A-F0-9]{64}$') { throw 'Missing certificate pin' }
           "EXPECTED_SHA256=$env:SIGNER_PIN" >> $env:GITHUB_ENV
           "T3CODE_DESKTOP_VERSION=$version" >> $env:GITHUB_ENV
@@ -59,27 +78,15 @@ jobs:
           apps/desktop/src/updates/DesktopUpdates.test.ts
           apps/server/src/provider/Drivers/CodexDriver.test.ts
           -t 'DesktopUpdates|Codex Dev runtime|Codex Dev OTA|signs Windows builds|omits update feeds'
-      - name: Verify the pinned Codex archive before accessing the signer
+      - name: Require the exact archive verified by the unsigned preflight
         env:
           GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.preflight.outputs.artifact }}
+          DIGEST: ${{ needs.preflight.outputs.digest }}
         run: |
-          $root = Join-Path $env:RUNNER_TEMP 'desktop-codex'
-          $files = @('codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe')
-          $pins = Get-Content -Raw .github/codex-dev-runtimes.json | ConvertFrom-Json
-          $channel = "latest"
-          $pin = $pins.$channel
-          if ($pin.commit -cnotmatch '^[0-9a-f]{40}$' -or $pin.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid pin' }
-          $zip = Join-Path $env:RUNNER_TEMP "$channel.zip"
-          gh release download $pins.inputs -R $env:GITHUB_REPOSITORY -p "$channel.zip" -O $zip
-          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $zip).Hash -ne $pin.sha256) { throw "Unverified $channel archive" }
-          $bundle = [IO.Compression.ZipFile]::OpenRead($zip)
-          try {
-            if (Compare-Object $files $bundle.Entries.FullName -CaseSensitive) { throw "Unexpected $channel archive contents" }
-          } finally { $bundle.Dispose() }
-          $dest = Join-Path $root $channel
-          Expand-Archive -LiteralPath $zip -DestinationPath $dest
-          Set-Content -LiteralPath (Join-Path $dest 'revision.txt') -Value $pin.commit -Encoding ascii
-          "CODEX_DEV_RUNTIME_DIR=$root" >> $env:GITHUB_ENV
+          if ($env:DIGEST -cnotmatch '^sha256:[a-f0-9]{64}$') { throw 'Missing verified runtime digest' }
+          . ./.github/scripts/windows-codex.ps1
+          Install-CodexRuntime -ArtifactId $env:ARTIFACT -ExpectedDigest $env:DIGEST
       - name: Load pinned non-exportable signer into the runner's personal store
         env:
           PFX_BASE64: ${{ secrets.CODEX_DEV_PFX_BASE64 }}
@@ -152,10 +159,9 @@ jobs:
           if ($legacy -and (Test-Path -LiteralPath $legacy)) { throw 'Upgrade left the old executable installed' }
           & ./verify-cove-signatures.ps1 -AppDirectory $dest
           $resources = Join-Path $dest 'resources'
-          $pins = Get-Content -Raw ../.github/codex-dev-runtimes.json | ConvertFrom-Json
           $channel = "latest"
           $runtime = Join-Path $resources "codex/$channel"
-          if ((Get-Content -Raw (Join-Path $runtime revision.txt)).Trim() -cne $pins.$channel.commit) { throw 'Incorrect runtime revision' }
+          if ((Get-Content -Raw (Join-Path $runtime revision.txt)).Trim() -cne $env:CODEX_RUNTIME_PRODUCER) { throw 'Incorrect runtime revision' }
           foreach ($binary in 'codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe') {
             if (!(Test-Path -LiteralPath (Join-Path $runtime $binary))) { throw "Missing runtime: $binary" }
           }

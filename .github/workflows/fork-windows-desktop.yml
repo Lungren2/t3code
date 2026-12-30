@@ -1,5 +1,20 @@
 name: Fork Windows desktop
 on:
+  push:
+    branches: [main, "integration/**", "sync/**"]
+  workflow_call:
+    inputs:
+      signing_preflight:
+        type: boolean
+        required: true
+      expected_version:
+        type: string
+        required: true
+    outputs:
+      artifact:
+        value: ${{ jobs.runtime.outputs.artifact }}
+      digest:
+        value: ${{ jobs.package.outputs.digest }}
   workflow_dispatch:
     inputs:
       signing_preflight:
@@ -8,43 +23,55 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read
+
 jobs:
+  runtime:
+    if: github.repository == 'Lungren2/t3code' && !github.event.deleted && github.ref_type == 'branch'
+    uses: ./.github/workflows/windows-codex.yml
+
   # The upstream install fixtures execute POSIX shell launchers and symlinks.
   posix-installation:
+    if: github.repository == 'Lungren2/t3code' && !github.event.deleted
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
+            !/runtime/codex/
           sparse-checkout-cone-mode: false
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
         with:
           node-version-file: package.json
           cache: false
           run-install: false
-      - run: vp install
+      - run: vp install --frozen-lockfile
       - run: vp test run apps/server/src/provider/CodexInstallation.test.ts
 
   verification:
+    if: github.repository == 'Lungren2/t3code' && !github.event.deleted
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 32
+          persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
+            !/runtime/codex/
           sparse-checkout-cone-mode: false
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
         with:
           node-version-file: package.json
           cache: false
           run-install: false
-      - run: vp install
+      - run: vp install --frozen-lockfile
       - name: Install the Chromium shell pinned by the web tests
         run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
       - name: Measure advertised MCP context without model calls
@@ -63,23 +90,34 @@ jobs:
           DesktopUserData.test.ts DesktopUpdates.test.ts
           persistence/Migrations.test.ts reconcileV2PreviewMigration.test.ts
       - name: Check changed files on the runner
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
-          # An upstream merge can exceed Windows' argument limit. Check the fork against its upstream parent.
-          $base = git rev-parse HEAD~4
+          # A Codex merge's second parent is a standalone Rust repository, not a Cove base.
+          $base = $null
           if ($env:GITHUB_REF_NAME -like 'sync/*') {
-            $merge = git rev-list --merges --first-parent -1 HEAD
-            if (!$merge) { throw 'Missing upstream merge in checkout' }
-            $base = git rev-parse "$merge^2"
+            foreach ($merge in git rev-list --first-parent --merges HEAD) {
+              $cove = git ls-tree "$merge^2" -- apps/server/package.json
+              if ($cove) { $base = git rev-parse "$merge^2"; break }
+            }
           }
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!$base -and $env:BEFORE -match '^[a-f0-9]{40}$' -and $env:BEFORE -ne ('0' * 40)) {
+            $base = $env:BEFORE
+          }
+          if (!$base -and $env:GITHUB_REF_NAME -ne 'main') {
+            git fetch --no-tags --filter=blob:none origin main
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $base = git merge-base HEAD FETCH_HEAD
+          }
+          if (!$base) { $base = git rev-parse HEAD^1 }
+          if ($LASTEXITCODE -or !$base) { throw 'Missing Cove comparison base' }
           "CHECK_BASE=$base" >> $env:GITHUB_ENV
           vp run check:changed $base
       - name: Show formatting differences if needed
         if: failure() && env.CHECK_BASE != ''
         run: |
-          $paths = git diff --name-only $env:CHECK_BASE HEAD --diff-filter=ACMR -- '*.ts' '*.json' '*.md' '*.yml'
-          vp fmt --write $paths
-          git diff --no-color
+          $paths = git diff --name-only $env:CHECK_BASE HEAD --diff-filter=ACMR -- '*.ts' '*.json' '*.md' '*.yml' ':(exclude)runtime/codex'
+          if ($paths) { vp fmt --write $paths; git diff --no-color }
       - name: Verify impact search, advertised tool budget and delivery
         run: >-
           vp test run
@@ -92,6 +130,13 @@ jobs:
 
   # Signing preflight checks the same payload but keeps it on the disposable runner.
   package:
+    needs: runtime
+    outputs:
+      digest: ${{ steps.runtime.outputs.digest }}
+    env:
+      ARTIFACT: ${{ needs.runtime.outputs.artifact }}
+      CODEX_DEV_DESKTOP_OTA: "false"
+      T3CODE_DESKTOP_SIGNED: "false"
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
@@ -112,54 +157,34 @@ jobs:
           run-install: false
       - run: vp install --frozen-lockfile
       - name: Read the requested version and test the installer configuration
-        if: inputs.signing_preflight
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+          PREVIEW: ${{ github.event_name == 'workflow_dispatch' && !inputs.signing_preflight }}
         run: |
           $version = (Get-Content -Raw .github/codex-dev-draft.version).Trim()
           if ($version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Invalid desktop version' }
+          if ($env:EXPECTED_VERSION -and $env:EXPECTED_VERSION -cne $version) { throw 'Requested version does not match this commit' }
+          if ($env:PREVIEW -eq 'true') {
+            $version = "$version-preview.$([datetime]::UtcNow.ToString('yyyyMMdd')).$env:GITHUB_RUN_NUMBER"
+          }
           "T3CODE_DESKTOP_VERSION=$version" >> $env:GITHUB_ENV
           vp test run scripts/build-desktop-artifact.test.ts apps/desktop/src/updates/DesktopUpdates.test.ts apps/server/src/provider/Drivers/CodexDriver.test.ts -t 'DesktopUpdates|Codex Dev runtime|Codex Dev OTA|signs Windows builds|omits update feeds|rehearses the Windows Codex bundle'
-      - name: Verify pinned Codex CI artifact for the unsigned rehearsal
-        if: inputs.signing_preflight || startsWith(github.ref_name, 'sync/')
+      - name: Verify the Codex archive against this checkout
+        id: runtime
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
         run: |
-          $pin = (Get-Content -Raw .github/codex-dev-runtimes.json | ConvertFrom-Json).latest
-          if ($pin.commit -cnotmatch '^[0-9a-f]{40}$' -or $pin.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $pin.artifact -notmatch '^[0-9]+$') { throw "Invalid Codex pin" }
-          $endpoint = "repos/Lungren2/codex/actions/artifacts/$($pin.artifact)"
-          $info = gh api $endpoint | ConvertFrom-Json
-          if ($LASTEXITCODE -or $info.expired -or $info.name -cne "desktop-runtime" -or $info.workflow_run.head_sha -cne $pin.commit -or $info.digest -cne "sha256:$($pin.sha256)") { throw "Codex artifact provenance mismatch" }
-          $zip = Join-Path $env:RUNNER_TEMP "latest.zip"
-          gh api "$endpoint/zip" > $zip
-          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $zip).Hash -ne $pin.sha256) { throw "Codex archive checksum mismatch" }
-          $files = @('codex.exe','codex-code-mode-host.exe','codex-command-runner.exe','codex-windows-sandbox-setup.exe')
-          $bundle = [IO.Compression.ZipFile]::OpenRead($zip)
-          try {
-            if (Compare-Object $files $bundle.Entries.FullName -CaseSensitive) { throw "Unexpected Codex archive contents" }
-          } finally { $bundle.Dispose() }
-          $root = Join-Path $env:RUNNER_TEMP 'desktop-codex'
-          Expand-Archive -LiteralPath $zip -DestinationPath "$root/latest"
-          Set-Content -LiteralPath "$root/latest/revision.txt" -Value $pin.commit -Encoding ascii
-          "CODEX_DEV_RUNTIME_DIR=$root" >> $env:GITHUB_ENV
+          . ./.github/scripts/windows-codex.ps1
+          Install-CodexRuntime -ArtifactId $env:ARTIFACT
       - run: vp run dist:desktop:artifact --platform win --target dir --arch x64 --output-dir release
         env:
           T3CODE_DESKTOP_UNTRUSTED_BUNDLE: "true"
-      - shell: pwsh
-        run: |
-          if (!(Test-Path 'release/win-unpacked/Cove.exe')) { throw 'Missing desktop executable' }
-          if ($env:CODEX_DEV_RUNTIME_DIR) {
-            if (Test-Path 'release/win-unpacked/resources/app-update.yml') { throw 'Unsigned preview has an updater feed' }
-            $runtime = 'release/win-unpacked/resources/codex/latest'
-            $pin = (Get-Content -Raw .github/codex-dev-runtimes.json | ConvertFrom-Json).latest
-            if ((Get-Content -Raw "$runtime/revision.txt").Trim() -cne $pin.commit) { throw "Unexpected embedded revision" }
-            foreach ($file in Get-ChildItem "$env:CODEX_DEV_RUNTIME_DIR/latest/*.exe") {
-              $hash = (Get-FileHash -LiteralPath "$runtime/$($file.Name)").Hash
-              if ($hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Runtime mismatch: $file" }
-              "$($file.Name) $hash"
-            }
-          }
+      - name: Verify runtime identity, app server and isolated text generation
+        env:
+          RUNTIME_DIGEST: ${{ steps.runtime.outputs.digest }}
+        run: node .github/scripts/windows-codex-smoke.cjs
       - name: Verify the unsigned candidate and check the signing policy without a key
-        if: inputs.signing_preflight
+        if: inputs.signing_preflight || github.event_name == 'push'
         working-directory: scripts
         run: |
           $exe = Get-Item '../release/win-unpacked/Cove.exe'
@@ -195,10 +220,10 @@ jobs:
           }
           console.log('Cove signing inputs:', counts.sign, 'verified vendor signatures:', counts.verify);
           '@ | node --input-type=module
-      - if: ${{ !inputs.signing_preflight }}
+      - if: ${{ github.event_name == 'workflow_dispatch' && !inputs.signing_preflight }}
         run: 7z a -tzip -mx=1 desktop.zip ./release/win-unpacked/*
-      - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.signing_preflight }}
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.signing_preflight }}
         with:
           name: codex-dev-desktop-windows-x64
           path: desktop.zip

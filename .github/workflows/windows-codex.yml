@@ -1,0 +1,199 @@
+name: Windows Codex runtime
+on:
+  workflow_call:
+    outputs:
+      artifact:
+        description: Immutable ID of the Windows runtime archive
+        value: ${{ jobs.select.outputs.hit || jobs.build.outputs.artifact }}
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      hit: ${{ steps.resolve.outputs.hit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Verify runtime cache boundaries
+        shell: pwsh
+        run: ./.github/scripts/windows-codex.test.ps1
+      - name: Resolve a tested runtime for this tree and build recipe
+        id: resolve
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./.github/scripts/windows-codex.ps1
+          $hit = Find-CodexRuntime
+          if ($hit) { "hit=$hit" >> $env:GITHUB_OUTPUT }
+
+  build:
+    needs: select
+    if: needs.select.outputs.hit == ''
+    runs-on: windows-2025
+    timeout-minutes: 150
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      toolchain: ${{ steps.tools.outputs.channel }}
+    env:
+      CARGO_HOME: D:\c
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_INCREMENTAL: "0"
+      CARGO_BUILD_JOBS: "3"
+      CARGO_PROFILE_DEV_SMALL_CODEGEN_UNITS: "256"
+      CARGO_TARGET_DIR: D:\codex-target
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: src
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            runtime/codex
+      - name: Use Codex's pinned compiler and V8 verifier
+        id: tools
+        run: |
+          $codex = (Resolve-Path src/runtime/codex).Path
+          $toolchain = Get-Content "$codex/codex-rs/rust-toolchain.toml" -Raw
+          if ($toolchain -notmatch 'channel\s*=\s*"([\d.]+)"') { throw 'Missing toolchain pin' }
+          "channel=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          # The imported V8 action reads these paths from GITHUB_WORKSPACE, outside src/.
+          foreach ($name in '.github','third_party') {
+            New-Item -ItemType Junction -Path "$env:GITHUB_WORKSPACE/$name" -Target "$codex/$name" | Out-Null
+          }
+      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582
+        with:
+          toolchain: ${{ steps.tools.outputs.channel }}
+      - uses: ./src/runtime/codex/.github/actions/setup-rusty-v8
+        with:
+          target: x86_64-pc-windows-msvc
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29
+        with:
+          tool: nextest@0.9.103
+      - name: Build the runtime and test helpers, then verify the config schema
+        working-directory: src/runtime/codex/codex-rs
+        run: |
+          if (Test-Path $env:CARGO_TARGET_DIR) { throw 'Expected a clean target' }
+          cargo build --locked --profile dev-small -p codex-message-board-mcp --bin codex-message-board-mcp -p codex-config-schema --bin codex-write-config-schema -p codex-cli -p codex-exec -p codex-code-mode-host -p codex-rmcp-client -p codex-windows-sandbox --bin codex --bin codex-exec --bin codex-code-mode-host --bin test_stdio_server --bin test_streamable_http_server --bin codex-windows-managed-deny-probe --bin codex-command-runner --bin codex-windows-sandbox-setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$env:CARGO_TARGET_DIR/dev-small/codex-write-config-schema.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git diff --exit-code HEAD -- ..
+          if ($LASTEXITCODE) { throw 'Runtime sources changed during the build' }
+          $helpers = New-Item -ItemType Directory "$env:RUNNER_TEMP/test-inputs/helpers"
+          Copy-Item "$env:CARGO_TARGET_DIR/dev-small/*.exe" $helpers
+      - name: Record the exact binaries supplied to the tests
+        id: bundle
+        working-directory: src
+        run: |
+          . ./.github/scripts/windows-codex.ps1
+          Save-CodexRuntime "$env:RUNNER_TEMP/test-inputs/helpers"
+      - id: upload
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: ${{ steps.bundle.outputs.key }}
+          path: ${{ runner.temp }}/runtime/*
+          if-no-files-found: error
+          retention-days: 60
+      - name: Compile core and protocol tests once
+        working-directory: src/runtime/codex/codex-rs
+        run: cargo nextest archive --locked --cargo-profile dev-small -p codex-core -p codex-protocol -p codex-features -p codex-models-manager -p codex-rollout-trace -p codex-skills-extension --archive-file "$env:RUNNER_TEMP/test-inputs/tests.tar.zst"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: windows-test-inputs
+          path: ${{ runner.temp }}/test-inputs
+          retention-days: 1
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: src
+          persist-credentials: false
+          sparse-checkout: runtime/codex
+      - uses: dtolnay/rust-toolchain@e081816240890017053eacbb1bdf337761dc5582
+        with:
+          toolchain: ${{ needs.build.outputs.toolchain }}
+      - uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29
+        with:
+          tool: nextest@0.9.103
+      - name: Install pinned just with PowerShell
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'just.zip'
+          $bin = Join-Path $env:RUNNER_TEMP 'just-bin'
+          Invoke-WebRequest 'https://github.com/casey/just/releases/download/1.51.0/just-1.51.0-x86_64-pc-windows-msvc.zip' -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '09d1138b6845e73f04bff5e26be3f57663bddca25e36fe6241d28a5aa310b64e') {
+            throw 'Unexpected just archive checksum'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $bin
+          & (Join-Path $bin 'just.exe') --version
+          $bin >> $env:GITHUB_PATH
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: windows-test-inputs
+          path: ${{ runner.temp }}/test-inputs
+      - name: Run partition
+        env:
+          INSTA_UPDATE: new
+        working-directory: src/runtime/codex/codex-rs
+        run: |
+          # Elevated runners can default new SQLite journals to BUILTIN\Administrators.
+          # Use the running user as creator-owner, just like a normal desktop. Keep all ACL checks.
+          $identity = [Security.Principal.WindowsIdentity]::GetCurrent([Security.Principal.TokenAccessLevels]'Query, AdjustDefault')
+          if (!$identity.Owner.Equals($identity.User)) {
+            Write-Host "Using the runner user rather than its group as default object owner"
+            Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Security.Principal;
+          public static class FixtureOwner {
+              [DllImport("advapi32.dll", SetLastError=true)]
+              private static extern bool SetTokenInformation(IntPtr token, int kind, ref IntPtr owner, int size);
+              public static void UseCurrentUser(WindowsIdentity identity) {
+                  var sid = new byte[identity.User.BinaryLength];
+                  identity.User.GetBinaryForm(sid, 0);
+                  var pin = GCHandle.Alloc(sid, GCHandleType.Pinned);
+                  try {
+                      var owner = pin.AddrOfPinnedObject();
+                      if (!SetTokenInformation(identity.Token, 4 /* TokenOwner */, ref owner, IntPtr.Size))
+                          throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                  } finally { pin.Free(); }
+              }
+          }
+          '@
+            [FixtureOwner]::UseCurrentUser($identity)
+          }
+          $identity.Dispose()
+          # Elevated sandbox fixtures need an inheriting directory outside the runner user profile.
+          $env:TEMP = $env:TMP = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP "sandbox-fixtures")).FullName
+          $inputs = "$env:RUNNER_TEMP/test-inputs"
+          foreach ($file in Get-ChildItem "$inputs/helpers/*.exe") {
+            [Environment]::SetEnvironmentVariable("CARGO_BIN_EXE_$($file.BaseName)", $file.FullName, 'Process')
+          }
+          just test --archive-file "$inputs/tests.tar.zst" --workspace-remap "$PWD" --partition hash:${{ matrix.shard }}/4 --test-threads 4
+      - name: Save snapshot differences for review
+        if: failure()
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: pending-snapshots-${{ matrix.shard }}
+          path: src/runtime/codex/codex-rs/**/*.snap.new
+          retention-days: 1
+          if-no-files-found: ignore
