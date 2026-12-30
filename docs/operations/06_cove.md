@@ -9,6 +9,10 @@ Cove and its Windows Codex runtime have one source of truth: `Lungren2/t3code`. 
 - The optional Codex TypeScript SDK has its own lockfile. From `runtime/codex`, run `pnpm install --filter @openai/codex-sdk --frozen-lockfile --ignore-scripts` and `pnpm --dir sdk/typescript run build` if you need those samples.
 - Git's root is **Cove**, even from a Codex subdirectory. Resolve Codex tooling inputs from `runtime/codex`, not the result of `git rev-parse --show-toplevel` alone. Check staged paths at the root. Do not use the historical standalone push or release instructions embedded in the import.
 
+## Project instructions
+
+Codex reads one guide per directory and shares a single byte budget across the path. The short root `AGENTS.override.md` routes application work to the complete `AGENTS.md` and leaves room for the imported guide and its more specific descendants. Keep both full guides intact. To check what actually reaches a runtime agent, run `codex debug prompt-input` from the affected directory with an isolated home; do not publish the entire prompt.
+
 ## Updating either upstream
 
 Use full history for integration. In a shallow checkout, deepen it until both merge bases are available. Keep the remotes separate: `origin` is Lungren2/t3code, `upstream` is pingdotgg/t3code, and `openai` is openai/codex. Add only missing remotes. Avoid fetching Codex tags into Cove's release namespace.

@@ -55,10 +55,10 @@ async function main() {
     T3CODE_HOME: path.join(work, "t3"),
     CODEX_ASTRA_MINIMAL: "1",
   };
-  const run = (file, args, extra = {}) =>
+  const run = (file, args, extra = {}, cwd = work) =>
     execFileSync(file, args, {
       env: { ...env, ...extra },
-      cwd: work,
+      cwd,
       encoding: "utf8",
       timeout: 45000,
       windowsHide: true,
@@ -102,6 +102,22 @@ async function main() {
   };
   const config = path.join(home, "config.toml");
   fs.writeFileSync(config, "[analytics]\nenabled=false\n[features]\nplugins=false\napps=false\n");
+  // Probe the longest nested guide, not just a fresh home outside the checkout.
+  const guides = execFileSync("git", ["ls-files", "-z", "runtime/codex/**/AGENTS.md"], {
+    encoding: "utf8",
+  })
+    .split("\0")
+    .filter(Boolean)
+    .map((file) => ({ file, bytes: fs.statSync(file).size }))
+    .toSorted((a, b) => b.bytes - a.bytes);
+  const leaf = guides[0]?.file ?? "runtime/codex/AGENTS.md";
+  const prompt = JSON.parse(run(binary, ["debug", "prompt-input"], {}, path.dirname(leaf)));
+  const encoded = JSON.stringify(prompt);
+  evidence.instructionFiles = [...new Set(["AGENTS.override.md", "runtime/codex/AGENTS.md", leaf])];
+  for (const file of evidence.instructionFiles) {
+    const content = JSON.stringify(read(file).trim()).slice(1, -1);
+    assert.ok(encoded.includes(content), "Missing or truncated instructions: " + file);
+  }
   const marker = path.join(work, "unexpected-mcp-launch");
   const model = "gpt-5.4-mini",
     title = "Check the packaged runtime";
