@@ -34,6 +34,13 @@ slow-timeout = { period = "1m", terminate-after = 4 }
 filter = 'package(codex-tui) & binary(=all) & test(::startup_idle_escape::)'
 threads-required = "num-test-threads"
 
+[[profile.default.overrides]]
+# Listing the real checkouts and reading their owners competes with other Git
+# subprocesses on Windows. Isolate the case without extending its event deadlines.
+platform = 'cfg(windows)'
+filter = 'package(=codex-tui) & test(=app::tests::session_lifecycle_requests::managed_worktree_transitions_bind_owner_and_preserve_only_fork_history)'
+threads-required = "num-test-threads"
+
 [profile.default.junit]
 path = "junit.xml"
 
