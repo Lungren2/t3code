@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
+import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { RadioTowerIcon, AtSignIcon, GitBranchIcon } from "lucide-react";
 import {
   coveDeviceStore,
@@ -68,7 +69,7 @@ function Invite({ target, device }: { target: CoveTarget; device: CoveDevice }) 
         send={async (text, messages) => {
           setBusy(true);
           setError("");
-          try {
+          const result = await settlePromise(async () => {
             const share = selectedCoveShare(selected.subjects, messages);
             const { room } = await coveRequest(device, {
               type: "share",
@@ -90,11 +91,9 @@ function Invite({ target, device }: { target: CoveTarget; device: CoveDevice }) 
                 })),
             );
             if (useCove.getState().target === target) closeCove();
-          } catch (e) {
-            setError(describe(e));
-          } finally {
-            setBusy(false);
-          }
+          });
+          setBusy(false);
+          if (result._tag === "Failure") setError(describe(squashAtomCommandFailure(result)));
         }}
       />
       {error && (
@@ -128,13 +127,9 @@ function DeviceSettings({ device }: { device: CoveDevice }) {
   const describe = useCoveError();
   async function perform(fn: () => Promise<void>) {
     setBusy(true);
-    try {
-      await fn();
-    } catch (e) {
-      setError(describe(e));
-    } finally {
-      setBusy(false);
-    }
+    const result = await settlePromise(fn);
+    setBusy(false);
+    if (result._tag === "Failure") setError(describe(squashAtomCommandFailure(result)));
   }
   async function forget() {
     await coveDeviceStore(null);
@@ -216,7 +211,7 @@ export function CovePanel({ target }: { target?: CoveTarget }) {
   async function pair() {
     setBusy(true);
     setError("");
-    try {
+    const result = await settlePromise(async () => {
       const next = await pairCove(endpoint, code);
       try {
         await coveDeviceStore(next);
@@ -227,11 +222,9 @@ export function CovePanel({ target }: { target?: CoveTarget }) {
       setCode("");
       setEndpoint("");
       rememberDevice(next);
-    } catch (cause) {
-      setError(describe(cause));
-    } finally {
-      setBusy(false);
-    }
+    });
+    setBusy(false);
+    if (result._tag === "Failure") setError(describe(squashAtomCommandFailure(result)));
   }
   if (device)
     return target ? <Invite device={device} target={target} /> : <DeviceSettings device={device} />;

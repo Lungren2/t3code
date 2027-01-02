@@ -3,7 +3,11 @@ import type {
   EnvironmentThreadShell as Thread,
 } from "@t3tools/client-runtime/state/models";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  runAtomCommand,
+  settlePromise,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import {
   isListedThreadLineage,
   sameThreadGroup,
@@ -295,7 +299,7 @@ export function SidebarWand({
         now.updatedAt === c.thread.updatedAt
       );
     };
-    try {
+    const applied = await settlePromise(async () => {
       if (
         !readEnvironmentThreadGroupsEnabled(environmentId) ||
         !destinations.length ||
@@ -350,13 +354,13 @@ export function SidebarWand({
         completed++;
       }
       close();
-    } catch {
+    });
+    setSaving(false);
+    if (applied._tag === "Failure") {
       setPartial(true);
       setError(
         gt`Stopped after ${{ completed }} changes. Close and review the current sidebar before trying again.`,
       );
-    } finally {
-      setSaving(false);
     }
   };
 

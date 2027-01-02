@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { T, useGT } from "gt-react";
+import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowRightIcon, RefreshCwIcon, UsersIcon, ArrowRightLeftIcon } from "lucide-react";
 import { type CoveResult, type CoveRoom } from "@t3tools/contracts/cove";
@@ -159,14 +160,13 @@ function Conversation({
       inbox();
     } catch (e) {
       setError(describe(e));
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   async function passNote() {
     if (!room || !mine || !note.trim()) return;
     setBusy(true);
-    try {
+    const reply = await settlePromise(async () => {
       const result = await coveRequest(device, {
         type: "reply",
         id: room.id,
@@ -178,11 +178,9 @@ function Conversation({
       setDetail(result);
       setNote("");
       setError("");
-    } catch (e) {
-      setError(describe(e));
-    } finally {
-      setBusy(false);
-    }
+    });
+    setBusy(false);
+    if (reply._tag === "Failure") setError(describe(squashAtomCommandFailure(reply)));
   }
   return (
     <>

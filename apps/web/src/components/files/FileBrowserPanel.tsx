@@ -194,6 +194,9 @@ function buildTreeEntries(
 // A symlink to its own parent lists itself as an only child without end.
 const MAX_FOLDERS_OPENED_WITH_PARENT = 16;
 
+// Keep the icon pack lazy without putting an import expression inside a compiled hook.
+const loadMaterialIcons = () => import("./materialIcons");
+
 export default function FileBrowserPanel({
   environmentId,
   cwd,
@@ -454,7 +457,7 @@ export default function FileBrowserPanel({
   useEffect(() => {
     if (!codeSidebar) return;
     let current = true;
-    void import("./materialIcons").then(({ codeTreeIcons }) => {
+    void loadMaterialIcons().then(({ codeTreeIcons }) => {
       if (current) model.setIcons(codeTreeIcons(treePaths));
     });
     return () => {

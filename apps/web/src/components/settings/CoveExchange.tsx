@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { T, useGT } from "gt-react";
+import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { ChevronRightIcon, ArrowRightIcon } from "lucide-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
@@ -278,7 +279,7 @@ export function CovePass({
         busy={busy}
         send={async (text, messages) => {
           setBusy(true);
-          try {
+          const reply = await settlePromise(async () => {
             const result = await coveRequest(device, {
               type: "reply",
               id: room.id,
@@ -289,11 +290,11 @@ export function CovePass({
             if (!result.room) throw new Error("incompatible");
             linkCove(device, result.room, []);
             done();
-          } catch (e) {
-            setError(describe(e));
+          });
+          setBusy(false);
+          if (reply._tag === "Failure") {
+            setError(describe(squashAtomCommandFailure(reply)));
             void refreshCove(device).catch(() => undefined);
-          } finally {
-            setBusy(false);
           }
         }}
       />

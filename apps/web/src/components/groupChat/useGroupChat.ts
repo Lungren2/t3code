@@ -83,9 +83,8 @@ export function useMemberPin(
         type: "error",
         title: thrownErrorMessage(cause, m) ?? gt`Could not update the conversation.`,
       });
-    } finally {
-      setPinBusy(false);
     }
+    setPinBusy(false);
   };
   return { setPin, pinBusy };
 }

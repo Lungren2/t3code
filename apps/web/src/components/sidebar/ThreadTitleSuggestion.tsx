@@ -20,11 +20,7 @@ export function ThreadTitleSuggestion({
   const decide = async (action: "naming:accept" | "naming:decline") => {
     if (busy) return;
     setBusy(true);
-    try {
-      await change(threadRef, policy, action);
-    } finally {
-      setBusy(false);
-    }
+    await change(threadRef, policy, action).finally(() => setBusy(false));
   };
   return (
     <Popover>

@@ -371,19 +371,17 @@ function RoomHistory({
         await favorites.earlier();
         const el = viewport.current;
         if (el) offset.current = el.scrollHeight - el.scrollTop;
-        return;
+      } else if (before) {
+        const result = await run({ room, action: { type: "read", before } });
+        const el = viewport.current;
+        if (el) offset.current = el.scrollHeight - el.scrollTop;
+        setOlder(result.more);
+        setMessages((prev) => merge(prev, result.messages));
       }
-      if (!before) return;
-      const result = await run({ room, action: { type: "read", before } });
-      const el = viewport.current;
-      if (el) offset.current = el.scrollHeight - el.scrollTop;
-      setOlder(result.more);
-      setMessages((prev) => merge(prev, result.messages));
     } catch (cause) {
       setError(failed(cause));
-    } finally {
-      setMoreBusy(false);
     }
+    setMoreBusy(false);
   };
   const write = async (action: GroupChatInput["action"]) => {
     const result = await run({ room, action });

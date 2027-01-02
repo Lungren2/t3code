@@ -16,7 +16,8 @@ const webSourceFiles = NodeFS.readdirSync(NodePath.join(repoRoot, "apps/web/src"
   .map(String)
   .filter((file) => /\.tsx?$/.test(file) && !/\.(test|browser)\.tsx?$/.test(file))
   .filter((file) => !file.endsWith(".gen.ts"))
-  .map((file) => `apps/web/src/${file}`);
+  // check:changed selects cases by Git path, including on Windows.
+  .map((file) => `apps/web/src/${file.split(NodePath.sep).join("/")}`);
 
 const compile = async (file: string) => {
   const absolute = NodePath.join(repoRoot, file);

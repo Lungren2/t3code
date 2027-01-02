@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   GROUP_CHAT_MESSAGE_MAX_CHARS,
   GROUP_CHAT_MAX_INLINE_MENTIONS,
@@ -429,12 +430,8 @@ export function GroupComposer({
     setCursor(member.returnText.length);
     editorRef.current?.focus();
   };
-  const mention = (
-    source: string,
-    end: number,
-    threadId: ThreadId | null,
-    start = source.lastIndexOf("@", end - 1),
-  ) => {
+  const mention = (source: string, end: number, threadId: ThreadId | null) => {
+    const start = source.lastIndexOf("@", end - 1);
     const contextId = randomUUID();
     const label = threadId === null ? "@all" : `@${names.get(threadId) ?? threadId}`;
     const inserted = insertGroupMention(source, start, end, contextId, label);
@@ -490,10 +487,9 @@ export function GroupComposer({
       clear(draft);
     } catch (cause) {
       setError(thrownErrorMessage(cause, m) ?? gt`Message not sent.`);
-    } finally {
-      setBusy(false);
-      setConfirmation(null);
     }
+    setBusy(false);
+    setConfirmation(null);
   };
   const expectedPin =
     group && !reply && !editing && !hasMentions
@@ -507,7 +503,7 @@ export function GroupComposer({
   const sendVoice = async (file: File, durationMs: number, peaks: readonly number[]) => {
     setBusy(true);
     setError(null);
-    try {
+    const postVoice = async () => {
       const current = readAudioChoice();
       if (
         recordingChoice !== current &&
@@ -541,9 +537,8 @@ export function GroupComposer({
         ...(reply ? { reply: { id: reply.message.id, room: reply.room } } : {}),
       });
       clear(draft);
-    } finally {
-      setBusy(false);
-    }
+    };
+    await postVoice().finally(() => setBusy(false));
   };
   const submit = async () => {
     if (!canSend || confirmation) return;
@@ -558,7 +553,7 @@ export function GroupComposer({
     }
     setBusy(true);
     setError(null);
-    try {
+    const result = await settlePromise(async () => {
       if (shortcut && group && post.all) {
         const api = readLocalApi();
         if (
@@ -633,12 +628,12 @@ export function GroupComposer({
         await send(action);
       }
       clear(draft);
-    } catch (cause) {
-      setError(thrownErrorMessage(cause, m) ?? gt`Message not sent.`);
-    } finally {
-      setBusy(false);
-      editorRef.current?.focus();
+    });
+    if (result._tag === "Failure") {
+      setError(thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`Message not sent.`);
     }
+    setBusy(false);
+    editorRef.current?.focus();
   };
   const commandKey = (key: string, event: KeyboardEvent) => {
     if (event.isComposing || event.keyCode === 229) return false;

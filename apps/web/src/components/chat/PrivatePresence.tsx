@@ -23,20 +23,17 @@ function Narration({ thread: { environmentId, threadId }, runId }: Props) {
     const interval = window.setInterval(async () => {
       if (document.hidden || pending) return;
       pending = true;
-      try {
-        const result = await runAtomCommand(
-          appAtomRegistry,
-          projectEnvironment.narrate,
-          {
-            environmentId,
-            input: { threadId, runId },
-          },
-          { signal },
-        );
-        if (!signal.aborted) setSummary(result._tag === "Success" ? result.value : null);
-      } finally {
-        pending = false;
-      }
+      const result = await runAtomCommand(
+        appAtomRegistry,
+        projectEnvironment.narrate,
+        {
+          environmentId,
+          input: { threadId, runId },
+        },
+        { signal },
+      );
+      pending = false;
+      if (!signal.aborted) setSummary(result._tag === "Success" ? result.value : null);
     }, 20_000);
     return () => {
       controller.abort();

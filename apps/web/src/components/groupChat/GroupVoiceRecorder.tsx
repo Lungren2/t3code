@@ -44,6 +44,19 @@ function release(segment: Segment) {
   segment.capture.cancelRecording();
 }
 
+async function finishSegment(segment: Segment) {
+  const { recorder, deleteRecording } = segment.capture;
+  await recorder.stop();
+  const uri = recorder.uri;
+  if (!uri) return null;
+  try {
+    const response = await fetch(uri, { signal: segment.controller.signal });
+    return new Float32Array(await response.arrayBuffer());
+  } finally {
+    deleteRecording(uri);
+  }
+}
+
 export function GroupVoiceRecorder({
   disabled,
   onActiveChange,
@@ -144,31 +157,25 @@ export function GroupVoiceRecorder({
     setHeld(false);
     setPhase("stopping");
     try {
-      const { recorder, deleteRecording } = segment.capture;
-      await recorder.stop();
-      const uri = recorder.uri;
-      if (!uri) throw new Error(gt`No audio recorded.`);
-      try {
-        const response = await fetch(uri, { signal: segment.controller.signal });
-        const part = new Float32Array(await response.arrayBuffer());
-        if (current.current !== segment) return;
-        const previous = pcm.current;
-        const samples = new Float32Array(
-          Math.min(limit * samplesPerMs, previous.length + part.length),
-        );
-        samples.set(previous);
-        samples.set(part.subarray(0, samples.length - previous.length), previous.length);
-        if (!samples.length) throw new Error(gt`No audio recorded.`);
-        const note = makeDraft(samples);
-        pcm.current = samples;
-        current.current = null;
-        setElapsed(note.durationMs);
-        setDraft(note);
-        setPhase("paused");
-        if (autoSend && note.durationMs < limit) void send(note);
-      } finally {
-        deleteRecording(uri);
+      const part = await finishSegment(segment);
+      if (current.current !== segment) return;
+      const previous = pcm.current;
+      if (!part || (!part.length && !previous.length)) {
+        failed(segment, new Error(gt`No audio recorded.`));
+        return;
       }
+      const samples = new Float32Array(
+        Math.min(limit * samplesPerMs, previous.length + part.length),
+      );
+      samples.set(previous);
+      samples.set(part.subarray(0, samples.length - previous.length), previous.length);
+      const note = makeDraft(samples);
+      pcm.current = samples;
+      current.current = null;
+      setElapsed(note.durationMs);
+      setDraft(note);
+      setPhase("paused");
+      if (autoSend && note.durationMs < limit) void send(note);
     } catch (cause) {
       failed(segment, cause);
     }
