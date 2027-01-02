@@ -50,6 +50,7 @@ export interface TurnItemSource {
 export interface TimelineRowSharedState {
   onReplyRecycled?: (id: string, fold: () => void) => () => void;
   wasAboveBuffer?: (rowId: string) => boolean;
+  stale: boolean;
   pendingApprovals: ReadonlyMap<RuntimeRequestId, PendingApproval>;
   respondingRequestIds: ReadonlyArray<RuntimeRequestId>;
   canOperateThread: boolean;
@@ -137,6 +138,9 @@ export interface TimelineRowActivityState {
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
 
 export const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
+
+/** Rows, and entries of expanded tool groups, that the current text selection covers. */
+export const SelectedTimelineRowIdsCtx = createContext<ReadonlyArray<string>>([]);
 
 export interface WorkGroupViewState {
   scrollPositions: Map<string, WorkGroupScrollAnchor>;

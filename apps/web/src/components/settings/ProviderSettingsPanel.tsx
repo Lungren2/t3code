@@ -101,6 +101,7 @@ import { useProjects } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
 import { ProviderUpdatesAction, UncheckedProvidersNote } from "../ProviderUpdatesAction";
+import { providerInstanceEntriesFor } from "../../providerInstances";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
 import { ScrollArea } from "../ui/scroll-area";
@@ -540,6 +541,7 @@ export function EnvironmentProviderSettings({
     ) => {
       const { patch, providerInstanceMutation } = planProviderInstanceUpdate({
         settings,
+        managedPolicy,
         providers: serverProviders,
         instanceId,
         previous,
@@ -646,6 +648,7 @@ export function EnvironmentProviderSettings({
   // resolveModelPreferences falls back to a fresh `[]`; keep it stable for the rows.
   const favorites = modelSettings.favorites?.length ? modelSettings.favorites : NO_FAVORITES;
 
+  const providerEntries = providerInstanceEntriesFor(serverProviders, settings, null);
   const enablementOf = (row: ProviderInstanceRowModel) =>
     resolveProviderInstanceEnablement(
       settings,
@@ -661,6 +664,7 @@ export function EnvironmentProviderSettings({
         key={row.instanceId}
         instance={row.explicitInstance ?? { driver: row.driver }}
         provider={serverProviders.find((candidate) => candidate.instanceId === row.instanceId)}
+        badgeText={providerEntries.find((entry) => entry.instanceId === row.instanceId)?.initials}
         projectOverride={
           enablement.projectScoped
             ? { effectiveEnabled: enablement.enabled, mixed: enablement.mixed }
@@ -687,6 +691,7 @@ export function EnvironmentProviderSettings({
         readOnly={readOnly}
         canWriteSettings={canWriteSettings}
         liveProvider={serverProviders.find((candidate) => candidate.instanceId === row.instanceId)}
+        badgeText={providerEntries.find((entry) => entry.instanceId === row.instanceId)?.initials}
         isUpdateDispatching={updatingProviderInstanceIds.has(row.instanceId)}
         showProjectOverride={enablement.projectScoped}
         projectOverridden={enablement.overridden}
@@ -765,10 +770,16 @@ export function EnvironmentProviderSettings({
         >
           {rows.length > 0 ? (
             <div className="min-h-0 border-b border-border/60 @min-[48rem]/providers:border-r @min-[48rem]/providers:border-b-0">
-              <ScrollArea scrollFade chainVerticalScroll hideScrollbars radius="none">
+              <ScrollArea
+                scrollFade
+                chainVerticalScroll
+                hideScrollbars
+                persistentHorizontalScrollbar
+                radius="none"
+              >
                 <nav
                   aria-label={gt`Providers`}
-                  className="flex w-max gap-0.5 p-1.5 @min-[48rem]/providers:w-full @min-[48rem]/providers:flex-col"
+                  className="flex w-max gap-0.5 p-1.5 @min-[48rem]/providers:w-full @min-[48rem]/providers:contain-inline-size @min-[48rem]/providers:flex-col"
                 >
                   {rows.map(renderRow)}
                 </nav>
@@ -961,6 +972,7 @@ function ProviderInstanceEntry({
   readOnly,
   canWriteSettings,
   liveProvider,
+  badgeText,
   isUpdateDispatching,
   showProjectOverride,
   projectOverridden,
@@ -981,6 +993,7 @@ function ProviderInstanceEntry({
   readonly readOnly: boolean;
   readonly canWriteSettings: boolean;
   readonly liveProvider: ServerProvider | undefined;
+  readonly badgeText: string | undefined;
   readonly isUpdateDispatching: boolean;
   readonly showProjectOverride: boolean;
   readonly projectOverridden: boolean;
@@ -1148,6 +1161,7 @@ function ProviderInstanceEntry({
       instance={instance}
       driverOption={driverOption}
       provider={liveProvider}
+      badgeText={badgeText}
       readOnly={readOnly}
       canWriteSettings={canWriteSettings}
       projectOverride={projectOverride}

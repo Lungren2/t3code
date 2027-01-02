@@ -48,6 +48,7 @@ import {
   ASSISTANT_MESSAGE_CLASS,
   MESSAGE_ACTIONS_CLASS,
   MESSAGE_TIME_CLASS,
+  CaptainTimelineContext,
   MessageAuthorHeading,
 } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -246,31 +247,34 @@ export function SentMessageTimelineRow({
   row: Extract<TimelineRow, { kind: "sent-message" }>;
 }) {
   const ctx = use(TimelineRowCtx);
+  const isReply = use(CaptainTimelineContext);
 
   return (
-    <div className={ASSISTANT_MESSAGE_CLASS} data-dm-bubble="update">
+    <div className={ASSISTANT_MESSAGE_CLASS} data-dm-bubble={isReply ? "answer" : "update"}>
       <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
       <ReplyBody key={row.id} rowId={row.id} messageId={row.id}>
-        {/* Sent messages have no message id; citations name their turn item instead. */}
-        <AssistantCitationSource
-          messageId={MessageId.make(row.id)}
-          {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
-          itemKey={row.id}
-          request={ctx.citationRequest}
-          listRef={ctx.listRef}
-        >
-          <ConversationMarkdown
-            surface="thread"
-            text={row.text}
-            cwd={ctx.markdownCwd}
-            threadRef={ctx.threadRef ?? undefined}
-            lineBreaks={shouldPreserveAssistantLineBreaks(row.text)}
-            skills={ctx.skills}
-            onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-            onRunShellCommand={ctx.onRunShellCommand}
-            onImageExpand={ctx.onImageExpand}
-          />
-        </AssistantCitationSource>
+        <div data-thread-find-text="true">
+          {/* Sent messages have no message id; citations name their turn item instead. */}
+          <AssistantCitationSource
+            messageId={MessageId.make(row.id)}
+            {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
+            itemKey={row.id}
+            request={ctx.citationRequest}
+            listRef={ctx.listRef}
+          >
+            <ConversationMarkdown
+              surface="thread"
+              text={row.text}
+              cwd={ctx.markdownCwd}
+              threadRef={ctx.threadRef ?? undefined}
+              lineBreaks={shouldPreserveAssistantLineBreaks(row.text)}
+              skills={ctx.skills}
+              onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+              onRunShellCommand={ctx.onRunShellCommand}
+              onImageExpand={ctx.onImageExpand}
+            />
+          </AssistantCitationSource>
+        </div>
       </ReplyBody>
       <AssistantMessageMeta
         className="mt-1.5"

@@ -77,6 +77,11 @@ import {
   composerSuggestionOptionId,
   type ComposerCommandItem,
 } from "../chat/ComposerCommandMenu";
+import {
+  createComposerMenuHighlight,
+  resolveComposerMenuActiveItemId,
+  useComposerMenuActiveItemId,
+} from "../chat/composerMenuHighlight";
 import { DeferredComposerCommandMenuLayer } from "../chat/ComposerCommandMenuLayer";
 import { ComposerControl, ComposerControlIcon } from "../chat/ComposerControl";
 import { ComposerSendButton } from "../chat/ComposerPrimaryActions";
@@ -273,7 +278,7 @@ export function GroupComposer({
     setRecordingChoice(active ? readAudioChoice() : undefined);
   });
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [highlight] = useState(createComposerMenuHighlight);
   const groupFormRef = useRef<HTMLFormElement>(null);
   const [dismissed, setDismissed] = useState(false);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -390,10 +395,22 @@ export function GroupComposer({
       }
     }
   }
-  const active = items.find((item) => item.id === selected) ?? items[0];
+  const searchKey = items.length
+    ? `${key}:${position}:${match?.[0] ?? slash ?? command?.query}`
+    : null;
+  const activeItemId = useComposerMenuActiveItemId(highlight, items, searchKey);
+  // A key can follow a pointer move before React renders the new highlight.
+  const readActiveItem = () => {
+    const id = resolveComposerMenuActiveItemId({
+      items,
+      currentSearchKey: searchKey,
+      ...highlight.getState(),
+    });
+    return items.find((item) => item.id === id);
+  };
 
   const edit = (change: Partial<Draft>) => {
-    setSelected(null);
+    highlight.clear();
     setDismissed(false);
     setError(null);
     useGroupDrafts.setState((state) => ({ [key]: { ...(state[key] ?? initial), ...change } }));
@@ -470,7 +487,7 @@ export function GroupComposer({
     }
     useGroupDrafts.setState({ [key]: undefined });
     setCursor(null);
-    setSelected(null);
+    highlight.clear();
     setDismissed(false);
   };
   const cancelEdit = () => {
@@ -542,6 +559,7 @@ export function GroupComposer({
   };
   const submit = async () => {
     if (!canSend || confirmation) return;
+    const active = readActiveItem();
     if (active) {
       select(active);
       return;
@@ -637,6 +655,7 @@ export function GroupComposer({
   };
   const commandKey = (key: string, event: KeyboardEvent) => {
     if (event.isComposing || event.keyCode === 229) return false;
+    const active = readActiveItem();
     if (active) {
       if (key === "Escape") {
         setDismissed(true);
@@ -645,7 +664,10 @@ export function GroupComposer({
       if (key === "ArrowUp" || key === "ArrowDown") {
         const next =
           (items.indexOf(active) + (key === "ArrowUp" ? -1 : 1) + items.length) % items.length;
-        setSelected(items[next]!.id);
+        highlight.setState({
+          highlightedItemId: items[next]!.id,
+          highlightedSearchKey: searchKey,
+        });
         return true;
       }
       if ((key === "Tab" || key === "Enter") && !event.shiftKey) {
@@ -908,8 +930,8 @@ export function GroupComposer({
                 resolvedTheme={resolvedTheme}
                 isLoading={false}
                 triggerKind={command || slash ? "slash-command" : null}
-                activeItemId={active?.id ?? null}
-                onHighlightedItemChange={setSelected}
+                highlight={highlight}
+                searchKey={searchKey}
                 onSelect={select}
               />
             </DeferredComposerCommandMenuLayer>
@@ -933,7 +955,9 @@ export function GroupComposer({
                 }
                 suggestionListId={listId}
                 activeSuggestionId={
-                  active ? composerSuggestionOptionId(listId, active.id) : undefined
+                  activeItemId === null
+                    ? undefined
+                    : composerSuggestionOptionId(listId, activeItemId)
                 }
                 onChange={(value, _cursor, expanded, _adjacent, _ids, changed) => {
                   if (

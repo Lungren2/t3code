@@ -20,6 +20,7 @@ import {
   resolveUserMessageDelivery,
   resolveUserMessagePresentation,
   splitUserMessageFileQuotes,
+  withLiteralBareMarkers,
 } from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
 import { SideThreadsOpenContext } from "../../hooks/useSideThreadTrigger";
@@ -108,6 +109,7 @@ import {
   MESSAGE_ACTIONS_CLASS,
   MESSAGE_TIME_CLASS,
   userMessageBubbleClass,
+  CaptainTimelineContext,
   MessageAuthorHeading,
   OwnerMessageAuthorContext,
   TimelineRowTimestamp,
@@ -577,7 +579,9 @@ function AutomationMessageRow({
             <div
               ref={revealRef}
               hidden={!expanded}
-              className={cn("px-3 pb-3", !ctx.findActive && "max-h-96 overflow-auto")}
+              aria-keyshortcuts="Space Shift+Space"
+              className="max-h-96 overflow-auto px-3 pb-3"
+              data-thread-find-scroll=""
               data-thread-find-text="true"
             >
               <UserMessageBody text={text} skills={ctx.skills} markdownCwd={ctx.markdownCwd} />
@@ -1029,6 +1033,7 @@ function UserTimelineRow({
     return (
       <span data-thread-find-ignore>
         <UserMessageContextReferenceChip
+          threadRef={ctx.threadRef}
           reference={reference}
           record={record}
           annotationImage={annotationImage}
@@ -1371,10 +1376,9 @@ function UserTimelineRow({
                 ref={folded ? revealFoldRef : undefined}
                 hidden={folded && !expanded}
                 dir={markdownProseDirection(resolvedContext.text)}
-                className={cn(
-                  folded && "px-3 pb-3",
-                  folded && !ctx.findActive && "max-h-96 overflow-auto",
-                )}
+                aria-keyshortcuts={folded ? "Space Shift+Space" : undefined}
+                className={cn(folded && "max-h-96 overflow-auto px-3 pb-3")}
+                data-thread-find-scroll={folded ? "" : undefined}
               >
                 {!mediaAboveText && mediaBlock}
                 {userAudio.length > 0 ? (
@@ -1575,6 +1579,7 @@ const ACTIONS_REVEAL_CLASS_NAME =
 
 function UserMessageDeliveryMarker({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const gt = useGT();
+  const isCaptain = use(CaptainTimelineContext);
   const intent = row.message.inputIntent;
   const delivery = resolveUserMessageDelivery({
     intent,
@@ -1592,7 +1597,10 @@ function UserMessageDeliveryMarker({ row }: { row: Extract<TimelineRow, { kind: 
   ) : cancelled ? (
     <span className="text-destructive">{gt({ context: "steer status" })`Cancelled`}</span>
   ) : null;
-  if (!delivery.isSteer) return <div className={className}>{problem}</div>;
+  // A captain takes every message at once, so how one reached it is not worth a label.
+  if (!delivery.isSteer || (isCaptain && problem === null)) {
+    return problem === null ? null : <div className={className}>{problem}</div>;
+  }
   return (
     <SharedTooltipTrigger
       render={<div className={className} data-user-message-intent={intent} />}
@@ -1766,7 +1774,7 @@ const UserMessageBody = memo(function UserMessageBody(props: {
     <ConversationMarkdown
       surface="thread"
       user
-      text={text}
+      text={withLiteralBareMarkers(text)}
       cwd={props.markdownCwd}
       threadRef={ctx.threadRef ?? undefined}
       skills={props.skills}
