@@ -2236,6 +2236,8 @@ describe("buildThreadFeed", () => {
     expect(rows([user, commentary, steer, final], "zen")).toEqual(["user", "steer", "final"]);
     for (const phase of ["commentary", "partial_answer", "final_answer", undefined] as const) {
       const partial = { ...answer, ...(phase === undefined ? {} : { phase }) };
+      // Cove keeps a delivered checkpoint visible across a steer, just like the web timeline.
+      const retained = phase === "partial_answer" || phase === "final_answer";
       const interrupted = buildThreadFeed(
         [user, passed, partial, steer, final].map((item, index) => projected(item, index)),
       );
@@ -2243,10 +2245,8 @@ describe("buildThreadFeed", () => {
         deriveThreadFeedPresentation(interrupted, null, new Set()).some(
           (row) => row.type === "message" && row.message.id === answer.messageId,
         ),
-      ).toBe(phase === "final_answer");
-      expect(rows([user, partial, steer, final], "zen").includes("answer")).toBe(
-        phase === "final_answer",
-      );
+      ).toBe(retained);
+      expect(rows([user, partial, steer, final], "zen").includes("answer")).toBe(retained);
     }
     const confirmed = { ...answer, phase: "final_answer" as const };
     const continued = buildThreadFeed(

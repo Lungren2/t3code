@@ -535,7 +535,8 @@ it.effect("keeps the newer MCP catalog across sessions and excludes echoed crede
           },
         }),
         options: {
-          cwd,
+          // A Windows process keeps its cwd locked until it exits after stdin closes.
+          cwd: path.dirname(cwd),
           env: { HOME: cwd, NO_AUTH: "1", DISABLE_AUTH: "true" },
           sessionId: "test-session",
           model: "test",
@@ -3472,6 +3473,7 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
         );
         const h = yield* makeClaudeHarness({
           environment: { CLAUDE_CONFIG_DIR: configDir },
+          runtimePolicy: { cwd: NodePath.resolve("/workspace") },
           ...(scenario.links
             ? {}
             : {
@@ -5792,9 +5794,16 @@ describe("ClaudeAdapter skills, steering & model/selection updates", () => {
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "claude-program-" });
-      const link = NodePath.join(root, "claude");
+      const windows = HostProcess.Platform.defaultValue() === "win32";
+      const link = NodePath.join(root, windows ? "claude.exe" : "claude");
       const install = (version: string) => {
         const file = NodePath.join(root, version);
+        if (windows) {
+          // The native updater swaps the executable, not a POSIX launcher symlink.
+          NodeFS.writeFileSync(file, version);
+          NodeFS.renameSync(file, link);
+          return;
+        }
         NodeFS.writeFileSync(file, "#!/bin/sh\n", { mode: 0o755 });
         NodeFS.rmSync(link, { force: true });
         NodeFS.symlinkSync(file, link);

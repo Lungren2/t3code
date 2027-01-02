@@ -21846,13 +21846,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           !run.delegatedCompletion &&
           !run.outputSchema
         ) {
-          const job = pendingThreadTitleGenerationEffect(
-            CommandId.make(`dm-bio:${run.id}`),
-            threadId,
-            { type: "bio", runId: run.id, instanceId: run.providerInstanceId },
-          );
-          yield* effectOutbox.enqueue([job]).pipe(
-            Effect.andThen(effectOutbox.notifyAvailable()),
+          // A no-op bio still takes an outbox slot ahead of a restart continuation.
+          yield* projectionStore.getThread(threadId).pipe(
+            Effect.flatMap((thread) => {
+              if (!thread.group) return Effect.void;
+              const job = pendingThreadTitleGenerationEffect(
+                CommandId.make(`dm-bio:${run.id}`),
+                threadId,
+                { type: "bio", runId: run.id, instanceId: run.providerInstanceId },
+              );
+              return effectOutbox
+                .enqueue([job])
+                .pipe(Effect.andThen(effectOutbox.notifyAvailable()));
+            }),
             Effect.catch((cause) =>
               Effect.logWarning("Could not queue DM bio", { threadId, cause }),
             ),
