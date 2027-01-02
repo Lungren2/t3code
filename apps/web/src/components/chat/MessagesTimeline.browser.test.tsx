@@ -566,37 +566,66 @@ describe("MessagesTimeline work rows", () => {
       "Narrowing the chat column during an active turn rewraps every mounted paragraph onto more lines and pushes the latest output below the viewport unless end pinning snaps instead of smooth scrolling. ".repeat(
         8,
       );
-    const reply = (id: string) =>
-      message(`${wrappedParagraph}\n\n${wrappedParagraph}`, { role: "assistant", runId }, id);
-    const entries = [
-      ...Array.from({ length: 6 }, (_, index) =>
-        message(`Earlier context ${index}: ${wrappedParagraph}`, {}, `context-${index}`),
-      ),
-      reply("progress"),
-    ];
+    const context = Array.from({ length: 6 }, (_, index) =>
+      message(`Earlier context ${index}: ${wrappedParagraph}`, {}, `context-${index}`),
+    );
+    // Grow one live reply. Separate completed replies in the same run can
+    // fold into a single progress row instead of extending the live output.
+    const timeline = (paragraphs: number) => (
+      <MessagesTimeline
+        {...props}
+        timelineEntries={[
+          ...context,
+          message(
+            Array.from({ length: paragraphs }, () => wrappedParagraph).join("\n\n"),
+            { role: "assistant", runId, streaming: true },
+            "progress",
+          ),
+        ]}
+      />
+    );
     // The app shell subscribes to the shared resize observer before any list mounts, so it is
     // notified before Legend measures the resized viewport and rewrapped rows.
     const shell = document.body.appendChild(document.createElement("div"));
     onTestFinished(() => shell.remove());
     onTestFinished(observeResize(shell, () => {}));
-    await using screen = await render(<MessagesTimeline {...props} timelineEntries={entries} />, {
+    await using screen = await render(timeline(1), {
       container,
     });
     const viewport = props.listRef.current!.getScrollableNode()!;
     const distanceFromEnd = () =>
       viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
-    // The initial position may already be at the end while first layout is
-    // still in instant mode. Only subsequent arrivals should scroll smoothly.
+    // The viewport can reach the end before Legend finishes an instant pin.
+    // Start streaming from an idle end, not midway through that request.
     await vi.waitFor(() =>
       expect(container.querySelector('[data-timeline-settled="true"]')).not.toBeNull(),
     );
     await vi.waitFor(() => expect(distanceFromEnd()).toBeLessThan(2));
+    await props.listRef.current!.scrollToEnd({ animated: false });
     using scrollTo = vi.spyOn(viewport, "scrollTo");
-    const pinnedEnd = (behavior: ScrollBehavior) =>
+    // A pre-paint offset can still belong to an in-flight resize. Wait for the
+    // browser to report that position before sending the next chunk.
+    let reportedTop = viewport.scrollTop;
+    viewport.addEventListener("scroll", () => {
+      reportedTop = viewport.scrollTop;
+    });
+    const pinnedEnd = () =>
       vi.waitFor(() => {
-        expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior }));
         expect(distanceFromEnd()).toBeLessThan(2);
+        expect(Math.abs(reportedTop - viewport.scrollTop)).toBeLessThan(2);
       });
+    const growReply = async (paragraphs: number) => {
+      const priorHeight = viewport.scrollHeight;
+      scrollTo.mockClear();
+      await screen.rerender(timeline(paragraphs));
+      await vi.waitFor(() => {
+        expect(viewport.scrollHeight).toBeGreaterThan(priorHeight);
+        expect(scrollTo).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({ behavior: "smooth" }),
+        );
+      });
+    };
 
     // Read after Legend's resize observers and their microtasks, before the frame paints.
     const distanceAfterResize = (change: () => void) =>
@@ -610,27 +639,20 @@ describe("MessagesTimeline work rows", () => {
       });
 
     // Start a smooth streaming pin, then narrow the viewport while it is running.
-    await screen.rerender(
-      <MessagesTimeline {...props} timelineEntries={[...entries, reply("first")]} />,
-    );
-    await vi.waitFor(() =>
-      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" })),
-    );
+    await growReply(2);
     expect(
       await distanceAfterResize(() => {
         container.style.width = "380px";
       }),
     ).toBeLessThan(2);
-    await pinnedEnd("instant");
+    // Check the resize itself, before a pending follow can replay at the same offset.
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "instant" }));
+    await pinnedEnd();
 
     // Normal streaming growth with a steady viewport still scrolls smoothly.
-    await screen.rerender(
-      <MessagesTimeline
-        {...props}
-        timelineEntries={[...entries, reply("first"), reply("second")]}
-      />,
-    );
-    await pinnedEnd("smooth");
+    await growReply(3);
+    await pinnedEnd();
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "smooth" }));
 
     // Shrinking height (terminal drawer) pins immediately, including concurrent row growth
     // and while scrollToOffset temporarily clears Legend's isFollowingEnd.
