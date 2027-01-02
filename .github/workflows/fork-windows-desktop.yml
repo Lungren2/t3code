@@ -34,16 +34,23 @@ jobs:
   posix-installation:
     if: github.repository == 'Lungren2/t3code' && !github.event.deleted
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
+          fetch-depth: 32
           persist-credentials: false
           sparse-checkout: |
             /*
             !/.repos/
             !/runtime/codex/
           sparse-checkout-cone-mode: false
+      - name: Identify the T3 and Cove comparison bases
+        id: bases
+        shell: pwsh
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: ./.github/scripts/cove-check-bases.ps1
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
         with:
           node-version-file: package.json
@@ -51,6 +58,15 @@ jobs:
           run-install: false
       - run: vp install --frozen-lockfile
       - run: vp test run apps/server/src/provider/CodexInstallation.test.ts
+      - name: Check the entire imported change, including POSIX launch and service fixtures
+        if: steps.bases.outputs.posix != ''
+        env:
+          CHECK_BASE: ${{ steps.bases.outputs.posix }}
+        run: |
+          node apps/web/node_modules/playwright/cli.js install --only-shell chromium
+          # Linux runs the whole selection in one process, not 32 files at a time.
+          # This is the outer command budget; individual test deadlines are unchanged.
+          vp run check:changed "$CHECK_BASE" --timeout 3600
 
   verification:
     if: github.repository == 'Lungren2/t3code' && !github.event.deleted
@@ -66,6 +82,12 @@ jobs:
             !/.repos/
             !/runtime/codex/
           sparse-checkout-cone-mode: false
+      - name: Identify the T3 and Cove comparison bases
+        id: bases
+        shell: pwsh
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: ./.github/scripts/cove-check-bases.ps1
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
         with:
           node-version-file: package.json
@@ -88,33 +110,26 @@ jobs:
           CodeProjectLock.test.ts CoveRemoteSettings.browser.test.tsx
           WorkspaceFileSystem.test.ts fileSaveCoordinator.test.ts fileSaveSessions.browser.test.tsx
           DesktopUserData.test.ts DesktopUpdates.test.ts
-          persistence/Migrations.test.ts reconcileV2PreviewMigration.test.ts
+          persistence/Migrations.test.ts reconcileV2PreviewMigration.test.ts ProjectionRecovery.test.ts
+      - name: Exercise native Windows paths that a Linux run cannot reach
+        if: steps.bases.outputs.posix != ''
+        run: >-
+          vp test run apps/desktop/src/app/DesktopCliCommand.test.ts
+          apps/server/src/cli/uninstall.test.ts scripts/install.test.ts
+          apps/server/src/process/externalLauncher.test.ts
+          apps/server/src/process/windowsProcessEnvironment.test.ts
+          apps/server/src/preview/PortScanner.test.ts apps/server/src/terminal/Manager.test.ts
+          apps/server/src/vcs/GitVcsDriver.test.ts apps/server/src/vcs/GitVcsDriverCore.test.ts
+          -t 'Win32 registry|cmd.exe remove|install.ps1 t3 command|opens Windows folders|through FFI|via FFI|file named NUL'
       - name: Check changed files on the runner
+        id: changed
         env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          # A Codex merge's second parent is a standalone Rust repository, not a Cove base.
-          $base = $null
-          if ($env:GITHUB_REF_NAME -like 'sync/*') {
-            foreach ($merge in git rev-list --first-parent --merges HEAD) {
-              $cove = git ls-tree "$merge^2" -- apps/server/package.json
-              if ($cove) { $base = git rev-parse "$merge^2"; break }
-            }
-          }
-          if (!$base -and $env:BEFORE -match '^[a-f0-9]{40}$' -and $env:BEFORE -ne ('0' * 40)) {
-            $base = $env:BEFORE
-          }
-          if (!$base -and $env:GITHUB_REF_NAME -ne 'main') {
-            git fetch --no-tags --filter=blob:none origin main
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            $base = git merge-base HEAD FETCH_HEAD
-          }
-          if (!$base) { $base = git rev-parse HEAD^1 }
-          if ($LASTEXITCODE -or !$base) { throw 'Missing Cove comparison base' }
-          "CHECK_BASE=$base" >> $env:GITHUB_ENV
-          vp run check:changed $base
+          CHECK_BASE: ${{ steps.bases.outputs.windows }}
+        run: vp run check:changed $env:CHECK_BASE
       - name: Show formatting differences if needed
-        if: failure() && env.CHECK_BASE != ''
+        if: failure() && steps.changed.outcome == 'failure'
+        env:
+          CHECK_BASE: ${{ steps.bases.outputs.windows }}
         run: |
           $paths = git diff --name-only $env:CHECK_BASE HEAD --diff-filter=ACMR -- '*.ts' '*.json' '*.md' '*.yml' ':(exclude)runtime/codex'
           if ($paths) { vp fmt --write $paths; git diff --no-color }

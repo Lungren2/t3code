@@ -5,6 +5,7 @@ Use these workflows in **Lungren2/t3code**, not the upstream T3 release runbook.
 ## Build and inspect
 
 - **Fork Windows desktop** runs on pushes to `main`, `integration/**` and `sync/**`. It checks Cove, builds an unsigned unpacked desktop, checks the embedded binaries and exercises app-server and isolated text generation against a loopback response. Push builds do not upload the desktop or enable the updater.
+- A T3 sync runs both comparisons on the integration branch. Linux checks the full change from the pre-sync Cove parent, including shell, systemd and symlink fixtures. Windows checks the downstream changes from the T3 parent, exercises native-only paths and runs the usual Cove and runtime checks. Main uses those same comparisons when the push contains a T3 merge; ordinary pushes compare against the previous commit on the branch. A Codex subtree merge is never the T3 comparison base.
 - Dispatch the same workflow with **signing_preflight** enabled for the committed version with no key and no desktop upload. Leave it off only to request a downloadable unsigned preview. A preview is a public Actions artifact for seven days, not an installer or an update.
 - The job summary records both commits: the Cove revision and the producer of the runtime. The latter also appears in `resources/codex/latest/revision.txt`. They can differ on a cache hit. Do not use the CLI version as proof of a match.
 
